@@ -30,4 +30,7 @@ assert.equal(report.data.kpis.overallImprovement, 200);
 assert.throws(() => aggregatePublishedCourses([{ ...first, categorySelection: { included: ["C"], excluded: [] } }, second]), /categorías/);
 assert.throws(() => aggregatePublishedCourses([{ ...first, primaryDefinitionId: "otro" }, second]), /configuraciones/);
 assert.throws(() => aggregatePublishedCourses([{ ...first, questions: first.questions.map(q => ({ ...q, factor: 2 })) }, second]), /configuraciones/);
+const historical = course(base(1, 1), base(1, 1));
+historical.questions.push({ ...historical.questions[0]!, id: "q2", factor: 3, pre: base(1, 2), post: base(1, 2) });
+assert.equal(aggregatePublishedCourses([historical]).data.series.categoryComparison?.[0]?.pre, 62.5, "Los reportes agregados históricos conservan sus factores publicados");
 console.log("Agregación de publicaciones verificada");

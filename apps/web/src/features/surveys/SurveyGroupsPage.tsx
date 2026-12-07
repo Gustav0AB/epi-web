@@ -1,6 +1,7 @@
-import { coursePage, courseSelectionError } from "./course-selection";
+import { coursePage, courseSelectionError, reportableCourseIds, INTERNAL_REPORT_COURSE_LIMIT } from "./course-selection";
 import { CourseSelectionReview } from "./CourseSelectionReview";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import type { SiteDto, SurveyDefinitionDto, SurveyFilterField, SurveyGroupSearchRow } from "@epi/shared";
 import { Badge, Button, Card, DatePicker, Dropdown, Label, Pagination, Table } from "@epi/ui";
 import { useAuthStore } from "../../store/auth.store";
@@ -9,6 +10,8 @@ import { currentYearRange, surveyFilterOptions } from "./survey-filter-options";
 
 export function SurveyGroupsPage() {
   const listScroll = useRef(0);
+  const navigate = useNavigate();
+  const [reportIds, setReportIds] = useState<string[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [reviewGroups, setReviewGroups] = useState<SurveyGroupSearchRow[] | null>(null);
@@ -56,13 +59,13 @@ export function SurveyGroupsPage() {
     if (from && to && from > to) { setError("La fecha desde debe ser anterior o igual a la fecha hasta"); return; }
     const query = new URLSearchParams({
       ...(entryType ? { entryType } : {}), ...(reviewStatus ? { reviewStatus } : {}),
-      ...(siteId ? { siteId } : {}), ...(definitionId ? { surveyDefinitionId: definitionId } : {}),
+      ...(siteId ? { siteId } : {}), ...(definitionId ? { surveyDefinitionId: definitionId, allInstrumentVersions: "true" } : {}),
       ...(from ? { from } : {}), ...(to ? { to } : {}),
       ...(questionId && answerValue ? { questionId, answerValue } : {}),
     });
     setLoading(true);
     void surveyApi.groupSearch(`?${query}`).then(result => {
-      if (!cancelled) { setRows(result.rows); setSelectedIds(ids => ids.filter(id => result.rows.some(row => row.id === id))); }
+      if (!cancelled) { setRows(result.rows); setSelectedIds(ids => ids.filter(id => result.rows.some(row => row.id === id))); setReportIds(ids => ids.filter(id => reportableCourseIds(result.rows).includes(id))); }
     }).catch(error => { if (!cancelled) setError(error instanceof Error ? error.message : "No se pudieron cargar los cursos"); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -79,6 +82,9 @@ export function SurveyGroupsPage() {
   const { currentPage, totalPages, rows: pageRows } = coursePage(visibleRows, page);
   const selectedRows = visibleRows.filter(row => selectedIds.includes(row.id));
   const selectionError = courseSelectionError(selectedRows);
+  const reportableIds = reportableCourseIds(visibleRows);
+  const selectedReportIds = reportIds.filter(id => reportableIds.includes(id));
+  const allReportSelected = reportableIds.length > 0 && reportableIds.every(id => selectedReportIds.includes(id));
   const schoolOptions = [...new Set(rows.filter(row => !row.isOpenPublic).map(row => row.school))].sort((a, b) => a.localeCompare(b));
   if (reviewGroups) return <CourseSelectionReview groups={reviewGroups} sites={sites} onBack={() => { setReviewGroups(null); setRefresh(value => value + 1); }} />;
   return <div className="space-y-6">
@@ -100,10 +106,12 @@ export function SurveyGroupsPage() {
       <Card><p>Alumnos que respondieron</p><p className="text-2xl font-semibold">{Math.max(visibleRows.reduce((sum, row) => sum + row.preCount, 0), visibleRows.reduce((sum, row) => sum + row.postCount, 0))}</p><p className="text-sm text-gray-500">Se toma el momento con más respuestas de la selección.</p></Card>
     </div>
     {(error || filterError) && <p role="alert" className="text-danger">{error || filterError}</p>}
-    <div className="flex gap-2"><Button disabled={!selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>Consultar selección ({selectedRows.length})</Button></div>
+    <div className="flex flex-wrap items-center gap-2"><Button disabled={!selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>Consultar selección ({selectedRows.length})</Button><Button variant="secondary" disabled={loading || !reportableIds.length || (!allReportSelected && reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT)} onClick={() => setReportIds(allReportSelected ? [] : reportableIds)}>{allReportSelected ? "Deseleccionar cursos" : "Seleccionar todos los cursos filtrados"}</Button><Button disabled={loading || !selectedReportIds.length} onClick={() => navigate("/reports/internal", { state: { courseIds: selectedReportIds } })}>Crear reporte ({selectedReportIds.length}/{INTERNAL_REPORT_COURSE_LIMIT})</Button></div>
+    <p className="text-sm">El reporte incluye cursos revisados o completados. Puedes seleccionarlos en distintas páginas; los filtros de fecha determinan los cursos mostrados y el reporte incluye todas sus respuestas. Para combinar resultados, los cursos deben tener configuraciones compatibles.{reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT && " Hay más de 50 cursos: selecciona hasta 50 o acota los filtros."}</p>
     {selectionError && <p role="alert" className="text-danger">{selectionError}</p>}
     <Table rows={pageRows} keyExtractor={row => row.id} loading={loading} columns={[
       { key: "select", header: "Seleccionar / consultar", render: row => row.courseId ? <Button size="sm" variant="ghost" onClick={() => { listScroll.current = window.scrollY; setReviewGroups([row]); }}>Consultar curso</Button> : <input type="checkbox" aria-label={`Seleccionar ${row.school} del ${row.date}`} checked={selectedIds.includes(row.id)} onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> },
+      { key: "report", header: "Para reporte", render: row => row.courseId && (row.courseStatus === "REVIEWED" || row.courseStatus === "COMPLETED") ? <input type="checkbox" aria-label={`Seleccionar para reporte ${row.courseName ?? row.school} del ${row.date}`} checked={selectedReportIds.includes(row.courseId)} disabled={loading || !selectedReportIds.includes(row.courseId) && selectedReportIds.length >= INTERNAL_REPORT_COURSE_LIMIT} onChange={event => { const id = row.courseId!; setReportIds(current => event.target.checked ? [...new Set([...current, id])] : current.filter(item => item !== id)); }} /> : "—" },
       { key: "type", header: "Tipo", render: row => row.courseId ? "Curso" : "Respuestas individuales" },
       { key: "school", header: "Escuela", render: row => <p className="max-w-md whitespace-normal">{row.school}</p> },
       { key: "date", header: "Fecha", render: row => (row.dates ?? [row.date]).map(date => new Date(`${date}T00:00:00`).toLocaleDateString()).join(", ") },

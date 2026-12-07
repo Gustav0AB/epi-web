@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import type { SiteDto, User } from "@epi/shared";
 import { Button, CheckboxGroup, Modal } from "@epi/ui";
@@ -39,7 +40,7 @@ export function UserSitesModal({ user, onClose, onSaved }: Props) {
     <Modal open onClose={onClose} title={`${t("createUserModal.defaultSites")} — ${user.name}`}
       footer={<><Button variant="ghost" onClick={onClose} disabled={saving}>{t("common.cancel")}</Button>
         <Button onClick={() => void save()} loading={saving} disabled={loading || sites.length === 0}>{t("common.save")}</Button></>}>
-      {loading ? <p>{t("table.loading")}</p> : <CheckboxGroup label={t("createUserModal.defaultSitesHint")}
+      {loading ? <Skeleton /> : <CheckboxGroup label={t("createUserModal.defaultSitesHint")}
         options={sites.map((site) => ({ value: site.id, label: site.name }))}
         value={siteIds} onChange={setSiteIds} disabled={saving} />}
       {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}

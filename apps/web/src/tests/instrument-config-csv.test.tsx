@@ -40,12 +40,18 @@ describe("complete instrument CSV",()=>{
   const result=previewInstrumentConfigCsv(rewrite(csv,rows=>{rows.find(row=>row.tipo==="pregunta")!.categoria="";}),"form",draft,[question],all,sites);
   expect(result.errors).toEqual([]);expect(result.draft?.questions?.[0]?.classification?.category).toBe("Learning");
  });
+ it("imports category Other as informational without scoring",()=>{
+  const csv=exportInstrumentConfigCsv("form",draft,[question],categories,sites);
+  const result=previewInstrumentConfigCsv(rewrite(csv,rows=>{const row=rows.find(item=>item.tipo==="pregunta")!;row.categoria="Other";row.subcategoria="";}),"form",draft,[question],categories,sites);
+  expect(result.errors).toEqual([]);
+  expect(result.draft?.questions?.[0]).toMatchObject({role:"INFORMATIONAL",weight:null,analysisScoring:null});
+ });
  it("requires explicit review instead of converting a legacy partial-points rule",()=>{
   const legacy={...question,analysisScoring:[{analysisType:"pre_post" as const,scoringMode:"option_scores" as const,maxScore:5,correctAnswer:null,optionScores:[{value:"Sí, siempre",score:5},{value:"No",score:2}]}]};
   const csv=exportInstrumentConfigCsv("form",draft,[legacy],categories,sites);
   expect(csv).toContain("requiere_revision");expect(previewInstrumentConfigCsv(csv,"form",draft,[legacy],categories,sites).draft).toBeNull();
  });
  it("exposes CSV configuration on step one without calling onApply during rendering",()=>{
-  let applied=false;const html=renderToStaticMarkup(<InstrumentConfigCsv formId="form" draft={draft} questions={[question]} categories={categories} sites={sites} onApply={()=>{applied=true;}} />);expect(html).toContain("Configurar por CSV");expect(applied).toBe(false);
+  let applied=false;const html=renderToStaticMarkup(<InstrumentConfigCsv formId="form" draft={draft} questions={[question]} sourceQuestions={[question]} categories={categories} sites={sites} onApply={()=>{applied=true;}} />);expect(html).toContain("Configurar por CSV");expect(applied).toBe(false);
  });
 });

@@ -1,0 +1,4 @@
+CREATE TABLE "cqs_instructor_identities" ("courseId" TEXT NOT NULL, "nameKey" TEXT NOT NULL, "sourceName" TEXT NOT NULL, "instructorId" TEXT NOT NULL, "createdBy" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "cqs_instructor_identities_pkey" PRIMARY KEY ("courseId", "nameKey"));
+CREATE INDEX "cqs_instructor_identities_instructorId_idx" ON "cqs_instructor_identities"("instructorId");
+ALTER TABLE "cqs_instructor_identities" ADD CONSTRAINT "cqs_instructor_identities_courseId_fkey" FOREIGN KEY ("courseId") REFERENCES "course_editions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "cqs_instructor_identities" ADD CONSTRAINT "cqs_instructor_identities_instructorId_fkey" FOREIGN KEY ("instructorId") REFERENCES "instructors"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

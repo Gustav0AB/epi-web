@@ -37,15 +37,16 @@ export function Table<T extends Record<string, unknown>>({
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(initialPageSize ?? 25);
 
-  useEffect(() => { setPage(0); }, [rows, size]);
+  useEffect(() => { setPage(0); }, [size]);
+  useEffect(() => { setPage(current => Math.min(current, Math.max(0, Math.ceil(rows.length / size) - 1))); }, [rows.length, size]);
 
   const totalPages = Math.ceil(rows.length / size);
   const displayRows = paginated ? rows.slice(page * size, (page + 1) * size) : rows;
 
   return (
-    <div className="space-y-2">
-      <div className="overflow-x-auto rounded-lg border border-gray-200">
-        <table className="min-w-full divide-y divide-gray-200 bg-white text-sm">
+    <div className="min-w-0 space-y-2">
+      <div className="w-full max-w-full overflow-x-auto rounded-lg border border-gray-200">
+        <table className="min-w-full divide-y divide-gray-200 bg-white text-sm" aria-busy={loading} aria-label={loading ? t("table.loading") : undefined}>
           <thead className="bg-gray-50">
             <tr>
               {columns.map((col) => (
@@ -63,11 +64,7 @@ export function Table<T extends Record<string, unknown>>({
           </thead>
           <tbody className="divide-y divide-gray-100">
             {loading ? (
-              <tr>
-                <td colSpan={columns.length} className="py-8 text-center text-gray-400">
-                  {t("table.loading")}
-                </td>
-              </tr>
+              Array.from({ length: 4 }, (_, row) => <tr key={row} aria-hidden="true">{columns.map(col => <td key={col.key} className="px-4 py-3"><div className="h-4 w-4/5 animate-pulse rounded bg-gray-200 motion-reduce:animate-none" /></td>)}</tr>)
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="py-8 text-center text-gray-400">

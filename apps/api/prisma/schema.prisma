@@ -49,6 +49,7 @@ model Organization {
   users      User[]
   sites      Site[]
   categories Category[]
+  instructors Instructor[]
   createdAt  DateTime   @default(now())
 
   @@map("organizations")
@@ -113,6 +114,7 @@ model UserReportTemplate {
 // Catálogo y configuración (reglas de negocio)
 
 model Site {
+  instructorLinks InstructorSite[]
   categoryLinks CategorySite[]
   courseEditions CourseEdition[]
   programs String[] @default(["Local", "Visiting", "Otro"])
@@ -145,6 +147,53 @@ model Category {
 
   @@unique([organizationId, name, subcategory])
   @@map("categories")
+}
+
+model Instructor {
+  id String @id @default(uuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name String
+  nameKey String
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  sites InstructorSite[]
+  courses CourseInstructor[]
+  cqsIdentities CqsInstructorIdentity[]
+  @@unique([organizationId, nameKey])
+  @@map("instructors")
+}
+model InstructorSite {
+  instructorId String
+  siteId String
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+  site Site @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  @@id([instructorId, siteId])
+  @@map("instructor_sites")
+}
+model CourseInstructor {
+  instructorId String
+  courseId String
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+  course CourseEdition @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  createdBy String
+  createdAt DateTime @default(now())
+  @@id([instructorId, courseId])
+  @@map("course_instructors")
+}
+
+model CqsInstructorIdentity {
+  courseId String
+  nameKey String
+  sourceName String
+  instructorId String
+  course CourseEdition @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+  createdBy String
+  createdAt DateTime @default(now())
+  @@id([courseId, nameKey])
+  @@index([instructorId])
+  @@map("cqs_instructor_identities")
 }
 
 model CategorySite {
@@ -197,6 +246,8 @@ model JotformForm {
 
 model JotformAccount {
   excludedLabelIds String[] @default([])
+  includedLabelIds String[] @default([])
+  labelSelectionMode String @default("exclude")
   id        String   @id @default(uuid())
   name      String
   apiKey    String   @unique
@@ -239,6 +290,7 @@ model SurveyDefinition {
   complementaryRelations InstrumentRelation[] @relation("ComplementInstrument")
   courseApplications CourseApplication[]
   matrixDefaults Json?
+  cqsMapping Json?
   configurationVersion Int?
   assistantImport AssistantImport?
   categoryWeights Json?
@@ -573,6 +625,8 @@ model AssistantImportItem {
 }
 
 model CourseEdition {
+  instructorLinks CourseInstructor[]
+  cqsIdentities CqsInstructorIdentity[]
   isOpenPublic Boolean @default(false)
   status String @default("DRAFT")
   complements CourseComplement[]

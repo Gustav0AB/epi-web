@@ -1,3 +1,4 @@
+import { CqsMappingSchema, cqsMappingIssues } from "@epi/shared";
 import { relativeChange, learningContextIssues } from "@epi/shared";
 import { assertSubmissionCourseEditable } from "./surveys.repository.js";
 import { normalizeFormQuestions } from "./jotform-client.js";
@@ -272,7 +273,9 @@ export async function processSubmission(submissionId: string): Promise<ProcessOu
 
   const matrixAnswers = expandMatrixAnswers(payload.answers, def.questions);
   payload = { ...payload, answers: matrixAnswers.answers };
-  const context = configuredSchoolContext(payload.answers, def.questions);
+  const mapping = def.instrumentKind === "CQS" ? CqsMappingSchema.safeParse(def.cqsMapping) : null;
+  const cqsGroup = mapping?.success ? def.questions.filter(question => question.externalId === mapping.data.groupQuestion).map(question => ({ ...question, role: "SCHOOL_GROUP" })) : [];
+  const context = configuredSchoolContext(payload.answers, cqsGroup.length ? cqsGroup : def.questions);
   const activityContext = configuredActivityContext(payload.answers, def.questions);
   const demographicContext = configuredDemographics(payload.answers, def.questions);
   const hasContext = context !== undefined || activityContext !== undefined || demographicContext.gender.configured || demographicContext.age.configured;
@@ -444,7 +447,7 @@ export async function listUnregisteredForms(): Promise<UnregisteredFormDto[]> {
 export async function listJotformLabels(accountId: string) {
   const account = (await surveysRepository.listJotformAccounts()).find((item) => item.id === accountId);
   if (!account) throw Object.assign(new Error("Cuenta Jotform no encontrada"), { statusCode: 404 });
-  return (await jotformClient.listLabels(account.apiKey)).filter(label => !(account.excludedLabelIds ?? []).includes(label.id));
+  return (await jotformClient.listLabels(account.apiKey)).filter(label => account.labelSelectionMode === "include" ? account.includedLabelIds.includes(label.id) : !(account.excludedLabelIds ?? []).includes(label.id));
 }
 
 /** GET /user/forms → guarda/actualiza el catálogo local y regresa el diff. */
@@ -453,7 +456,9 @@ export async function syncJotformForms(accountId?: string) {
   const forms = (
     await Promise.all(
       accounts.map(async (account) =>
-        (await jotformClient.listForms(account.apiKey)).map((form) => ({ ...form, accountId: account.id }))
+        (await jotformClient.listForms(account.apiKey))
+          .filter(form => account.labelSelectionMode !== "include" || form.labelIds.some(id => account.includedLabelIds.includes(id)))
+          .map((form) => ({ ...form, accountId: account.id }))
       )
     )
   ).flat();
@@ -463,13 +468,15 @@ export async function syncJotformForms(accountId?: string) {
 /** Catálogo local (ya sincronizado), marcando cuáles ya tienen SurveyDefinition. */
 export async function listJotformForms(query: JotformFormsQuery): Promise<JotformFormsPage> {
   const { forms, meta } = await surveysRepository.listJotformForms(query);
-  const registeredIds = await surveysRepository.registeredJotformFormIds(forms.map((form) => form.id));
+  const versions = await prisma.surveyDefinition.findMany({ where: { jotformFormId: { in: forms.map(form => form.id) } }, orderBy: { version: "desc" }, select: { jotformFormId: true, version: true } });
+  const activeVersions = new Map<string, number>();
+  for (const version of versions) if (!activeVersions.has(version.jotformFormId)) activeVersions.set(version.jotformFormId, version.version);
   return {
     forms: forms.map((form) => ({
       id: form.id, title: form.title, status: form.status, labelIds: form.labelIds,
       createdAt: form.createdAt, updatedAt: form.updatedAt, submissionCount: form.submissionCount, lastSubmission: form.lastSubmission, url: form.url,
       accountName: form.account?.name ?? null,
-      registered: registeredIds.has(form.id), hasDraft: form.setupDraft != null,
+      registered: activeVersions.has(form.id), activeVersion: activeVersions.get(form.id) ?? null, hasDraft: form.setupDraft != null,
       syncedAt: form.syncedAt.toISOString(),
     })),
     meta,
@@ -517,7 +524,7 @@ async function jotformAccountsForApi(accountId?: string) {
   if (accounts.length === 0) throw new Error("No hay cuentas Jotform conectadas");
   const selected = accountId ? accounts.filter((a) => a.id === accountId) : accounts;
   if (selected.length === 0) throw new Error("Cuenta Jotform no encontrada");
-  return selected.map((a) => ({ id: a.id, apiKey: a.apiKey }));
+  return selected;
 }
 
 async function firstSuccessfulJotform<T>(fn: (apiKey: string) => Promise<T>) {
@@ -538,21 +545,23 @@ export async function listJotformAccounts() {
     id: a.id,
     name: a.name,
     apiKeyPreview: maskApiKey(a.apiKey),
-    excludedLabelIds: a.excludedLabelIds ?? [],
+    includedLabelIds: a.includedLabelIds,
+    labelSelectionMode: a.labelSelectionMode,
     createdAt: a.createdAt.toISOString(),
   }));
 }
 
 export async function createJotformAccount(input: CreateJotformAccountInput) {
   const labels = await jotformClient.listLabels(input.apiKey);
-  if (input.excludedLabelIds.some(id => !labels.some(label => label.id === id))) throw Object.assign(new Error("Hay etiquetas que ya no existen en la cuenta"), { statusCode: 400 });
+  if (input.includedLabelIds.some(id => !labels.some(label => label.id === id))) throw Object.assign(new Error("Hay etiquetas que ya no existen en la cuenta"), { statusCode: 400 });
   await jotformClient.listForms(input.apiKey);
   const account = await surveysRepository.createJotformAccount(input);
   return {
     id: account.id,
     name: account.name,
     apiKeyPreview: maskApiKey(account.apiKey),
-    excludedLabelIds: account.excludedLabelIds ?? [],
+    includedLabelIds: account.includedLabelIds,
+    labelSelectionMode: account.labelSelectionMode,
     createdAt: account.createdAt.toISOString(),
   };
 }
@@ -560,12 +569,13 @@ export async function createJotformAccount(input: CreateJotformAccountInput) {
 export async function jotformAccountLabels(id: string) {
   const account = (await surveysRepository.listJotformAccounts()).find(item => item.id === id);
   if (!account) throw Object.assign(new Error("Cuenta Jotform no encontrada"), { statusCode: 404 });
-  return { labels: await jotformClient.listLabels(account.apiKey), excludedLabelIds: account.excludedLabelIds ?? [] };
+  const labels = await jotformClient.listLabels(account.apiKey);
+  return { labels, includedLabelIds: account.labelSelectionMode === "include" ? account.includedLabelIds : labels.filter(label => !account.excludedLabelIds.includes(label.id)).map(label => label.id), legacy: account.labelSelectionMode !== "include" };
 }
-export async function updateJotformAccountLabels(id: string, excludedLabelIds: string[]) {
+export async function updateJotformAccountLabels(id: string, includedLabelIds: string[]) {
   const { labels } = await jotformAccountLabels(id);
-  if (excludedLabelIds.some(value => !labels.some(label => label.id === value))) throw Object.assign(new Error("Hay etiquetas que ya no existen en la cuenta"), { statusCode: 400 });
-  await surveysRepository.updateJotformAccountLabels(id, [...new Set(excludedLabelIds)]);
+  if (includedLabelIds.some(value => !labels.some(label => label.id === value))) throw Object.assign(new Error("Hay etiquetas que ya no existen en la cuenta"), { statusCode: 400 });
+  await surveysRepository.updateJotformAccountLabels(id, [...new Set(includedLabelIds)]);
   return { saved: true };
 }
 
@@ -667,7 +677,11 @@ export async function registerDefinition(
     const issues = learningContextIssues(configuredQuestions.filter(question => !question.sourceContext?.matrixParent));
     if (issues.length) throw Object.assign(new Error(issues.join(" ")), { statusCode: 400, code: "BAD_REQUEST" });
   }
-  if (setup) await validateSetupQuestionCatalog(configuredQuestions, input.siteId, setup.draft.scoringWeightsVersion === 4);
+  if (setup?.draft.instrumentKind === "CQS" && setup.draft.scoringWeightsVersion === 4) {
+    const issues = cqsMappingIssues(setup.draft.cqsMapping, configuredQuestions.map(question => question.externalId));
+    if (issues.length) throw Object.assign(new Error(issues.join(" ")), { statusCode: 400, code: "BAD_REQUEST" });
+  }
+  if (setup && setup.draft.instrumentKind !== "CQS") await validateSetupQuestionCatalog(configuredQuestions, input.siteId, setup.draft.scoringWeightsVersion === 4);
   if (configuredQuestions.some(question => question.classification != null) && setup?.draft.scoringWeightsVersion !== 3 && setup?.draft.scoringWeightsVersion !== 4) throw Object.assign(new Error("La clasificación independiente requiere scoringWeightsVersion=3 o 4"), { statusCode: 400 });
   if ((setup?.draft.scoringWeightsVersion === 3 || setup?.draft.scoringWeightsVersion === 4) && setup.draft.instrumentKind !== "CQS" && configuredQuestions.some(question => (question.role ?? "SCORED") === "SCORED" && question.type !== "OPEN_TEXT" && question.analysisParticipation == null)) throw Object.assign(new Error("Configura la participación de cada pregunta evaluable, incluso si no participa en ningún análisis"), { statusCode: 400 });
   if (setup?.draft.scoringWeightsVersion === 4 && setup.draft.instrumentKind !== "CQS" && !assistantScoringReady(configuredQuestions)) throw Object.assign(new Error("Revisa las reglas: selecciona respuesta correcta y valor o escala con máximo e inversión, sin puntos parciales; confirma las opciones actuales"), { statusCode: 400 });
@@ -689,7 +703,7 @@ export async function registerDefinition(
     questions: configuredQuestions,
     sourceConditions: conditionSource,
     sourceContract,
-    ...(setup ? { setup: { activatedBy: userId, baseDefinitionId: setup.draft.baseDefinitionId, ...(setup.draft.matrixDefaults ? { matrixDefaults: setup.draft.matrixDefaults as unknown as Prisma.InputJsonValue } : {}), configurationVersion: setup.draft.scoringWeightsVersion, programName: setup.draft.programName, instrumentKind: setup.draft.instrumentKind, revision: setup.revision, ...(setup.draft.analysisWeights !== undefined ? { analysisWeights: setup.draft.analysisWeights as unknown as Prisma.InputJsonValue } : {}), instrumentName: setup.draft.instrumentName, activityName: setup.draft.activityName, activityType: setup.draft.activityType, description: setup.draft.description, timeZone: setup.draft.timeZone, ...((setup.draft.scoringWeightsVersion === 2 || (setup.draft.scoringWeightsVersion === 3 || setup.draft.scoringWeightsVersion === 4) && (setup.draft.categoryWeights !== undefined || setup.draft.subcategoryWeights !== undefined)) ? { categoryWeights: (setup.draft.categoryWeights ?? []) as unknown as Prisma.InputJsonValue, subcategoryWeights: (setup.draft.subcategoryWeights ?? []) as unknown as Prisma.InputJsonValue } : {}) } } : {}),
+    ...(setup ? { setup: { activatedBy: userId, baseDefinitionId: setup.draft.baseDefinitionId, ...(setup.draft.matrixDefaults ? { matrixDefaults: setup.draft.matrixDefaults as unknown as Prisma.InputJsonValue } : {}), ...(setup.draft.instrumentKind === "CQS" && setup.draft.cqsMapping ? { cqsMapping: setup.draft.cqsMapping as unknown as Prisma.InputJsonValue } : {}), configurationVersion: setup.draft.scoringWeightsVersion, programName: setup.draft.programName, instrumentKind: setup.draft.instrumentKind, revision: setup.revision, ...(setup.draft.analysisWeights !== undefined ? { analysisWeights: setup.draft.analysisWeights as unknown as Prisma.InputJsonValue } : {}), instrumentName: setup.draft.instrumentName, activityName: setup.draft.activityName, activityType: setup.draft.activityType, description: setup.draft.description, timeZone: setup.draft.timeZone, ...((setup.draft.scoringWeightsVersion === 2 || (setup.draft.scoringWeightsVersion === 3 || setup.draft.scoringWeightsVersion === 4) && (setup.draft.categoryWeights !== undefined || setup.draft.subcategoryWeights !== undefined)) ? { categoryWeights: (setup.draft.categoryWeights ?? []) as unknown as Prisma.InputJsonValue, subcategoryWeights: (setup.draft.subcategoryWeights ?? []) as unknown as Prisma.InputJsonValue } : {}) } } : {}),
   });
 
   const submissions = await surveysRepository.listUnassignedSubmissions();
@@ -801,15 +815,22 @@ export async function groupSummary(userId: string) {
 
 export async function groupSearch(input: SurveyGroupSearch, userId: string): Promise<SurveyGroupSearchResult> {
   const scope = await resolveScope(userId);
-  const rows = await surveysRepository.groupSearchRows({
+  let queries: { surveyDefinitionId: string | undefined; questionId: string | undefined }[] = [{ surveyDefinitionId: input.surveyDefinitionId, questionId: input.questionId }];
+  if (input.allInstrumentVersions && input.surveyDefinitionId) {
+    const selected = await prisma.surveyDefinition.findFirst({ where: { AND: [{ id: input.surveyDefinitionId }, scopeToDefinitionWhere(scope) ?? {}] }, select: { jotformFormId: true, siteId: true } });
+    if (!selected) return { rows: [], totalGroups: 0 };
+    const filterQuestion = input.questionId ? await prisma.question.findFirst({ where: { id: input.questionId, surveyDefinitionId: input.surveyDefinitionId, OR: [{ isFilter: true }, { role: "FILTER" }] }, select: { externalId: true } }) : null;
+    if (input.questionId && !filterQuestion) return { rows: [], totalGroups: 0 };
+    const versions = await prisma.surveyDefinition.findMany({ where: { AND: [{ jotformFormId: selected.jotformFormId, siteId: selected.siteId }, scopeToDefinitionWhere(scope) ?? {}] }, select: { id: true, questions: { where: filterQuestion ? { externalId: filterQuestion.externalId, OR: [{ isFilter: true }, { role: "FILTER" }] } : { id: "" }, select: { id: true } } } });
+    queries = versions.flatMap(version => input.questionId && version.questions.length !== 1 ? [] : [{ surveyDefinitionId: version.id, questionId: input.questionId ? version.questions[0]!.id : undefined }]);
+  }
+  const batches = await Promise.all(queries.map(query => surveysRepository.groupSearchRows({
     includeUnprocessed: true, includeContext: true,
-    questionId: input.questionId, answerValue: input.answerValue,
-    scope,
-    siteId: input.siteId,
-    surveyDefinitionId: input.surveyDefinitionId,
-    from: input.from,
-    to: input.to,
-  });
+    questionId: query.questionId, answerValue: input.answerValue,
+    scope, siteId: input.siteId, surveyDefinitionId: query.surveyDefinitionId,
+    from: input.from, to: input.to,
+  })));
+  const rows = batches.flat();
   const matchingRows = rows.filter(row => {
     const date = reviewGroupDate(row);
     return (!input.from || date >= input.from) && (!input.to || date <= input.to);

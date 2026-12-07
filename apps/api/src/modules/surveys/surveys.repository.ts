@@ -94,12 +94,12 @@ export const surveysRepository = {
     return prisma.surveyDefinition.findFirst({
       where: { jotformFormId },
       orderBy: { version: "desc" },
-      select: { id: true, instrumentKind: true, timeZone: true, configurationVersion: true, categoryWeights: true, subcategoryWeights: true, analysisWeights: true, questions: { include: { weight: true } } },
+      select: { id: true, instrumentKind: true, cqsMapping: true, timeZone: true, configurationVersion: true, categoryWeights: true, subcategoryWeights: true, analysisWeights: true, questions: { include: { weight: true } } },
     });
   },
 
   findDefinitionForProcessing(id: string) {
-    return prisma.surveyDefinition.findUnique({ where: { id }, select: { id: true, instrumentKind: true, timeZone: true, configurationVersion: true, categoryWeights: true, subcategoryWeights: true, analysisWeights: true, questions: { include: { weight: true } } } });
+    return prisma.surveyDefinition.findUnique({ where: { id }, select: { id: true, instrumentKind: true, cqsMapping: true, timeZone: true, configurationVersion: true, categoryWeights: true, subcategoryWeights: true, analysisWeights: true, questions: { include: { weight: true } } } });
   },
 
   listPending(scope?: SurveyScope) {
@@ -597,7 +597,7 @@ export const surveysRepository = {
     questions: MappedQuestion[];
     sourceConditions?: string;
     sourceContract?: Prisma.InputJsonValue;
-    setup?: { activatedBy?: string; baseDefinitionId?: string | null | undefined; matrixDefaults?: Prisma.InputJsonValue | undefined; configurationVersion?: number | undefined; programName?: string | undefined; instrumentKind?: string | undefined; revision: number; instrumentName: string; activityName: string; activityType?: string | undefined; description?: string | undefined; timeZone?: string | undefined; categoryWeights?: Prisma.InputJsonValue | undefined; subcategoryWeights?: Prisma.InputJsonValue | undefined; analysisWeights?: Prisma.InputJsonValue | undefined };
+    setup?: { activatedBy?: string; baseDefinitionId?: string | null | undefined; matrixDefaults?: Prisma.InputJsonValue | undefined; cqsMapping?: Prisma.InputJsonValue | undefined; configurationVersion?: number | undefined; programName?: string | undefined; instrumentKind?: string | undefined; revision: number; instrumentName: string; activityName: string; activityType?: string | undefined; description?: string | undefined; timeZone?: string | undefined; categoryWeights?: Prisma.InputJsonValue | undefined; subcategoryWeights?: Prisma.InputJsonValue | undefined; analysisWeights?: Prisma.InputJsonValue | undefined };
   }) {
     return prisma.$transaction(async (tx) => {
       if (data.setup) {
@@ -627,7 +627,7 @@ export const surveysRepository = {
         sourceConditions: data.sourceConditions ?? null,
         ...(data.sourceContract ? { sourceContract: data.sourceContract } : {}),
         type: data.type,
-        ...(data.setup ? { configurationVersion: data.setup.configurationVersion ?? null, ...(data.setup.matrixDefaults ? { matrixDefaults: data.setup.matrixDefaults } : {}), programName: data.setup.programName || null, instrumentKind: data.setup.instrumentKind || null, instrumentName: data.setup.instrumentName, activityName: data.setup.activityName, activityType: data.setup.activityType || null, description: data.setup.description || null, timeZone: data.setup.timeZone || null, ...(data.setup.analysisWeights ? { analysisWeights: data.setup.analysisWeights } : {}), ...(data.setup.categoryWeights ? { categoryWeights: data.setup.categoryWeights } : {}), ...(data.setup.subcategoryWeights ? { subcategoryWeights: data.setup.subcategoryWeights } : {}) } : {}),
+        ...(data.setup ? { configurationVersion: data.setup.configurationVersion ?? null, ...(data.setup.matrixDefaults ? { matrixDefaults: data.setup.matrixDefaults } : {}), ...(data.setup.cqsMapping ? { cqsMapping: data.setup.cqsMapping } : {}), programName: data.setup.programName || null, instrumentKind: data.setup.instrumentKind || null, instrumentName: data.setup.instrumentName, activityName: data.setup.activityName, activityType: data.setup.activityType || null, description: data.setup.description || null, timeZone: data.setup.timeZone || null, ...(data.setup.analysisWeights ? { analysisWeights: data.setup.analysisWeights } : {}), ...(data.setup.categoryWeights ? { categoryWeights: data.setup.categoryWeights } : {}), ...(data.setup.subcategoryWeights ? { subcategoryWeights: data.setup.subcategoryWeights } : {}) } : {}),
         questions: { create: data.questions.map(({ weight, visibility, sourceContext, matrixOverride, classification, analysisScoring, analysisParticipation, isFilter, externalId, text, type, role, options, momentMappings, optionLabels }) => ({ externalId, text, type, ...(role ? { role } : {}), options, momentMappings: momentMappings ?? [], optionLabels: optionLabels ?? [], matrixOverride: matrixOverride ?? false, ...(sourceContext ? { sourceContext } : {}), ...(classification != null ? { classification } : {}), ...(analysisScoring != null ? { analysisScoring } : {}), ...(analysisParticipation != null ? { analysisParticipation } : {}), ...(visibility ? { visibility } : {}), isFilter: isFilter ?? false, ...(weight ? { weight: { create: { ...weight, factor: weight.factor ?? 1 } } } : {}) })) },
       },
       });
@@ -677,9 +677,12 @@ export const surveysRepository = {
   // ── catálogo de formularios de Jotform (GET /user/forms cacheado) ────
 
   async listJotformForms(query: JotformFormsQuery) {
-    const exclusions = await prisma.jotformAccount.findMany({ where: { excludedLabelIds: { isEmpty: false } }, select: { id: true, excludedLabelIds: true } });
+    const accounts = await prisma.jotformAccount.findMany({ select: { id: true, excludedLabelIds: true, includedLabelIds: true, labelSelectionMode: true } });
+    const blocked = accounts.flatMap<Prisma.JotformFormWhereInput>(account => account.labelSelectionMode === "include"
+      ? [{ accountId: account.id, NOT: { labelIds: { hasSome: account.includedLabelIds } } }]
+      : account.excludedLabelIds.length ? [{ accountId: account.id, labelIds: { hasSome: account.excludedLabelIds } }] : []);
     const where: Prisma.JotformFormWhereInput = {
-      ...(exclusions.length ? { AND: [{ OR: [{ accountId: null }, { NOT: exclusions.map(account => ({ accountId: account.id, labelIds: { hasSome: account.excludedLabelIds } })) }] }] } : {}),
+      ...(blocked.length ? { AND: [{ OR: [{ accountId: null }, { NOT: blocked }] }] } : {}),
       ...(query.labelId ? { labelIds: { has: query.labelId } } : query.withoutLabels ? { labelIds: { isEmpty: true } } : {}),
       ...(query.accountId ? { accountId: query.accountId } : {}),
       ...(query.search ? { OR: [
@@ -690,22 +693,27 @@ export const surveysRepository = {
     return prisma.$transaction(async (tx) => {
       const definitions = await tx.surveyDefinition.findMany({ distinct: ["jotformFormId"], select: { jotformFormId: true } });
       const ids = definitions.map(definition => definition.jotformFormId);
-      const registeredWhere = { ...where, id: { in: ids } };
-      const unregisteredWhere = { ...where, id: { notIn: ids } };
-      const [registeredCount, unregisteredCount] = await Promise.all([
-        query.registered === "false" ? 0 : tx.jotformForm.count({ where: registeredWhere }),
-        query.registered === "true" ? 0 : tx.jotformForm.count({ where: unregisteredWhere }),
-      ]);
-      const total = registeredCount + unregisteredCount;
+      const groups: Prisma.JotformFormWhereInput[] = [
+        { ...where, setupDraft: { not: Prisma.DbNull }, id: { in: ids } },
+        { ...where, setupDraft: { not: Prisma.DbNull }, id: { notIn: ids } },
+        { ...where, setupDraft: { equals: Prisma.DbNull }, id: { in: ids } },
+        { ...where, setupDraft: { equals: Prisma.DbNull }, id: { notIn: ids } },
+      ];
+      const allowed = query.registered === "draft" ? [0, 1] : query.registered === "true" ? [0, 2] : query.registered === "false" ? [1, 3] : [0, 1, 2, 3];
+      const counts = await Promise.all(groups.map((group, index) => allowed.includes(index) ? tx.jotformForm.count({ where: group }) : 0));
+      const total = counts.reduce((sum, count) => sum + count, 0);
       const pageSize = 5;
       const totalPages = Math.ceil(total / pageSize);
       const page = Math.min(query.page, Math.max(1, totalPages));
-      const offset = (page - 1) * pageSize;
+      let offset = (page - 1) * pageSize;
       const options = { orderBy: [{ title: "asc" as const }, { id: "asc" as const }], include: { account: { select: { name: true } } } };
-      const first = offset < registeredCount ? await tx.jotformForm.findMany({ ...options, where: registeredWhere, skip: offset, take: Math.min(pageSize, registeredCount - offset) }) : [];
-      const remaining = pageSize - first.length;
-      const second = remaining && offset + pageSize > registeredCount && unregisteredCount ? await tx.jotformForm.findMany({ ...options, where: unregisteredWhere, skip: Math.max(0, offset - registeredCount), take: remaining }) : [];
-      const forms = [...first, ...second];
+      const forms: Awaited<ReturnType<typeof tx.jotformForm.findMany<typeof options>>> = [];
+      for (let i = 0; i < groups.length && forms.length < pageSize; i++) {
+        const count = counts[i]!;
+        if (offset >= count) { offset -= count; continue; }
+        forms.push(...await tx.jotformForm.findMany({ ...options, where: groups[i]!, skip: offset, take: pageSize - forms.length }));
+        offset = 0;
+      }
       return { forms, meta: { total, page, pageSize, totalPages } };
     }, { isolationLevel: "RepeatableRead" });
   },
@@ -744,16 +752,16 @@ export const surveysRepository = {
     return prisma.jotformAccount.findMany({ orderBy: { createdAt: "desc" } });
   },
 
-  createJotformAccount(data: { name: string; apiKey: string; excludedLabelIds: string[] }) {
+  createJotformAccount(data: { name: string; apiKey: string; includedLabelIds: string[] }) {
     return prisma.jotformAccount.upsert({
       where: { apiKey: data.apiKey },
-      create: data,
-      update: { name: data.name, excludedLabelIds: data.excludedLabelIds },
+      create: { ...data, labelSelectionMode: "include" },
+      update: { name: data.name, includedLabelIds: data.includedLabelIds, labelSelectionMode: "include" },
     });
   },
 
-  updateJotformAccountLabels(id: string, excludedLabelIds: string[]) {
-    return prisma.jotformAccount.update({ where: { id }, data: { excludedLabelIds } });
+  updateJotformAccountLabels(id: string, includedLabelIds: string[]) {
+    return prisma.jotformAccount.update({ where: { id }, data: { includedLabelIds, labelSelectionMode: "include" } });
   },
 
   deleteJotformAccount(id: string) {

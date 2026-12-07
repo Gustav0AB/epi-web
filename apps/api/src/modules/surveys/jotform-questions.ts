@@ -105,6 +105,7 @@ export function mapJotformQuestions(questions: JotformQuestion[], catalogLabels:
     const ratingReady = q.type !== "control_rating" || Number(q.scaleFrom) === 1 && Number.isSafeInteger(ratingMaximum) && ratingMaximum >= 1 && ratingMaximum <= 100;
     const reason = !q.name?.trim() ? "Falta el identificador de la pregunta"
       : (names.get(q.name) ?? 0) > 1 ? "Identificador repetido"
+      : q.type === "control_datetime" ? "Campo de fecha conservado del formulario; no se configura como pregunta puntuable. Verifica la fecha de la respuesta al revisar el curso."
       : !TYPE_MAP[q.type] ? "Tipo de control pendiente de configuración"
       : !ratingReady ? "Valoración sin límites compatibles; se requiere revisar su escala original"
       : q.options != null && typeof q.options !== "string" ? "Opciones estructuradas pendientes de configuración"

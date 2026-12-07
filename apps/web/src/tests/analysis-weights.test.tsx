@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { activeAnalysisWeights, analysisWeightsReady, AnalysisWeightsSchema, scoringGroups, setAnalysisParticipation, setAnalysisWeights, type AnalysisWeights, type SurveySetupQuestion } from "@epi/shared";
-import { AnalysisWeightsSummary, SetupAnalysisScoring } from "../features/surveys/SetupAnalysisScoring";
+import { AnalysisWeightsSummary, SetupAnalysisScoring, invertAllCompatibleScales } from "../features/surveys/SetupAnalysisScoring";
 
 const questions: (SurveySetupQuestion & { options: string[] })[] = Array.from({ length: 15 }, (_, index) => ({ externalId: String(index), text: `Pregunta ${index}`, type: "LIKERT", role: "SCORED", options: [], weight: { category: "Learning", subcategory: index < 11 ? "Knowledge" : "Action", maxScore: 5, correctAnswer: null }, analysisParticipation: [{ analysisType: "pre_post", enabled: index < 11 }, { analysisType: "pre_post_post", enabled: true }] }));
 const pre = { analysisType: "pre_post" as const, categoryWeights: [{ category: "Learning", weight: 100 }], subcategoryWeights: [{ category: "Learning", subcategory: "Knowledge", weight: 100 }] };
@@ -80,5 +80,14 @@ it("separates category weights from the question scoring table", () => {
  expect(groups).toContain('aria-label="Peso de Learning / Knowledge"');
  expect(groups).not.toContain('aria-label="Peso de pregunta:');
  expect(items).not.toContain('aria-label="Peso de Learning / Knowledge"');
- expect(items).toContain('aria-label="Peso de pregunta: Pregunta 0"');
+ expect(items).not.toContain('aria-label="Peso de pregunta:');
+});
+
+it("invierte en masa solo escalas compatibles del análisis seleccionado", () => {
+ const scale = { ...questions[0]!, options: ["Bajo", "Alto"], analysisScoring: [{ analysisType: "pre_post" as const, scoringMode: "ordered_scale" as const, maxScore: 5, correctAnswer: null, inverse: false, scaleOptions: ["Bajo", "Alto"], responsePolicy: { blank: "exclude" as const, invalid: "review" as const } }] };
+ const standard = { ...scale, externalId: "choice", type: "ONE_ANSWER" as const, analysisScoring: [{ analysisType: "pre_post" as const, scoringMode: "standard" as const, maxScore: 5, correctAnswer: "Alto", responsePolicy: { blank: "exclude" as const, invalid: "review" as const } }] };
+ const incompatible = { ...scale, externalId: "legacy", analysisScoring: [{ ...scale.analysisScoring[0]!, scaleOptions: ["Distinta"] }] };
+ const items = [scale, standard, incompatible]; const before = JSON.stringify(items);
+ const result = invertAllCompatibleScales(items, "pre_post");
+ expect(result[0]?.analysisScoring?.[0]?.inverse).toBe(true); expect(result[1]).toBe(standard); expect(result[2]).toBe(incompatible); expect(JSON.stringify(items)).toBe(before);
 });

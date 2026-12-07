@@ -1,0 +1,167 @@
+import { Router } from "express";
+import { z } from "zod";
+import { apiSuccess, CqsMappingSchema, cqsMappingIssues } from "@epi/shared";
+import { extractCqsObservations } from "../surveys/cqs-extraction.js";
+import { courseResponseIssues } from "../surveys/course-context.js";
+import { responseGroupingContext } from "../surveys/response-context.js";
+import { prisma } from "../../db/prisma.js";
+import { requireAuth, requireFunctionality, requireRole } from "../../middlewares/auth.middleware.js";
+import { allowedSiteIds } from "../../shared/site-scope.js";
+import { auditService } from "../audit/audit.service.js";
+import { scopeToDefinitionWhere } from "../surveys/surveys.repository.js";
+
+export const instructorsRouter = Router();
+const bad = (message: string, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+const idSchema = z.string().uuid();
+const createSchema = z.object({ name: z.string().trim().min(1).max(160), siteIds: z.array(idSchema).min(1).max(100).refine(ids => new Set(ids).size === ids.length) }).strict();
+export function instructorNameKey(name: string) { return name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("und"); }
+async function scope(userId: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, organizationId: true, siteIds: true, excludedSurveyDefinitionIds: true } });
+  const siteIds = await allowedSiteIds({ role: user.role.toLowerCase(), organizationId: user.organizationId, siteIds: user.siteIds });
+  return { siteIds, organizationId: user.organizationId, excludedSurveyDefinitionIds: user.excludedSurveyDefinitionIds };
+}
+
+instructorsRouter.get("/", requireAuth, requireFunctionality("surveys"), async (req, res, next) => {
+  try {
+    const access = await scope(req.user!.sub);
+    const sites = access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } };
+    const rows = await prisma.instructor.findMany({ where: { sites: { some: sites } }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true, organizationId: true,
+      sites: { where: sites, select: { site: { select: { id: true, name: true } } } },
+      courses: { where: { course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { course: { select: { id: true, name: true, school: true, siteId: true } } } },
+    } });
+    res.json(apiSuccess(rows.map(row => ({ ...row, sites: row.sites.map(item => item.site), courses: row.courses.map(item => item.course) }))));
+  } catch (error) { next(error); }
+});
+
+instructorsRouter.post("/", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => {
+  try {
+    const parsed = createSchema.safeParse(req.body); if (!parsed.success) throw bad("Indica un nombre y al menos un sitio válido.");
+    const { siteIds, name: inputName } = parsed.data; const access = await scope(req.user!.sub);
+    if (access.siteIds && siteIds.some(id => !access.siteIds!.includes(id))) throw bad("Sitio fuera de tu alcance.", 403);
+    const sites = await prisma.site.findMany({ where: { id: { in: siteIds }, isActive: true }, select: { id: true, organizationId: true } });
+    const organizationId = sites[0]?.organizationId;
+    if (!organizationId || sites.length !== siteIds.length || sites.some(site => site.organizationId !== organizationId) || access.siteIds !== undefined && organizationId !== access.organizationId) throw bad("Los sitios deben estar activos y pertenecer a la misma organización.");
+    const name = inputName.normalize("NFKC").replace(/\s+/g, " "); const nameKey = instructorNameKey(name);
+    const exists = await prisma.instructor.findUnique({ where: { organizationId_nameKey: { organizationId, nameKey } }, select: { id: true } });
+    if (exists) throw bad("Ya existe un instructor con ese nombre en la organización; revísalo antes de crear otro.", 409);
+    const saved = await prisma.instructor.create({ data: { name, nameKey, organizationId, sites: { create: siteIds.map(siteId => ({ siteId })) } }, select: { id: true, name: true } });
+    await auditService.record(req.user!, "INSTRUCTOR_CREATE", { type: "Instructor", id: saved.id }, { name: saved.name, siteIds });
+    res.status(201).json(apiSuccess(saved));
+  } catch (error) { if (typeof error === "object" && error && "code" in error && error.code === "P2002") next(bad("Ya existe un instructor con ese nombre en la organización.", 409)); else next(error); }
+});
+
+instructorsRouter.post("/:id/courses/:courseId", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => {
+  try {
+    const parsedInstructor = idSchema.safeParse(req.params.id); const parsedCourse = idSchema.safeParse(req.params.courseId); if (!parsedInstructor.success || !parsedCourse.success) throw bad("Identificadores inválidos."); const instructorId = parsedInstructor.data; const courseId = parsedCourse.data; const access = await scope(req.user!.sub);
+    const course = await prisma.courseEdition.findFirst({ where: { id: courseId, status: { in: ["REVIEWED", "COMPLETED"] }, ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} }, select: { id: true, name: true, siteId: true, site: { select: { organizationId: true } } } });
+    if (!course) throw bad("Curso revisado o completado no disponible.", 404);
+    const instructor = await prisma.instructor.findFirst({ where: { id: instructorId, organizationId: course.site.organizationId ?? "", isActive: true, sites: { some: { siteId: course.siteId } } }, select: { id: true, name: true } });
+    if (!instructor) throw bad("El instructor no pertenece al sitio del curso.", 404);
+    const created = await prisma.courseInstructor.createMany({ data: [{ instructorId, courseId, createdBy: req.user!.sub }], skipDuplicates: true });
+    if (created.count) await auditService.record(req.user!, "INSTRUCTOR_COURSE_LINK", { type: "Instructor", id: instructorId }, { name: instructor.name, courseId, courseName: course.name });
+    res.json(apiSuccess({ linked: true, created: created.count === 1 }));
+  } catch (error) { next(error); }
+});
+
+
+const confirmSchema = z.object({ sourceName: z.string().trim().min(1).max(200) }).strict();
+async function scopedCqsObservations(courseId: string, access: Awaited<ReturnType<typeof scope>>) {
+  const course = await prisma.courseEdition.findFirst({ where: { id: courseId, ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} }, include: { primaryDefinition: { select: { programName: true } }, complements: { select: { definitionId: true } } } });
+  if (!course) throw bad("Curso no disponible.", 404);
+  const allowed = new Set(course.complements.map(item => item.definitionId));
+  const rows = await prisma.submission.findMany({ where: { courseMembership: { application: { courseId } }, surveyDefinition: { AND: [scopeToDefinitionWhere(access) ?? {}, { id: { in: [...allowed] }, instrumentKind: "CQS" }] } }, include: { surveyDefinition: { include: { questions: { include: { weight: { select: { factor: true } } } } } }, courseMembership: { include: { application: true } } }, orderBy: { id: "asc" } });
+  const entries: { submissionId: string; date: string; name: string; participantType: string; definitionId: string; version: number; answers: { questionId: string; values: unknown[] }[]; questions: { externalId: string; text: string; type: string; options: string[] }[] }[] = [];
+  let needsReview = 0;
+  for (const row of rows) {
+    const definition = row.surveyDefinition;
+    if (!definition) { needsReview++; continue; }
+    const mapping = CqsMappingSchema.safeParse(definition.cqsMapping);
+    if (!mapping.success || cqsMappingIssues(mapping.data, definition.questions.map(question => question.externalId)).length) { needsReview++; continue; }
+    const context = responseGroupingContext(row);
+    const issues = courseResponseIssues({ ...course, programName: course.primaryDefinition.programName }, { definitionId: definition.id, siteId: definition.siteId, programName: definition.programName, kind: definition.instrumentKind, moment: row.surveyMoment, excluded: row.reviewExcluded, linkedCourseId: row.courseMembership?.application.courseId ?? null, context }, allowed);
+    const result = extractCqsObservations(definition, [{ definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: issues.some(issue => issue !== "Respuesta excluida") }], mapping.data);
+    needsReview += result.review.contextPending + result.review.invalidSource + result.review.missingIdentifiers + result.review.ambiguousInstructor + result.review.wrongMoment;
+    for (const observation of result.observations) for (const instructor of observation.instructors) entries.push({ submissionId: row.id, date: row.courseMembership!.application.date, name: instructor.name, participantType: observation.participantType, definitionId: definition.id, version: definition.version, answers: instructor.answers, questions: definition.questions });
+  }
+  return { course, entries, needsReview };
+}
+
+instructorsRouter.get("/:id/courses/:courseId/cqs-candidates", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => {
+  try {
+    const instructorId = idSchema.safeParse(req.params.id), courseId = idSchema.safeParse(req.params.courseId);
+    if (!instructorId.success || !courseId.success) throw bad("Identificadores inválidos.");
+    const access = await scope(req.user!.sub); const { course, entries, needsReview } = await scopedCqsObservations(courseId.data, access);
+    const link = await prisma.courseInstructor.findUnique({ where: { instructorId_courseId: { instructorId: instructorId.data, courseId: course.id } }, include: { instructor: true } });
+    if (!link || !link.instructor.isActive || link.instructor.organizationId !== access.organizationId && access.siteIds !== undefined) throw bad("Instructor no vinculado al curso.", 404);
+    const identities = await prisma.cqsInstructorIdentity.findMany({ where: { courseId: course.id }, select: { nameKey: true, instructorId: true } });
+    const names = new Map<string, { name: string; responses: number; instructorId: string | null; exact: boolean }>();
+    for (const entry of entries) { const key = instructorNameKey(entry.name); const item = names.get(key); if (item) item.responses++; else names.set(key, { name: entry.name, responses: 1, instructorId: identities.find(identity => identity.nameKey === key)?.instructorId ?? null, exact: key === link.instructor.nameKey }); }
+    res.json(apiSuccess({ candidates: [...names.values()], needsReview }));
+  } catch (error) { next(error); }
+});
+
+instructorsRouter.post("/:id/courses/:courseId/cqs-identities", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => {
+  try {
+    const instructorId = idSchema.safeParse(req.params.id), courseId = idSchema.safeParse(req.params.courseId), input = confirmSchema.safeParse(req.body);
+    if (!instructorId.success || !courseId.success || !input.success) throw bad("Selecciona un nombre detectado válido.");
+    const access = await scope(req.user!.sub); const { course, entries } = await scopedCqsObservations(courseId.data, access);
+    const link = await prisma.courseInstructor.findUnique({ where: { instructorId_courseId: { instructorId: instructorId.data, courseId: course.id } }, include: { instructor: true } });
+    if (!link || !link.instructor.isActive || link.instructor.organizationId !== access.organizationId && access.siteIds !== undefined) throw bad("Instructor no vinculado al curso.", 404);
+    const key = instructorNameKey(input.data.sourceName); const observed = entries.find(entry => instructorNameKey(entry.name) === key);
+    if (!observed) throw bad("El nombre ya no aparece en respuestas válidas del curso.", 409);
+    const existing = await prisma.cqsInstructorIdentity.findUnique({ where: { courseId_nameKey: { courseId: course.id, nameKey: key } } });
+    if (existing && existing.instructorId !== instructorId.data) throw bad("Este nombre ya está confirmado para otro instructor.", 409);
+    if (!existing) {
+      await prisma.cqsInstructorIdentity.create({ data: { courseId: course.id, nameKey: key, sourceName: observed.name, instructorId: instructorId.data, createdBy: req.user!.sub } });
+      await auditService.record(req.user!, "CQS_INSTRUCTOR_CONFIRM", { type: "Instructor", id: instructorId.data }, { courseId: course.id, sourceName: observed.name });
+    }
+    res.json(apiSuccess({ confirmed: true }));
+  } catch (error) { if (typeof error === "object" && error && "code" in error && error.code === "P2002") next(bad("La asociación cambió; recarga antes de confirmar.", 409)); else next(error); }
+});
+
+instructorsRouter.post("/:id/courses/:courseId/cqs-identities/remove", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => {
+  try {
+    const instructorId = idSchema.safeParse(req.params.id), courseId = idSchema.safeParse(req.params.courseId), input = confirmSchema.safeParse(req.body);
+    if (!instructorId.success || !courseId.success || !input.success) throw bad("Selecciona un nombre válido.");
+    const access = await scope(req.user!.sub); const { course } = await scopedCqsObservations(courseId.data, access);
+    const link = await prisma.courseInstructor.findUnique({ where: { instructorId_courseId: { instructorId: instructorId.data, courseId: course.id } }, include: { instructor: true } });
+    if (!link || !link.instructor.isActive || link.instructor.organizationId !== access.organizationId && access.siteIds !== undefined) throw bad("Instructor no vinculado al curso.", 404);
+    const removed = await prisma.cqsInstructorIdentity.deleteMany({ where: { courseId: course.id, instructorId: instructorId.data, nameKey: instructorNameKey(input.data.sourceName) } });
+    if (removed.count) await auditService.record(req.user!, "CQS_INSTRUCTOR_REMOVE", { type: "Instructor", id: instructorId.data }, { courseId: course.id, sourceName: input.data.sourceName });
+    res.json(apiSuccess({ removed: removed.count > 0 }));
+  } catch (error) { next(error); }
+});
+
+instructorsRouter.get("/:id/cqs-results", requireAuth, requireFunctionality("surveys"), async (req, res, next) => {
+  try {
+    const instructorId = idSchema.safeParse(req.params.id); if (!instructorId.success) throw bad("Identificador inválido.");
+    const access = await scope(req.user!.sub);
+    const instructor = await prisma.instructor.findFirst({ where: { id: instructorId.data, sites: { some: access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } } } }, select: { id: true, name: true } });
+    if (!instructor) throw bad("Instructor no disponible.", 404);
+    const identities = await prisma.cqsInstructorIdentity.findMany({ where: { instructorId: instructor.id, course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { courseId: true, nameKey: true } });
+    const filters = z.object({ courseId: idSchema.optional(), participantType: z.string().trim().max(100).optional(), from: z.string().date().optional(), to: z.string().date().optional() }).strict().refine(value => !value.from || !value.to || value.from <= value.to).safeParse(req.query);
+    if (!filters.success) throw bad("Revisa los filtros de fecha, curso y participante.");
+    const showComments = req.user!.role === "system_admin" || req.user!.role === "org_admin";
+    const results = [];
+    for (const courseId of [...new Set(identities.map(item => item.courseId))].filter(id => !filters.data.courseId || filters.data.courseId === id)) {
+      const { course, entries, needsReview } = await scopedCqsObservations(courseId, access);
+      const confirmed = new Set(identities.filter(item => item.courseId === courseId).map(item => item.nameKey));
+      const questions = new Map<string, { id: string; text: string; type: string; version: number; answered: number; counts: Record<string, number>; comments: string[] }>();
+      const candidates = entries.filter(entry => confirmed.has(instructorNameKey(entry.name)) && (!filters.data.participantType || entry.participantType === filters.data.participantType) && (!filters.data.from || entry.date >= filters.data.from) && (!filters.data.to || entry.date <= filters.data.to));
+      const countsBySubmission = new Map<string, number>();
+      for (const entry of candidates) countsBySubmission.set(entry.submissionId, (countsBySubmission.get(entry.submissionId) ?? 0) + 1);
+      const duplicated = new Set([...countsBySubmission].filter(([, count]) => count > 1).map(([id]) => id));
+      const matching = candidates.filter(entry => !duplicated.has(entry.submissionId));
+      for (const entry of matching) for (const answer of entry.answers) {
+        const definition = entry.questions.find(question => question.externalId === answer.questionId); if (!definition) continue;
+        const key = JSON.stringify([entry.definitionId, answer.questionId]);
+        const result = questions.get(key) ?? { id: key, text: definition.text, type: definition.type, version: entry.version, answered: 0, counts: Object.create(null) as Record<string, number>, comments: [] };
+        const value = answer.values.length === 1 && (typeof answer.values[0] === "string" || typeof answer.values[0] === "number") ? String(answer.values[0]).trim() : "";
+        if (value && (definition.type === "OPEN_TEXT" || definition.options.includes(value))) { result.answered++; if (definition.type === "OPEN_TEXT") { if (showComments) result.comments.push(value); } else result.counts[value] = (result.counts[value] ?? 0) + 1; }
+        questions.set(key, result);
+      }
+      results.push({ courseId, courseName: course.name, school: course.school, responses: matching.length, needsReview: needsReview + duplicated.size, questions: [...questions.values()] });
+    }
+    res.json(apiSuccess({ instructor, courses: results, commentsAvailable: showComments }));
+  } catch (error) { next(error); }
+});

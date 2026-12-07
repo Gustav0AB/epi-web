@@ -18,3 +18,8 @@ describe("survey filters", () => {
     expect(surveyFilterOptions(definitions, [sites[0]!], "", "def-b").sites).toEqual([]);
   });
 });
+
+it("shows the newest version per form and site", () => {
+ const newer = { ...definitions[0]!, id: "def-a-v4", version: 4 };
+ expect(surveyFilterOptions([definitions[0]!, newer, definitions[1]!], sites, "", "").definitions.map(d => d.id)).toEqual(["def-a-v4", "def-b"]);
+});

@@ -1,3 +1,4 @@
+import { formatDisplayNumber } from "../../../shared/format-number";
 import { brandColors } from "../../../config/theme";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
@@ -84,7 +85,7 @@ export function ChartBlockView({ block, data, showExport = true }: ChartBlockVie
               <CartesianGrid vertical={false} stroke="#eceae4" />
               <XAxis dataKey={block.xKey} tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
               <YAxis tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
-              <Tooltip cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+              <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
               <Legend />
               {block.series.map((s) => (
                 <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
@@ -95,7 +96,7 @@ export function ChartBlockView({ block, data, showExport = true }: ChartBlockVie
               <CartesianGrid vertical={false} stroke="#eceae4" />
               <XAxis dataKey={block.xKey} tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
               <YAxis tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
-              <Tooltip />
+              <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} />
               <Legend />
               {block.series.map((s) => (
                 <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
@@ -103,7 +104,7 @@ export function ChartBlockView({ block, data, showExport = true }: ChartBlockVie
             </LineChart>
           ) : (
             <PieChart>
-              <Tooltip />
+              <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} />
               <Legend />
               <Pie data={data} dataKey={block.series[0]?.key ?? ""} nameKey={block.xKey} outerRadius="75%" label isAnimationActive={inView} animationBegin={150} animationDuration={900}>
                 {data.map((_, i) => (

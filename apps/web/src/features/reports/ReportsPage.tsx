@@ -1,3 +1,5 @@
+import { formatDisplayNumber } from "../../shared/format-number";
+import { Skeleton } from "@epi/ui";
 import { brandColors } from "../../config/theme";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -125,7 +127,7 @@ function SectionCard({
   }));
 
   const showChange = section.showPre && section.showPost;
-  const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
+  const pct = (v: number | null) => (v === null ? "—" : `${formatDisplayNumber(v)}%`);
 
   function toggleCategory(cat: string) {
     const cats = section.selectedCategories;
@@ -280,7 +282,7 @@ function SectionCard({
             <CartesianGrid horizontal={false} stroke="#eceae4" />
             <XAxis type="number" domain={[0, 100]} unit="%" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
             <YAxis type="category" dataKey="name" width={160} tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
-            <Tooltip formatter={(v) => `${Number(v)}%`} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+            <Tooltip formatter={(v) => `${formatDisplayNumber(Number(v))}%`} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
             <Legend />
             {section.showPre && <Bar dataKey="pre" name={t("reports.pre")} fill={COLOR_PRE} barSize={12} radius={[0, 4, 4, 0]} />}
             {section.showPost && <Bar dataKey="post" name={t("reports.post")} fill={COLOR_POST} barSize={12} radius={[0, 4, 4, 0]} />}
@@ -294,7 +296,7 @@ function SectionCard({
             <PolarGrid stroke="#eceae4" />
             <PolarAngleAxis dataKey="name" tick={{ fill: INK, fontSize: 11 }} />
             <PolarRadiusAxis domain={[0, 100]} tick={{ fill: INK, fontSize: 10 }} axisLine={false} />
-            <Tooltip formatter={(v) => `${Number(v)}%`} />
+            <Tooltip formatter={(v) => `${formatDisplayNumber(Number(v))}%`} />
             <Legend />
             {section.showPre && <Radar dataKey="pre" name={t("reports.pre")} stroke={COLOR_PRE} fill={COLOR_PRE} fillOpacity={0.15} strokeWidth={2} />}
             {section.showPost && <Radar dataKey="post" name={t("reports.post")} stroke={COLOR_POST} fill={COLOR_POST} fillOpacity={0.15} strokeWidth={2} />}
@@ -308,7 +310,7 @@ function SectionCard({
             <CartesianGrid vertical={false} stroke="#eceae4" />
             <XAxis dataKey="name" tick={{ fill: INK, fontSize: 11 }} tickLine={false} axisLine={false} interval={0} angle={-25} textAnchor="end" height={70} />
             <YAxis unit="%" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
-            <Tooltip formatter={(v) => `${Number(v) > 0 ? "+" : ""}${Number(v)}%`} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+            <Tooltip formatter={(v) => `${Number(v) > 0 ? "+" : ""}${formatDisplayNumber(Number(v))}%`} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
             <ReferenceLine y={0} stroke={INK} />
             <Bar dataKey="change" name={t("reports.change")} barSize={20} radius={[4, 4, 0, 0]}>
               {chartData.map((d) => (
@@ -323,7 +325,7 @@ function SectionCard({
         { key: "category", header: t("reports.category"), render: row => <>{row.subcategory ?? row.category}{row.subcategory && <span className="ml-2 text-xs text-gray-400">{row.category}</span>}</> },
         ...(section.showPre ? [{ key: "pre", header: t("reports.pre"), align: "right" as const, render: (row: typeof filteredRows[number]) => pct(row.pre) }] : []),
         ...(section.showPost ? [{ key: "post", header: t("reports.post"), align: "right" as const, render: (row: typeof filteredRows[number]) => pct(row.post) }] : []),
-        ...(showChange ? [{ key: "change", header: t("reports.change"), align: "right" as const, render: (row: typeof filteredRows[number]) => <span style={{ color: row.change === null ? INK : row.change < 0 ? COLOR_NEG : COLOR_PRE }}>{row.change === null ? "—" : `${row.change > 0 ? "+" : ""}${row.change}%`}</span> }] : []),
+        ...(showChange ? [{ key: "change", header: t("reports.change"), align: "right" as const, render: (row: typeof filteredRows[number]) => <span style={{ color: row.change === null ? INK : row.change < 0 ? COLOR_NEG : COLOR_PRE }}>{row.change === null ? "—" : `${row.change > 0 ? "+" : ""}${formatDisplayNumber(row.change)}%`}</span> }] : []),
       ]} />}
 
       </div>
@@ -462,7 +464,7 @@ export function ReportsPage() {
       </Card>
 
       {/* Empty / loading state */}
-      {loading && <p className="text-center text-sm text-gray-400">{t("reportBuilder.loadingData")}</p>}
+      {loading && <Skeleton />}
       {!loading && rows.length === 0 && (
         <p className="text-center text-sm text-gray-400">{t("reports.empty")}</p>
       )}

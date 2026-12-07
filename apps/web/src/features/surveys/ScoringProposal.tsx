@@ -8,7 +8,7 @@ export function ScoringProposal({ questions, analysis, onApply }: { questions: Q
   const [applied, setApplied] = useState<number | null>(null);
   return <section className="space-y-2 rounded border p-3">
     <h4 className="font-semibold">Propuesta de puntuación</h4>
-    <p className="text-sm">Aplica al borrador el número de opciones como máximo y distribuye los puntos de mayor a menor. Puedes ajustar el máximo y la inversión en la tabla. La propuesta no decide respuestas correctas ni dirección inversa, y conserva las reglas y ponderaciones existentes.</p>
+    <p className="text-sm">Aplica al borrador el número de opciones como máximo y distribuye los puntos de menor a mayor. Puedes ajustar el máximo y la inversión en la tabla. La propuesta no decide respuestas correctas, y conserva las reglas y ponderaciones existentes.</p>
     <Button variant="secondary" onClick={() => {
       const updated = applyAutomaticScoringProposal(questions, analysis);
       const count = updated.filter((question, index) => question !== questions[index]).length;

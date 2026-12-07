@@ -35,6 +35,11 @@ export function isQuestionSetupReviewed(question: SurveySetupQuestion, issue: st
   return question.setupReviewed === true && !issue;
 }
 
+export function questionSetupStatus(question: SurveySetupQuestion, issue: string | null): "incomplete" | "ready" | "pending" {
+  if (issue) return "incomplete";
+  return isQuestionSetupReviewed(question, issue) ? "ready" : "pending";
+}
+
 export function setQuestionSetupReview<T extends SurveySetupQuestion>(question: T, reviewed: boolean, issue: string | null): T {
   return { ...question, setupReviewed: reviewed && !issue };
 }

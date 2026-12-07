@@ -15,7 +15,7 @@ export async function getSurveySetup(formId: string): Promise<SurveySetupDto> {
     baseDefinitionId: active.id, scoringWeightsVersion: 4, siteId: active.siteId, type: active.type,
     programName: active.programName ?? "", instrumentKind: INSTRUMENT_KINDS.includes(active.instrumentKind as typeof INSTRUMENT_KINDS[number]) ? active.instrumentKind : undefined,
     instrumentName: active.instrumentName || form.title, activityName: active.activityName ?? "", activityType: active.activityType ?? "", description: active.description ?? "", ...(active.timeZone ? { timeZone: active.timeZone } : {}),
-    analysisWeights: active.analysisWeights ?? [], matrixDefaults: active.matrixDefaults ?? [],
+    analysisWeights: active.analysisWeights ?? [], matrixDefaults: active.matrixDefaults ?? [], ...(active.cqsMapping ? { cqsMapping: active.cqsMapping } : {}),
     ...(active.categoryWeights ? { categoryWeights: active.categoryWeights } : {}), ...(active.subcategoryWeights ? { subcategoryWeights: active.subcategoryWeights } : {}),
     questions: active.questions.map(question => ({ ...question, weight: question.weight ? { ...question.weight } : null })),
   }) : undefined;

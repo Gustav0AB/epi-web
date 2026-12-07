@@ -7,7 +7,7 @@ import { previewAnalysisReuse, applyAnalysisReuse, previewInstrumentAnalysisReus
 import { previewScoringProposal, applyScoringProposal, validatedScoringProposal } from "../features/surveys/setup-scoring-proposal";
 type Question = SurveySetupQuestion & { options: string[] };
 const question = (): Question => ({ externalId: "scale", text: "Acuerdo", type: "LIKERT", role: "SCORED", classification: { category: "Learning", subcategory: "Attitudes" }, options: ["Muy de acuerdo", "De acuerdo", "Neutral", "En desacuerdo", "Muy en desacuerdo"], analysisParticipation: [{ analysisType: "pre_post", enabled: true }, { analysisType: "pre_post_post", enabled: true }] });
-const setup = () => setAssistantScoring([question()], "scale", "pre_post", { maxScore: 10 });
+const setup = () => setAssistantScoring([question()], "scale", "pre_post", { maxScore: 10, inverse: false });
 const catalog: CategoryDto[] = [{ id: "a", name: "Learning", subcategory: "Attitudes", organizationId: "org", isActive: true }];
 describe("E1 assistant approved rules", () => {
   it("assigns descending/inverse points without rounding intermediate values or guessing labels", () => {
@@ -16,6 +16,13 @@ describe("E1 assistant approved rules", () => {
     expect(scaleOptionPoints(["A", "B", "C"], 1)[1]!.score).toBe(2 / 3);
     expect(scaleOptionPoints([], 5)).toEqual([]);
     for (const maximum of [null, Infinity, -1]) expect(scaleOptionPoints(["A"], maximum)[0]!.score).toBeNull();
+  });
+  it("usa inversa por defecto en reglas nuevas y conserva las reglas existentes", () => {
+    const fresh = setAssistantScoring([question()], "scale", "pre_post", { maxScore: 10 });
+    expect(fresh[0]!.analysisScoring![0]!.inverse).toBe(true);
+    const existing = setup();
+    expect(setAssistantScoring(existing, "scale", "pre_post", { maxScore: 5 })[0]!.analysisScoring![0]!.inverse).toBe(false);
+    expect(renderToStaticMarkup(<AnalysisAnswerScoring question={question()} questions={[question()]} analysisType="pre_post" onChange={() => {}} />)).toContain("checked");
   });
   it("persists independent analyses and inversion through a v4 partial draft round trip", () => {
     const original = setup();
@@ -76,7 +83,7 @@ describe("E1 assistant approved rules", () => {
   it("offers maximum/inversion proposals, rejects edited partial scores and requires fresh review", () => {
     const original = [question()];
     const preview = previewScoringProposal(original, "pre_post", true);
-    expect(preview[0]!.rule).toMatchObject({ maxScore: 5, inverse: false, scoringMode: "ordered_scale" });
+    expect(preview[0]!.rule).toMatchObject({ maxScore: 5, inverse: true, scoringMode: "ordered_scale" });
     const edited = preview.map(row => ({ ...row, rule: { ...row.rule!, maxScore: 10, inverse: true } }));
     const applied = applyScoringProposal(original, "pre_post", edited, ["scale"], true);
     expect(assistantScoringReady(applied, "pre_post")).toBe(true);

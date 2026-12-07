@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import type { QuestionWithWeight, SurveyDefinitionDto } from "@epi/shared";
@@ -117,7 +118,7 @@ export function OpenQuestionsPage() {
         <p className="text-sm text-gray-500">{t("openQuestions.empty")}</p>
       )}
 
-      {loading && <p className="text-sm text-gray-500">{t("table.loading")}</p>}
+      {loading && <Skeleton />}
 
       <div className="space-y-4">
         {questions.map((q) => (

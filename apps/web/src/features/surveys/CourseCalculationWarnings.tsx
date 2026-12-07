@@ -1,3 +1,4 @@
+import { formatDisplayNumber } from "../../shared/format-number";
 import type { CourseResultsDto } from "@epi/shared";
 
 export function CourseCalculationWarnings({ result }: { result: CourseResultsDto }) {
@@ -10,7 +11,7 @@ export function CourseCalculationWarnings({ result }: { result: CourseResultsDto
     const omitted = questions.filter(question => question.configurationReady && question.factor > 0 && !weights.some(weight => weight.key === question.id));
     const adjustment = aggregate?.issue ? "El cálculo requiere revisar la configuración."
       : !weights.length ? "No hay preguntas con datos válidos para calcular este resultado."
-      : omitted.length ? `El peso se redistribuyó proporcionalmente entre ${weights.length} preguntas con datos válidos. Pesos efectivos: ${weights.map(weight => `${questions.find(question => question.id === weight.key)?.text ?? "Pregunta"}: ${weight.weight.toFixed(2)}%`).join("; ")}.`
+      : omitted.length ? `El peso se redistribuyó proporcionalmente entre ${weights.length} preguntas con datos válidos. Pesos efectivos: ${weights.map(weight => `${questions.find(question => question.id === weight.key)?.text ?? "Pregunta"}: ${formatDisplayNumber(weight.weight)}%`).join("; ")}.`
       : "Los promedios consideran las respuestas válidas de cada pregunta. Todas las preguntas conservan participación en la ponderación.";
     return [{ key: JSON.stringify([group.definitionId, group.category, group.subcategory, moment]), title: `${group.instrument} · ${group.category ?? "Categoría pendiente"} / ${group.subcategory ?? "Subcategoría pendiente"} · ${moment === "pre" ? "Pre" : "Post"}`, blanks, adjustment }];
   }));

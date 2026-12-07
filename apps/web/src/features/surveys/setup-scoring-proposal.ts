@@ -16,7 +16,7 @@ export function previewScoringProposal(questions: Question[], analysis: Analysis
     if (question.type === "ONE_ANSWER") return { ...row, reason: "La respuesta correcta requiere una decisión manual" };
     if (assistant) {
       if (question.options.length < 2 || new Set(question.options).size !== question.options.length) return row;
-      return { ...row, reason: "Revisa el máximo sugerido (número de opciones), el orden y la inversión antes de aceptar", rule: { analysisType: analysis, maxScore: question.options.length, correctAnswer: null, scoringMode: "ordered_scale", inverse: false, scaleOptions: [...question.options], responsePolicy: { blank: "exclude", invalid: "review" } } };
+      return { ...row, reason: "Revisa el máximo sugerido (número de opciones), el orden y la inversión antes de aceptar", rule: { analysisType: analysis, maxScore: question.options.length, correctAnswer: null, scoringMode: "ordered_scale", inverse: true, scaleOptions: [...question.options], responsePolicy: { blank: "exclude", invalid: "review" } } };
     }
     const values = question.options.map(value => /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) ? Number(value) : NaN);
     if (values.length < 2 || new Set(question.options).size !== values.length || values.some(value => !Number.isFinite(value)) || Math.max(...values) <= 0) return row;

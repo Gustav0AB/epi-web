@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import { ReportTabs } from "./ReportTabs";
 import { Link, useParams } from "react-router-dom";
@@ -57,7 +58,7 @@ export function PublishedCourseReportsPage() {
       <div className="flex flex-wrap items-center gap-3">
         {publicationId && <Link className="text-primary underline" to="/reports">← Ver todos los reportes</Link>}
       </div>
-      {loading && <p role="status">Consultando reportes…</p>}
+      {loading && <Skeleton />}
       {error && <p role="alert" className="text-danger">{error}</p>}
       {!publicationId && canPrepare && <Card><h2 className="mb-3 font-semibold">Cursos revisados · pendientes de publicación</h2>
         {courseError && <p role="alert" className="text-danger">{courseError}</p>}

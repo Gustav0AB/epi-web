@@ -8,8 +8,8 @@ const question = (id: string, factor = 1, subcategory: string | null = "Biodiver
 describe("weight configuration table", () => {
   it("computes influence within each category/subcategory and ignores non-scored questions", () => {
     const rows = [question("a", 1), question("b", 3), question("c", 2), question("direct", 1, null), { ...question("excluded", 10), role: "EXCLUDED" as const }];
-    expect(questionInfluence(rows[0]!, rows)).toBeCloseTo(16.6667);
-    expect(questionInfluence(rows[1]!, rows)).toBe(50);
+    expect(questionInfluence(rows[0]!, rows)).toBeCloseTo(33.3333);
+    expect(questionInfluence(rows[1]!, rows)).toBeCloseTo(33.3333);
     expect(questionInfluence(rows[3]!, rows)).toBe(100);
     expect(questionInfluence(rows[4]!, rows)).toBeNull();
     expect(questionInfluence({ ...rows[0]!, weight: { ...rows[0]!.weight, category: "" } }, rows)).toBeNull();
@@ -17,7 +17,7 @@ describe("weight configuration table", () => {
   it("defaults legacy factors to one and refuses to display an invalid distribution", () => {
     const legacy = { ...question("legacy"), weight: { category: "Knowledge", subcategory: "Biodiversity", maxScore: 5, correctAnswer: null } };
     expect(questionInfluence(legacy, [legacy, question("other")])).toBe(50);
-    expect(questionInfluence(legacy, [legacy, question("bad", 0)])).toBeNull();
+    expect(questionInfluence(legacy, [legacy, question("bad", 0)])).toBe(50);
     for (const factor of [0, 11, 1.5, Infinity, true, null]) expect(WeightInputSchema.safeParse({ ...legacy.weight, factor }).success).toBe(false);
     expect(WeightInputSchema.parse({ ...legacy.weight, factor: "3" }).factor).toBe(3);
   });
@@ -45,15 +45,27 @@ it("hides IAA for CQS/follow-up without hiding the question and subcategory conf
   expect(markup).toContain("pendiente de aprobación");
 });
 
-it("shows provisional per-question maxima and subcategory weights in the paginated question table", () => {
+it("shows configured maxima and subcategory weights in the paginated question table", () => {
   const questions = [question("a"), question("b"), question("c", 1, "Conservation")];
   const markup = renderToStaticMarkup(<SetupWeightsTable questions={questions} categoryWeights={[{ category: "Knowledge", weight: 100 }]} subcategoryWeights={[{ category: "Knowledge", subcategory: "Biodiversity", weight: 60 }, { category: "Knowledge", subcategory: "Conservation", weight: 40 }]} onChange={() => {}} />);
   const tables = [...markup.matchAll(/<table\b[\s\S]*?<\/table>/g)];
   const questionTable = tables[tables.length - 1]?.[0] ?? "";
-  expect(questionTable).toContain("Máximo calculado (provisional)");
+  expect(questionTable).toContain("Máximo de subcategoría por pregunta");
   expect(questionTable).toContain("Peso de subcategoría");
-  expect(questionTable).toContain("0.9000");
-  expect(questionTable).toContain("1.2000");
+  expect(questionTable).toContain("5.00");
+  expect(markup).toContain("10.00");
   expect(questionTable).toContain("60%");
   expect(questionTable).toContain("40%");
+});
+
+it("usa el máximo mayor de la subcategoría y suma los puntajes configurados", () => {
+  const questions = [
+    { ...question("a"), classification: { category: "Knowledge", subcategory: "Biodiversity" }, analysisScoring: [{ analysisType: "pre_post" as const, maxScore: 1.13, correctAnswer: null }] },
+    { ...question("b"), classification: { category: "Knowledge", subcategory: "Biodiversity" }, analysisScoring: [{ analysisType: "pre_post" as const, maxScore: 1.88, correctAnswer: null }] },
+  ];
+  const markup = renderToStaticMarkup(<SetupWeightsTable groupsOnly questions={questions} />);
+  expect(markup).toContain("1.88"); expect(markup).toContain("3.01");
+  const missing = [{ ...questions[0]!, analysisScoring: [{ analysisType: "pre_post" as const, maxScore: null, correctAnswer: null }] }, questions[1]!];
+  const incomplete = renderToStaticMarkup(<SetupWeightsTable groupsOnly questions={missing} />);
+  expect(incomplete).toContain("1.88"); expect(incomplete).toContain("Máximo de categoría: —");
 });

@@ -3,6 +3,10 @@ import type { Prisma } from "@prisma/client";
 import type { JwtPayload } from "../../middlewares/auth.middleware.js";
 
 export type AuditAction =
+  | "INSTRUCTOR_CREATE"
+  | "INSTRUCTOR_COURSE_LINK"
+  | "CQS_INSTRUCTOR_CONFIRM"
+  | "CQS_INSTRUCTOR_REMOVE"
   | "LOGIN"
   | "SURVEY_SETUP_SAVE"
   | "ORGANIZATION_CREATE"

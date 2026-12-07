@@ -1,3 +1,4 @@
+import { matchSubcategory } from "./category-match";
 import { correctAnswerValues, csvCell, parseCsv, questionSection, questionClassification, instrumentQuestion, preserveOpenQuestion, SurveySetupDraftSchema, SurveySetupQuestionSchema, type SurveySetupDraft, type SurveySetupQuestion, type CategoryDto } from "@epi/shared";
 
 export const encodeCorrectAnswers = (values: string[]) => values.length > 1 ? JSON.stringify(values) : values[0] ?? "";
@@ -10,7 +11,7 @@ export type ConfigQuestion = SurveySetupQuestion & { options: string[]; controlT
 export type ConfigRow = Record<string, string>;
 export const responseTypes = { LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta correcta", FREQUENCY: "Frecuencia", OPEN_TEXT: "Texto abierto" };
 export const questionRoles = { SCORED: "Evaluable", INFORMATIONAL: "Informativa", IDENTIFIER: "Identificador", MOMENT: "Momento de aplicación", SCHOOL_GROUP: "Escuela / Grupo", ACTIVITY: "Actividad / Curso", GENDER: "Género", AGE: "Edad", EXCLUDED: "Excluir" };
-export const configColumns = ["Sección", "Pregunta", "Tipo de respuesta", "Rol de la pregunta", "Subcategoría", "Usar como filtro", "Método de puntuación", "Puntaje máximo", "Peso de pregunta", "Respuesta correcta", "Puntuación inversa", "Peso subcategoría (%)", "Peso categoría (%)"];
+export const configColumns = ["Sección", "Pregunta", "Tipo de respuesta", "Rol de la pregunta", "Subcategoría", "Usar como filtro", "Método de puntuación", "Puntaje máximo", "Respuesta correcta", "Puntuación inversa", "Peso subcategoría (%)", "Peso categoría (%)"];
 export const questionColumns = configColumns.slice(0, 6);
 export const scoreColumns = configColumns.slice(6);
 export const configRowKey = (row: ConfigRow) => JSON.stringify([normalized(row["Sección"] ?? ""), normalized(row.Pregunta ?? "")]);
@@ -38,7 +39,7 @@ export function instrumentConfigRows(draft: SurveySetupDraft, questions: ConfigQ
       "Subcategoría": group?.subcategory ? categoryLabel(group.category, group.subcategory) : "",
       "Usar como filtro": question.isFilter || question.role === "FILTER" ? "Sí" : "No",
       "Método de puntuación": legacy ? "Requiere revisión" : rule?.scoringMode === "ordered_scale" ? "Escala" : question.type === "ONE_ANSWER" ? "Respuesta correcta" : "Escala",
-      "Puntaje máximo": String(rule?.maxScore ?? ""), "Peso de pregunta": String(question.weight?.factor ?? 1),
+      "Puntaje máximo": String(rule?.maxScore ?? ""),
       "Respuesta correcta": encodeCorrectAnswers(correctAnswerValues(rule)), "Puntuación inversa": rule?.inverse ? "Sí" : "No",
       "Peso subcategoría (%)": String(weights?.subcategoryWeights.find(item => item.category === group?.category && item.subcategory === group?.subcategory)?.weight ?? ""),
       "Peso categoría (%)": String(weights?.categoryWeights.find(item => item.category === group?.category)?.weight ?? ""),
@@ -115,30 +116,30 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
     }
     matches.push({ row: line, question: row.Pregunta!, target: target.text, status: "Compatible", detail: "Se cargará su configuración; el texto y las respuestas originales se conservan." });
     const type = decode(responseTypes, row["Tipo de respuesta"]!);
-    const role = decode(questionRoles, row["Rol de la pregunta"]!);
+    const otherCategory = /^other(?:\s*\([^)]*\))?$/i.test(row["Subcategoría"]!.trim()) || /\(other\)\s*$/i.test(row["Subcategoría"]!.trim());
+    const role = otherCategory ? "INFORMATIONAL" : decode(questionRoles, row["Rol de la pregunta"]!);
     if (!type || !role) { fail(line, "Tipo de respuesta o rol desconocido"); return; }
     if (target.type === "OPEN_TEXT" && (type !== "OPEN_TEXT" || role === "SCORED")) { fail(line, "El texto abierto no puede convertirse en evaluable"); return; }
     const subcategory = row["Subcategoría"]!.trim();
-    const groups = categories.filter(item => item.isActive && item.subcategory && (categoryLabel(item.name, item.subcategory) === subcategory || item.subcategory === subcategory));
+    const exactGroups = categories.filter(item => item.isActive && item.subcategory && (categoryLabel(item.name, item.subcategory) === subcategory || item.subcategory === subcategory));
+    const groups = exactGroups.length ? exactGroups : matchSubcategory(subcategory, categories);
     const unique = [...new Map(groups.map(group => [JSON.stringify([group.name, group.subcategory]), group])).values()];
-    if (subcategory && unique.length !== 1) { fail(line, "Subcategoría desconocida o ambigua en el catálogo del sitio"); return; }
-    const group = unique[0];
+    if (subcategory && !otherCategory && unique.length !== 1) { fail(line, "Subcategoría desconocida o ambigua en el catálogo del sitio"); return; }
+    const group = otherCategory ? undefined : unique[0];
     const score = scoringRows === undefined ? row : scoring.get(configRowKey(row));
     const scored = role === "SCORED" && type !== "OPEN_TEXT";
     const previous = target.analysisScoring?.find(rule => rule.analysisType === "pre_post");
     const cell = (column: string) => score?.[column]?.trim() ?? "";
-    const factor = cell("Peso de pregunta") ? Number(cell("Peso de pregunta")) : target.weight?.factor ?? 1;
+    const factor = target.weight?.factor ?? 1;
     const maximum = cell("Puntaje máximo") ? Number(cell("Puntaje máximo")) : previous?.maxScore ?? null;
-    if (score && scored && (!Number.isInteger(factor) || factor < 1 || factor > 10)) fail(line, "El peso de pregunta debe ser entero de 1 a 10");
     if (score && scored && maximum !== null && (!Number.isFinite(maximum) || maximum < 0)) fail(line, "El puntaje máximo debe ser un número mayor o igual a cero");
-    if (score && scored && !group && factor !== 1) fail(line, "Selecciona subcategoría para configurar el peso de la pregunta");
     const isFilter = bool(row["Usar como filtro"]!, line);
     if (isFilter && (!["control_radio", "control_dropdown", "control_yesno"].includes(target.controlType ?? "") || !target.options.length)) fail(line, "El control original de esta pregunta no admite filtro");
     const excluded = target.options.filter((value, i) => {
       const choice = cell(optionColumn("No puntuable", i));
       return choice ? bool(choice, line) : previous?.excludedOptions?.includes(value);
     });
-    const inverse = cell("Puntuación inversa") ? bool(cell("Puntuación inversa"), line) : previous?.inverse ?? false;
+    const inverse = cell("Puntuación inversa") ? bool(cell("Puntuación inversa"), line) : (previous?.scoringMode === "ordered_scale" ? previous.inverse ?? false : true);
     const method = normalized(cell("Método de puntuación"));
     const standard = method ? method === "respuesta correcta" : previous?.scoringMode !== "ordered_scale" && type === "ONE_ANSWER";
     const changesRule = !!score && scored && (scoringRows === undefined || ["Método de puntuación", "Puntaje máximo", "Respuesta correcta", "Puntuación inversa"].some(column => cell(column)) || target.options.some((_, i) => cell(optionColumn("No puntuable", i))));
@@ -155,9 +156,9 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
       return [{ value, moment }];
     }) : target.momentMappings;
     const edit = { ...target, setupReviewed: false, type, role, classification: group ? { category: group.name, subcategory: group.subcategory } : { category: "", subcategory: null }, isFilter,
-      weight: score && scored && group ? { category: group.name, subcategory: group.subcategory, maxScore: 0, correctAnswer: null, factor } : target.weight,
+      weight: otherCategory ? null : score && scored && group ? { category: group.name, subcategory: group.subcategory, maxScore: 0, correctAnswer: null, factor } : target.weight,
       optionLabels: target.options.map((value, i) => ({ value, label: row[optionColumn("Etiqueta de filtro", i)]?.trim() || value })), momentMappings: mappings,
-      analysisScoring: changesRule ? [{ analysisType: "pre_post", scoringMode: standard ? "standard" : "ordered_scale", maxScore: maximum, correctAnswer: standard ? correct[0] ?? null : null, ...(standard && correct.length > 1 ? { correctAnswers: correct } : {}), excludedOptions: excluded, responsePolicy: { blank: "exclude", invalid: "review" }, ...(!standard ? { inverse, scaleOptions: [...target.options] } : {}) }] : target.analysisScoring,
+      analysisScoring: otherCategory ? null : changesRule ? [{ analysisType: "pre_post", scoringMode: standard ? "standard" : "ordered_scale", maxScore: maximum, correctAnswer: standard ? correct[0] ?? null : null, ...(standard && correct.length > 1 ? { correctAnswers: correct } : {}), excludedOptions: excluded, responsePolicy: { blank: "exclude", invalid: "review" }, ...(!standard ? { inverse, scaleOptions: [...target.options] } : {}) }] : target.analysisScoring,
     };
     const checked = SurveySetupQuestionSchema.safeParse(edit);
     if (!checked.success) { fail(line, checked.error.issues.map(issue => issue.message).join("; ")); return; }

@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { inspectCourseVersion } from "./course-version-compatibility.js";
+const q = { externalId: "q", text: "Pregunta", type: "LIKERT", role: "SCORED", options: ["A", "B"], sourceContext: null, momentMappings: null };
+const receipt = { rawJsonData: { formID: "f", submissionID: "s", surveyMoment: "PRE", answers: [{ questionId: "q", value: "A" }] }, surveyMoment: "PRE", reviewMoment: null, reviewExcluded: false };
+const version = { questions: [q] };
+assert.equal(inspectCourseVersion(version, version, [receipt]).compatible, true);
+const added = inspectCourseVersion(version, { questions: [q, { ...q, externalId: "new", text: "Nueva" }] }, [receipt]).added[0];
+assert.equal(added?.question, "Nueva"); assert.equal(added?.withoutAnswers, 1); assert.equal(added?.withAnswers, 0);
+assert.equal(inspectCourseVersion(version, { questions: [{ ...q, options: ["B", "A"] }] }, [receipt]).compatible, false);
+assert.equal(inspectCourseVersion(version, { questions: [{ ...q, options: ["B"] }] }, [receipt]).compatible, false);
+assert.equal(inspectCourseVersion(version, { questions: [] }, [receipt]).compatible, false);
+assert.equal(inspectCourseVersion(version, version, [{ ...receipt, surveyMoment: "POST" }]).compatible, false);
+assert.equal(inspectCourseVersion(version, version, [{ ...receipt, reviewExcluded: true }]).excluded, 1);
+console.log("✓ Compatibilidad de versiones de curso verificada");

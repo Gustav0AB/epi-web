@@ -1,3 +1,6 @@
+import { JotformPayloadSchema } from "./surveys.schema.js";
+import { expandMatrixAnswers } from "./matrix-answers.js";
+import { inspectCourseVersion } from "./course-version-compatibility.js";
 import { selectCourseResultCategories } from "@epi/shared";
 import { addCourseStandardDeviations } from "./course-standard-deviation.js";
 import { z } from "zod";
@@ -13,7 +16,7 @@ import { prisma } from "../../db/prisma.js";
 import { allowedSiteIds } from "../../shared/site-scope.js";
 import { scopeToDefinitionWhere, surveysRepository } from "./surveys.repository.js";
 import { schoolCatalog } from "./school-catalog.js";
-import { responseGroupingContext } from "./response-context.js";
+import { responseFingerprint, responseGroupingContext } from "./response-context.js";
 
 const fail = (message: string, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const normalized = (value: string | null) => value?.trim().replace(/\s+/g, " ").toLowerCase() ?? "";
@@ -322,7 +325,7 @@ export async function saveCourseReportDraft(id: string, input: unknown, userId: 
 }
 
 function publicationWhere(scope: Awaited<ReturnType<typeof access>>["scope"]): Prisma.CourseEditionPublicationWhereInput {
-  return { course: courseWhere(scope), NOT: { surveyDefinitionIds: { hasSome: scope.excludedSurveyDefinitionIds } } };
+  return { ...(scope.siteIds ? { course: { siteId: { in: scope.siteIds } } } : {}), NOT: { surveyDefinitionIds: { hasSome: scope.excludedSurveyDefinitionIds } } };
 }
 const publicationInclude = { course: { select: { siteId: true } } } satisfies Prisma.CourseEditionPublicationInclude;
 type PublicationRow = Prisma.CourseEditionPublicationGetPayload<{ include: typeof publicationInclude }>;
@@ -348,7 +351,7 @@ export async function publishedReportFilterOptions(userId: string) {
     prisma.courseEditionPublication.findMany({
       where: publicationWhere(scope),
       select: {
-        id: true, name: true, school: true, version: true, createdAt: true,
+        id: true, name: true, school: true, version: true, createdAt: true, snapshot: true,
         course: { select: { id: true, siteId: true, primaryDefinitionId: true, applications: { select: { date: true } } } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -362,7 +365,7 @@ export async function publishedReportFilterOptions(userId: string) {
     })),
     publications: publications.map(item => ({
       id: item.id, name: item.name, school: item.school, version: item.version,
-      courseId: item.course.id, siteId: item.course.siteId, definitionId: item.course.primaryDefinitionId,
+      courseId: item.course.id, siteId: item.course.siteId, definitionId: (item.snapshot as unknown as CourseReportPublication["snapshot"])?.result?.primaryDefinitionId ?? item.course.primaryDefinitionId,
       dates: [...new Set(item.course.applications.map(application => application.date))],
     })),
   };
@@ -374,18 +377,20 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
     program: z.string().max(200).optional(), from: z.string().date(), to: z.string().date(),
   }).strict().refine(value => value.from <= value.to, "Rango de fechas inválido").parse(input);
   const { scope } = await access(userId);
+  const reopened = await prisma.auditLog.findMany({ where: { action: "COURSE_VERSION_UPDATE", targetType: "CourseEdition", metadata: { path: ["reopenedPublished"], equals: true } }, select: { targetId: true } });
   const rows = await prisma.courseEditionPublication.findMany({
-    where: { ...publicationWhere(scope), course: { AND: [
-      courseWhere(scope),
-      { primaryDefinitionId: filters.definitionId, status: "COMPLETED" },
+    where: { ...publicationWhere(scope), surveyDefinitionIds: { has: filters.definitionId }, course: { AND: [
+      ...(scope.siteIds ? [{ siteId: { in: scope.siteIds } }] : []),
+      { OR: [{ status: "COMPLETED" }, { id: { in: reopened.flatMap(item => item.targetId ? [item.targetId] : []) } }] },
+      { applications: { some: { definition: { instrumentKind: "LEARNING" } } } },
       ...(filters.siteId ? [{ siteId: filters.siteId }] : []),
       ...(filters.program ? [{ primaryDefinition: { programName: filters.program } }] : []),
     ] } },
-    include: { course: { select: { siteId: true, applications: { where: { definitionId: filters.definitionId, moment: { in: ["PRE", "POST"] } }, select: { date: true } } } } },
+    include: { course: { select: { siteId: true, applications: { where: { definition: { instrumentKind: "LEARNING" }, moment: { in: ["PRE", "POST"] } }, select: { date: true } } } } },
     orderBy: [{ version: "desc" }, { createdAt: "desc" }],
   });
   const latest = new Map<string, typeof rows[number]>();
-  for (const row of rows) if (!latest.has(row.courseId)) latest.set(row.courseId, row);
+  for (const row of rows) if (publicationDto(row).snapshot.result.primaryDefinitionId === filters.definitionId && !latest.has(row.courseId)) latest.set(row.courseId, row);
   const matching = [...latest.values()].filter(row => row.course.applications.some(app => app.date >= filters.from && app.date <= filters.to));
   if (!matching.length) return null;
   if (matching.some(row => row.course.applications.some(app => app.date < filters.from || app.date > filters.to))) {
@@ -587,4 +592,108 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
     await audit(tx, actor, "COURSE_CONFIRM", course.id, { responseIds: ids, participants: data.participants, dates: [...dates], school: data.isOpenPublic ? null : school, isOpenPublic: data.isOpenPublic });
     return { saved: true, courseId: course.id };
   }, { timeout: 30000 });
+}
+
+// Read-only preview: each course is evaluated independently before any update.
+export async function previewCourseVersionUpdates(formId: string, input: unknown, userId: string) {
+  const request = z.object({ targetDefinitionId: z.string().uuid(), courseIds: z.array(z.string().uuid()).min(1).max(100) }).strict().refine(value => new Set(value.courseIds).size === value.courseIds.length).parse(input);
+  const { actor, scope } = await access(userId);
+  if (actor.role !== "SYSTEM_ADMIN") throw fail("Solo el administrador del sistema puede actualizar versiones de cursos", 403);
+  return prisma.$transaction(async tx => {
+    const target = await tx.surveyDefinition.findFirst({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: request.targetDefinitionId, jotformFormId: formId, instrumentKind: "LEARNING", configurationVersion: 4 }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: { id: "asc" } } } });
+    if (!target) throw fail("Versión de destino no disponible", 404);
+    const previews = [];
+    for (const courseId of request.courseIds) {
+      const course = await readCourse(courseId, scope, tx);
+      if (course.primaryDefinition.jotformFormId !== formId || course.siteId !== target.siteId || course.primaryDefinition.version >= target.version) throw fail("El curso no pertenece a una versión anterior compatible", 409);
+      const source = await tx.surveyDefinition.findUniqueOrThrow({ where: { id: course.primaryDefinitionId }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: { id: "asc" } } } });
+      const allowed = await relations(course, tx);
+      const rows = await tx.submission.findMany({ where: { courseMembership: { application: { courseId } }, surveyDefinitionId: source.id }, include: responseInclude, orderBy: { id: "asc" } });
+      const compatibility = inspectCourseVersion(source, target, rows);
+      const contextIssues = rows.filter(row => responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida")).length;
+      const otherVersions = await tx.submission.count({ where: { courseMembership: { application: { courseId } }, surveyDefinition: { instrumentKind: "LEARNING", id: { not: source.id } } } });
+      const publicationCount = course.status === "COMPLETED" ? await tx.courseEditionPublication.count({ where: { courseId } }) : 0;
+      const legacyPublication = await tx.coursePublication.count({ where: { surveyDefinitionIds: { has: source.id } } });
+      const reasons = [...compatibility.issues.map(issue => issue.question ? `${issue.question}: ${issue.issue}` : issue.issue), ...(contextIssues ? [`${contextIssues} respuestas tienen contexto pendiente de revisión`] : []), ...(otherVersions ? ["El curso contiene respuestas de otra versión de aprendizaje"] : []), ...(source.programName !== target.programName || source.activityName !== target.activityName ? ["Cambió el programa o la actividad del instrumento"] : []), ...(legacyPublication ? ["Existe una publicación histórica anterior que requiere revisión"] : []), ...(course.status === "COMPLETED" && !publicationCount ? ["El curso está completado pero no tiene una publicación conservada"] : [])];
+      const base = rows.map(row => ({ rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") }));
+      const aggregate = (definition: typeof target) => {
+        const receipts = base.map(row => ({ ...row, definition }));
+        const results = courseResultBases(receipts, [definition]);
+        const aggregateRows = aggregateCourseQuestions(results.questions, [definition]);
+        if (definition.id === target.id && (results.sourcePendingReceipts || results.questions.some(question => !question.configurationReady || [question.pre, question.post].some(base => base.invalid || base.configurationPending || base.zeroMaximum)) || aggregateRows.some(row => row.issue))) reasons.push("La versión de destino contiene puntuaciones, respuestas o ponderaciones pendientes de revisión");
+        return aggregateRows.filter(row => row.level === "index" || row.level === "category").map(row => ({ level: row.level, category: row.category, pre: row.pre, post: row.post, change: row.change, issue: row.issue }));
+      };
+      const before = aggregate(source), after = aggregate(target);
+      const targetResults = courseResultBases(base.map(row => ({ ...row, definition: target })), [target]);
+      const targetIndex = aggregateCourseQuestions(targetResults.questions, [target]).find(row => row.level === "index");
+      const weights = (items: { key: string; weight: number }[]) => [...items].sort((a, b) => a.key.localeCompare(b.key)).map(item => [item.key, Math.round(item.weight * 1e8) / 1e8]);
+      const warnings = targetIndex?.pre !== null && targetIndex?.post !== null && targetIndex && JSON.stringify(weights(targetIndex.preEffectiveWeights)) !== JSON.stringify(weights(targetIndex.postEffectiveWeights)) ? ["El índice Pre y Post utiliza categorías o pesos diferentes; su cambio puede no ser comparable."] : [];
+      const previewHash = courseVersionFingerprint(course, source, target, rows);
+      previews.push({ previewHash, courseId, name: course.name, school: course.school, revision: course.revision, status: course.status, sourceVersion: source.version, targetVersion: target.version, responses: rows.length, excluded: compatibility.excluded, added: compatibility.added, textChanges: compatibility.textChanges, warnings, compatible: reasons.length === 0, reasons: [...new Set(reasons)], before, after });
+    }
+    return { targetDefinitionId: target.id, previews };
+  }, { isolationLevel: "RepeatableRead", timeout: 30000 });
+}
+
+export async function listCourseVersionCandidates(formId: string, userId: string) {
+  const { actor, scope } = await access(userId);
+  if (actor.role !== "SYSTEM_ADMIN") throw fail("Solo el administrador del sistema puede actualizar versiones de cursos", 403);
+  const versions = await prisma.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { jotformFormId: formId, instrumentKind: "LEARNING", configurationVersion: 4 }] }, select: { id: true, version: true, siteId: true, site: { select: { name: true } } }, orderBy: { version: "desc" } });
+  const latest = versions[0];
+  if (!latest) return { versions, courses: [] };
+  const courses = await prisma.courseEdition.findMany({ where: { ...courseWhere(scope), primaryDefinition: { jotformFormId: formId, version: { lt: latest.version } } }, select: { id: true, name: true, school: true, siteId: true, revision: true, status: true, primaryDefinition: { select: { version: true } } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 2001 });
+  if (courses.length > 2000) throw fail("Hay demasiados cursos para consultar a la vez; contacta a soporte", 400);
+  return { versions, courses: courses.map(course => ({ id: course.id, name: course.name, school: course.school, siteId: course.siteId, revision: course.revision, status: course.status, version: course.primaryDefinition.version })) };
+}
+
+function courseVersionFingerprint(course: { id: string; revision: number; status: string }, source: unknown, target: unknown, rows: { id: string; contextRevision: number; surveyDefinitionId: string | null; surveyMoment: string; reviewExcluded: boolean; rawJsonData: unknown; courseMembership: { applicationId: string } | null }[]) {
+  return createHash("sha256").update(JSON.stringify({ course, source, target, rows: rows.map(row => [row.id, row.contextRevision, row.surveyDefinitionId, row.surveyMoment, row.reviewExcluded, row.rawJsonData, row.courseMembership?.applicationId]) })).digest("hex");
+}
+
+export async function updateCourseVersion(courseId: string, input: unknown, userId: string) {
+  const data = z.object({ targetDefinitionId: z.string().uuid(), expectedRevision: z.number().int().nonnegative(), previewHash: z.string().regex(/^[a-f0-9]{64}$/), reason: z.string().trim().min(5).max(1000) }).strict().parse(input);
+  const { actor, scope } = await access(userId);
+  if (actor.role !== "SYSTEM_ADMIN") throw fail("Solo el administrador del sistema puede actualizar versiones de cursos", 403);
+  try { return await prisma.$transaction(async tx => {
+    const course = await readCourse(courseId, scope, tx);
+    const source = await tx.surveyDefinition.findUniqueOrThrow({ where: { id: course.primaryDefinitionId }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: { id: "asc" } } } });
+    const target = await tx.surveyDefinition.findFirst({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: data.targetDefinitionId, jotformFormId: source.jotformFormId, siteId: course.siteId, instrumentKind: "LEARNING", configurationVersion: 4, version: { gt: source.version } }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: { id: "asc" } } } });
+    if (!target || source.programName !== target.programName || source.activityName !== target.activityName) throw fail("La versión de destino ya no es compatible con el contexto del curso", 409);
+    if (await tx.coursePublication.count({ where: { surveyDefinitionIds: { has: source.id } } })) throw fail("Existe una publicación histórica anterior que requiere revisión", 409);
+    if (course.status === "COMPLETED" && !(await tx.courseEditionPublication.count({ where: { courseId } }))) throw fail("El curso está completado pero no tiene una publicación conservada", 409);
+    const allowed = await relations(course, tx);
+    const rows = await tx.submission.findMany({ where: { courseMembership: { application: { courseId } }, surveyDefinitionId: source.id }, include: responseInclude, orderBy: { id: "asc" } });
+    if (course.revision !== data.expectedRevision || courseVersionFingerprint(course, source, target, rows) !== data.previewHash) throw fail("El curso cambió desde la vista previa; vuelve a compararlo", 409);
+    const compatibility = inspectCourseVersion(source, target, rows);
+    const otherVersions = await tx.submission.count({ where: { courseMembership: { application: { courseId } }, surveyDefinition: { instrumentKind: "LEARNING", id: { not: source.id } } } });
+    if (!compatibility.compatible || otherVersions || rows.some(row => responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida"))) throw fail("El curso tiene incompatibilidades o respuestas pendientes de revisión", 409);
+    const nextReceipts = rows.map(row => ({ definition: target, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: false }));
+    const nextBases = courseResultBases(nextReceipts, [target]);
+    const nextAggregates = aggregateCourseQuestions(nextBases.questions, [target]);
+    if (nextBases.sourcePendingReceipts || nextBases.questions.some(question => !question.configurationReady || [question.pre, question.post].some(base => base.invalid || base.configurationPending || base.zeroMaximum)) || nextAggregates.some(row => row.issue)) throw fail("La versión de destino contiene puntuaciones, respuestas o ponderaciones pendientes de revisión", 409);
+    await tx.$queryRaw`SELECT "id" FROM "survey_definitions" WHERE "id" = ${course.primaryDefinitionId} FOR UPDATE`;
+    if (!(await tx.courseEdition.updateMany({ where: { id: course.id, revision: data.expectedRevision, ...courseWhere(scope) }, data: { revision: { increment: 1 } } })).count) throw fail("El curso cambió; vuelve a comparar", 409);
+    const targetById = new Map(target.questions.map(question => [question.externalId, question]));
+    const previousApplications = new Set<string>();
+    for (const row of rows) {
+      const parsed = JotformPayloadSchema.parse(row.rawJsonData);
+      const expanded = expandMatrixAnswers(parsed.answers, target.questions);
+      const app = row.courseMembership!.application;
+      const contextKey = createHash("sha256").update(JSON.stringify([target.id, app.date, app.moment])).digest("hex");
+      const nextApplication = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId, contextKey } }, create: { courseId, contextKey, definitionId: target.id, date: app.date, moment: app.moment }, update: {} });
+      if (nextApplication.definitionId !== target.id || nextApplication.date !== app.date || nextApplication.moment !== app.moment) throw fail("La aplicación de destino no coincide", 409);
+      if (!(await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.contextRevision, surveyDefinitionId: source.id }, data: { surveyDefinitionId: target.id, contextRevision: { increment: 1 }, responseFingerprint: responseFingerprint(target.id, expanded.answers), status: "PENDIENTE_CONFIGURACION", processedAt: null, processingError: "Envío guardado. Los resultados se calculan desde la edición en Cursos." } })).count) throw fail("Una respuesta cambió; vuelve a comparar el curso", 409);
+      await tx.answer.deleteMany({ where: { submissionId: row.id } });
+      await tx.aggregatedResult.deleteMany({ where: { submissionId: row.id } });
+      const answers = expanded.answers.flatMap(answer => { const question = targetById.get(answer.questionId); return question ? [{ submissionId: row.id, questionId: question.id, value: answer.value === null ? "" : typeof answer.value === "object" ? JSON.stringify(answer.value) : String(answer.value), rawValue: answer.value === null ? Prisma.JsonNull : answer.value }] : []; });
+      if (answers.length) await tx.answer.createMany({ data: answers });
+      previousApplications.add(app.id);
+      await tx.courseMembership.update({ where: { submissionId: row.id }, data: { applicationId: nextApplication.id, contextRevision: row.contextRevision + 1, createdBy: actor.id } });
+    }
+    await tx.courseApplication.deleteMany({ where: { id: { in: [...previousApplications] }, memberships: { none: {} } } });
+    await tx.courseEdition.update({ where: { id: courseId }, data: { primaryDefinitionId: target.id, ...(course.status === "COMPLETED" ? { status: "REVIEWED" } : {}) } });
+    await audit(tx, actor, "COURSE_VERSION_UPDATE", courseId, { reason: data.reason, sourceDefinitionId: source.id, sourceVersion: source.version, targetDefinitionId: target.id, targetVersion: target.version, responses: rows.length, reopenedPublished: course.status === "COMPLETED", previousRevision: data.expectedRevision, previewHash: data.previewHash });
+    return { updated: true, revision: data.expectedRevision + 1, responses: rows.length };
+  }, { isolationLevel: "Serializable", timeout: 60000 }); }
+  catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2034", "P2002"].includes(error.code)) throw fail("Hubo un cambio simultáneo; vuelve a comparar el curso", 409); throw error; }
 }

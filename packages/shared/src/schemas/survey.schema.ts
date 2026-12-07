@@ -50,7 +50,7 @@ export const SurveySetupWeightSchema = WeightInputSchema.extend({
   category: z.string().trim().max(200),
   maxScore: scoreField.nullable(),
 });
-export const OptionLabelsSchema = z.array(z.object({ value: z.string().trim().min(1).max(1000), label: z.string().trim().min(1).max(200) })).max(500).refine((labels) => new Set(labels.map((item) => item.value)).size === labels.length, "Duplicate option labels");
+export const OptionLabelsSchema = z.array(z.object({ value: z.string().trim().min(1).max(1000), label: z.string().trim().min(1).max(1000) })).max(500).refine((labels) => new Set(labels.map((item) => item.value)).size === labels.length, "Duplicate option labels");
 export type SurveyFilterField = { id: string; label: string; options: { value: string; label: string }[] };
 export const ANALYSIS_TYPES = ["pre_post", "pre_post_post"] as const;
 export type AnalysisType = typeof ANALYSIS_TYPES[number];
@@ -125,10 +125,30 @@ export type AnalysisWeights = z.infer<typeof AnalysisWeightsSchema>;
 export const INSTRUMENT_KINDS = ["LEARNING", "FOLLOW_UP", "CQS"] as const;
 export const MatrixDefaultsSchema = z.array(SurveySetupQuestionSchema.pick({ externalId: true, role: true, classification: true, analysisParticipation: true, analysisScoring: true })).max(100).refine(items => items.every(item => item.role === undefined || ["SCORED", "INFORMATIONAL", "EXCLUDED"].includes(item.role)), "Matrix defaults support evaluable, informational or excluded roles").refine(items => new Set(items.map(item => item.externalId)).size === items.length, "Duplicate matrix defaults");
 export type MatrixDefaults = z.infer<typeof MatrixDefaultsSchema>;
+export const CqsMappingSchema = z.object({
+  groupQuestion: z.string().max(200), participantTypeQuestion: z.string().max(200),
+  instructors: z.array(z.object({ nameQuestion: z.string().max(200), questionIds: z.array(z.string().min(1).max(200)).max(500) })).min(1).max(2),
+  courseQuestions: z.array(z.string().min(1).max(200)).max(500),
+}).strict();
+export type CqsMapping = z.infer<typeof CqsMappingSchema>;
+
+export function cqsMappingIssues(mapping: CqsMapping | undefined, questionIds: readonly string[]): string[] {
+  if (!mapping) return ["Configura los identificadores y bloques de calidad."];
+  const issues: string[] = [];
+  if (!mapping.groupQuestion || !mapping.participantTypeQuestion || !mapping.instructors[0]?.nameQuestion) issues.push("Selecciona grupo, tipo de participante e instructor 1.");
+  if (!mapping.instructors.some(item => item.questionIds.length)) issues.push("Asigna al menos una pregunta a un instructor.");
+  if (mapping.instructors.some(item => !item.nameQuestion && item.questionIds.length)) issues.push("Selecciona el identificador del instructor antes de asignar sus preguntas.");
+  const ids = [mapping.groupQuestion, mapping.participantTypeQuestion, ...mapping.instructors.flatMap(item => [item.nameQuestion, ...item.questionIds]), ...mapping.courseQuestions].filter(Boolean);
+  if (new Set(ids).size !== ids.length) issues.push("Cada pregunta debe tener una sola función en CQS.");
+  if (ids.some(id => !questionIds.includes(id))) issues.push("Hay preguntas de CQS que ya no existen en esta versión.");
+  return issues;
+}
+
 export const SurveySetupDraftSchema = z.object({
   configurationMode: z.literal("instrument").optional(),
   baseDefinitionId: z.string().uuid().nullable().optional(),
   matrixDefaults: MatrixDefaultsSchema.optional(),
+  cqsMapping: CqsMappingSchema.optional(),
   analysisWeights: AnalysisWeightsSchema.optional(),
   categoryWeights: z.array(CategoryWeightSettingSchema).max(200).refine(items => new Set(items.map(item => item.category)).size === items.length, "Duplicate category weights").optional(),
   subcategoryWeights: z.array(SubcategoryWeightSettingSchema).max(500).refine(items => new Set(items.map(item => JSON.stringify([item.category, item.subcategory]))).size === items.length, "Duplicate subcategory weights").optional(),
@@ -247,6 +267,7 @@ export const SurveyGroupSearchSchema = z.object({
   answerValue: z.string().optional(),
   siteId: z.string().uuid().optional(),
   surveyDefinitionId: z.string().uuid().optional(),
+  allInstrumentVersions: z.enum(["true"]).optional(),
   from: z.string().trim().date().optional(),
   to: z.string().trim().date().optional(),
 }).refine(value => !!value.questionId === (value.answerValue !== undefined), "questionId and answerValue must be provided together").refine((range) => !range.from || !range.to || range.from <= range.to, { message: "from must not be after to", path: ["to"] });
@@ -357,13 +378,14 @@ export type JotformFormDto = {
   title: string;
   status: string;
   registered: boolean;
+  activeVersion?: number | null;
   hasDraft?: boolean;
   accountName: string | null;
   syncedAt: string;
 };
 
 export const JotformFormsQuerySchema = z.object({
-  registered: z.enum(["true", "false"]).optional(),
+  registered: z.enum(["true", "false", "draft"]).optional(),
   labelId: z.string().trim().min(1).max(200).optional(),
   withoutLabels: z.enum(["true"]).optional(),
   accountId: z.string().uuid().optional(),
@@ -394,16 +416,17 @@ export type HistoricalImportResult = {
 export const CreateJotformAccountSchema = z.object({
   name: z.string().trim().min(1),
   apiKey: z.string().trim().min(1),
-  excludedLabelIds: z.array(z.string().trim().min(1).max(255)).max(500).default([]),
+  includedLabelIds: z.array(z.string().trim().min(1).max(255)).max(500),
 });
-export const JotformAccountLabelsSchema = z.object({ excludedLabelIds: z.array(z.string().trim().min(1).max(255)).max(500) });
+export const JotformAccountLabelsSchema = z.object({ includedLabelIds: z.array(z.string().trim().min(1).max(255)).max(500) });
 export type CreateJotformAccountInput = z.infer<typeof CreateJotformAccountSchema>;
 
 export type JotformAccountDto = {
   id: string;
   name: string;
   apiKeyPreview: string;
-  excludedLabelIds: string[];
+  includedLabelIds: string[];
+  labelSelectionMode: string;
   createdAt: string;
 };
 
@@ -574,6 +597,7 @@ export type SchoolCatalogDto = {
 export const AssistantSyncSettingsSchema = z.object({ autoSync: z.boolean() }).strict();
 
 export type AssistantMigrationProgress = {
+  unlinkedCqs?: number;
   autoSync?: boolean;
   autoAttempts?: number;
   nextAttemptAt?: string | null;

@@ -4,6 +4,7 @@ import { jotformClient } from "./jotform-client.js";
 import { jotformAccountLabels, updateJotformAccountLabels } from "./surveys.service.js";
 import { reprocessEarlierVersions, versionReprocessProgress } from "./version-reprocess.service.js";
 import { CourseListQuerySchema } from "@epi/shared";
+import { listCourseVersionCandidates, previewCourseVersionUpdates, updateCourseVersion } from "./course-editions.service.js";
 import { internalCourseReport, homeSummary, publishedReportAggregate, publishedReportFilterOptions, confirmCourseSelection, setCourseMainSchool, splitCourseApplication, courseComplementResults, listPublishedCourseReports, publishedCourseReport, courseReportHistory, publishCourseEdition, setCourseExpectedParticipants, getCourseReportDraft, saveCourseReportDraft, courseResults, courseOptions, listCourseEditions, createCourseEdition, courseEditionDetail, courseResponseCandidates, setCourseInstrument, setCourseMembership } from "./course-editions.service.js";
 import { setAssistantAutoSync, assistantMigrationStatus, assistantResponseCount, migrateAssistantResponses } from "./assistant-migration.service.js";
 import { AssistantSyncSettingsSchema, JotformLabelsQuerySchema } from "@epi/shared";
@@ -54,6 +55,7 @@ surveysRouter.put("/courses/:id/expected-participants", requireAuth, requireFunc
 surveysRouter.get("/courses/:id/report-draft", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await getCourseReportDraft(req.params.id!,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.put("/courses/:id/report-draft", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await saveCourseReportDraft(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.get("/courses/:id/complements/:definitionId/results", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await courseComplementResults(req.params.id!,req.params.definitionId!,req.user!.sub))); } catch(error) { next(error); } });
+surveysRouter.post("/courses/:id/version", requireAuth, requireRole("system_admin"), async (req, res, next) => { try { res.json(apiSuccess(await updateCourseVersion(req.params.id!, req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses/:id/results", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await courseResults(req.params.id!, req.query, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses/:id/candidates", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await courseResponseCandidates(req.params.id!, req.query, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.put("/courses/:id/instruments", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await setCourseInstrument(req.params.id!, req.body, req.user!.sub))); } catch (error) { next(error); } });
@@ -81,6 +83,8 @@ surveysRouter.get("/jotform/forms/:formId/reprocess-versions", requireAuth, requ
 surveysRouter.post("/jotform/forms/:formId/reprocess-versions", requireAuth, requireRole("system_admin"), async (req, res, next) => {
   try { res.json(apiSuccess(await reprocessEarlierVersions(req.params.formId!, req.user!.sub))); } catch (error) { next(error); }
 });
+surveysRouter.get("/jotform/forms/:formId/course-versions", requireAuth, requireRole("system_admin"), async (req, res, next) => { try { res.json(apiSuccess(await listCourseVersionCandidates(req.params.formId!, req.user!.sub))); } catch (error) { next(error); } });
+surveysRouter.post("/jotform/forms/:formId/course-versions/preview", requireAuth, requireRole("system_admin"), async (req, res, next) => { try { res.json(apiSuccess(await previewCourseVersionUpdates(req.params.formId!, req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/jotform/labels", requireAuth, requireRole("system_admin"), async (req, res, next) => {
   const input = JotformLabelsQuerySchema.safeParse(req.query);
   if (!input.success) { res.status(400).json(apiError("VALIDATION_ERROR", "accountId debe ser un UUID válido")); return; }
@@ -287,7 +291,7 @@ surveysRouter.get("/jotform/accounts/:id/labels", requireAuth, requireRole("syst
   try { res.json(apiSuccess(await jotformAccountLabels(req.params.id!))); } catch (error) { next(error); }
 });
 surveysRouter.put("/jotform/accounts/:id/labels", requireAuth, requireRole("system_admin"), async (req, res, next) => {
-  try { const { excludedLabelIds } = JotformAccountLabelsSchema.parse(req.body); res.json(apiSuccess(await updateJotformAccountLabels(req.params.id!, excludedLabelIds))); } catch (error) { next(error); }
+  try { const { includedLabelIds } = JotformAccountLabelsSchema.parse(req.body); res.json(apiSuccess(await updateJotformAccountLabels(req.params.id!, includedLabelIds))); } catch (error) { next(error); }
 });
 surveysRouter.post(
   "/jotform/accounts",

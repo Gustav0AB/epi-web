@@ -12,7 +12,7 @@ export function exportInstrumentConfigCsv(formId: string, draft: SurveySetupDraf
  const rows: Partial<CsvRow>[] = [{ tipo: "formato", clave: "version", valor: "1" },...fields.map(key => ({ tipo: "general", clave: key, valor: draft[key] ?? "" }))];
  for (const question of questions.filter(question => !question.sourceContext?.matrixParent)) {
   const rule = question.analysisScoring?.find(rule => rule.analysisType === "pre_post"); const classification = questionClassification(question);
-  rows.push({ tipo: "pregunta", clave: question.externalId, seccion: questionSection(question).label, pregunta: question.text, tipo_respuesta: question.type, rol: question.role ?? "SCORED", categoria: classification?.category ?? "", subcategoria: classification?.subcategory ?? "", filtro: question.isFilter ? "true" : "false", maximo: rule?.maxScore == null ? "" : String(rule.maxScore), peso: String(question.weight?.factor ?? 1), correcta: encodeCorrectAnswers(correctAnswerValues(rule)), inversa: rule?.inverse ? "true" : "false", valor: rule && (rule.scoringMode === "option_scores" || rule.scoringMode === "numeric_range" || rule.optionScores !== undefined || rule.numericRange !== undefined) ? "requiere_revision" : rule?.scoringMode === "ordered_scale" ? "escala" : question.type === "ONE_ANSWER" ? "correcta" : "escala" });
+  rows.push({ tipo: "pregunta", clave: question.externalId, seccion: questionSection(question).label, pregunta: question.text, tipo_respuesta: question.type, rol: question.role ?? "SCORED", categoria: classification?.category ?? "", subcategoria: classification?.subcategory ?? "", filtro: question.isFilter ? "true" : "false", maximo: rule?.maxScore == null ? "" : String(rule.maxScore), peso: "", correcta: encodeCorrectAnswers(correctAnswerValues(rule)), inversa: rule?.inverse ? "true" : "false", valor: rule && (rule.scoringMode === "option_scores" || rule.scoringMode === "numeric_range" || rule.optionScores !== undefined || rule.numericRange !== undefined) ? "requiere_revision" : rule?.scoringMode === "ordered_scale" ? "escala" : question.type === "ONE_ANSWER" ? "correcta" : "escala" });
   question.options.forEach(value => rows.push({ tipo: "opcion", clave: question.externalId, valor: value, no_puntuable: rule?.excludedOptions?.includes(value) ? "true" : "false", etiqueta: question.optionLabels?.find(item => item.value === value)?.label ?? value, momento: question.momentMappings?.find(item => item.value === value)?.moment ?? "" }));
  }
  const weights = draft.analysisWeights?.find(item => item.analysisType === "pre_post");
@@ -47,6 +47,7 @@ export function previewInstrumentConfigCsv(text: string, formId: string, draft: 
   if (row.tipo.startsWith("catalogo_")) { if (!["catalogo_categoria","catalogo_sitio","catalogo_programa","catalogo_actividad"].includes(row.tipo)) fail(line,"Catálogo desconocido"); return; }
   if (row.tipo === "general") { if (!fields.includes(row.clave as typeof fields[number]) || Object.prototype.hasOwnProperty.call(general,row.clave)) fail(line,"Campo general desconocido o duplicado"); else general[row.clave]=row.valor!; return; }
   if (row.tipo === "categoria" || row.tipo === "subcategoria") {
+   if (/^other$/i.test(row.categoria!.trim()) || /^other$/i.test(row.subcategoria!.trim())) return;
    const weight = numbers(row.peso!,line,100);
    if (row.tipo === "categoria") categoryWeights.push({category:row.categoria!,weight}); else subcategoryWeights.push({category:row.categoria!,subcategory:row.subcategoria!,weight});
    return;
@@ -57,18 +58,17 @@ export function previewInstrumentConfigCsv(text: string, formId: string, draft: 
   if (row.tipo !== "pregunta") { fail(line,"Tipo de fila desconocido"); return; }
   if (edits.has(question.externalId)) { fail(line,"Pregunta repetida"); return; }
   if (row.pregunta !== question.text.trim() || row.seccion !== questionSection(question).label.trim()) fail(line,"El texto o sección del origen cambió; descarga una plantilla actual");
-  if (!row.categoria && row.subcategoria) {
+  const otherCategory = /^other$/i.test(row.categoria!.trim()) || /^other$/i.test(row.subcategoria!.trim());
+  if (!otherCategory && !row.categoria && row.subcategoria) {
    const matching = categories.filter(item => item.isActive && item.subcategory === row.subcategoria);
    const parents = [...new Set(matching.map(item => item.name))];
    if (parents.length === 1) row.categoria = parents[0]!; else fail(line,"La subcategoría requiere una categoría inequívoca del catálogo");
   }
-  if (!row.categoria && row.peso !== "1") fail(line,"Selecciona una categoría antes de configurar un peso distinto de 1");
-  const maximum=numbers(row.maximo!,line); const factor=numbers(row.peso!,line,10);
-  if (factor === null || !Number.isInteger(factor) || factor<1) fail(line,"El peso de pregunta debe ser entero de 1 a 10");
-  if (!["correcta","escala"].includes(row.valor!)) fail(line,"Método: correcta o escala");
+  const maximum=otherCategory ? null : numbers(row.maximo!,line); const factor=question.weight?.factor ?? 1;
+  if (!otherCategory && !["correcta","escala"].includes(row.valor!)) fail(line,"Método: correcta o escala");
   const correct = decodeCorrectAnswers(row.correcta || "", question.options);
-  if (row.valor === "correcta" && (new Set(correct).size !== correct.length || correct.some(value => !question.options.includes(value)))) fail(line,"Las respuestas correctas deben existir y no repetirse");
-  const edit = { ...question, setupReviewed: false, type: row.tipo_respuesta, role: row.rol, classification: {category:row.categoria!,subcategory:row.subcategoria || null}, isFilter:boolean(row.filtro!,line), weight: question.weight ? {...question.weight,factor:factor ?? 1} : row.categoria ? { category:row.categoria,subcategory:row.subcategoria || null,maxScore:0,correctAnswer:null,factor:factor ?? 1 } : null, analysisScoring: [{ analysisType:"pre_post",maxScore:maximum,correctAnswer:correct[0] ?? null,...(correct.length > 1 ? {correctAnswers:correct} : {}),scoringMode:row.valor === "correcta" ? "standard" : "ordered_scale",...(row.valor === "escala" ? {scaleOptions: [...question.options],inverse:boolean(row.inversa!,line)} : {}),responsePolicy:{blank:"exclude",invalid:"review"} }] };
+  if (!otherCategory && row.valor === "correcta" && (new Set(correct).size !== correct.length || correct.some(value => !question.options.includes(value)))) fail(line,"Las respuestas correctas deben existir y no repetirse");
+  const edit = { ...question, setupReviewed: false, type: row.tipo_respuesta, role: otherCategory ? "INFORMATIONAL" : row.rol, classification: otherCategory ? null : {category:row.categoria!,subcategory:row.subcategoria || null}, isFilter:boolean(row.filtro!,line), weight: otherCategory ? null : question.weight ? {...question.weight,factor:factor ?? 1} : row.categoria ? { category:row.categoria,subcategory:row.subcategoria || null,maxScore:0,correctAnswer:null,factor:factor ?? 1 } : null, analysisScoring: otherCategory ? null : [{ analysisType:"pre_post",maxScore:maximum,correctAnswer:correct[0] ?? null,...(correct.length > 1 ? {correctAnswers:correct} : {}),scoringMode:row.valor === "correcta" ? "standard" : "ordered_scale",...(row.valor === "escala" ? {scaleOptions: [...question.options],inverse:boolean(row.inversa!,line)} : {}),responsePolicy:{blank:"exclude",invalid:"review"} }] };
   // Validate the actual question boundary without trusting edited source/options.
   const checked = questionSchema(edit);
   if (!checked.success) { fail(line,"Rol, tipo o configuración de pregunta inválidos"); return; }

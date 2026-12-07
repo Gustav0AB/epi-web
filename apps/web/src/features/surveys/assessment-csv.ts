@@ -25,11 +25,11 @@ export function parseAssessmentCsv(text: string): AssessmentParseResult {
     const cell = (row: number) => (rows[row]?.[column] ?? "").trim();
     const question = cell(ROW.question), typeText = cell(ROW.type).toLowerCase();
     if (!question || (typeText === "question type" && /^question(?:\s+(?:pre|post))?$/i.test(question))) continue;
-    if (!typeText) {
+    if (!typeText && !/^other$/i.test(cell(ROW.subcategory))) {
       if (!/^(question|pregunta)$/i.test(question)) warnings.push({ column: column + 1, message: `Falta el tipo de «${question}»; no se importó.` });
       continue;
     }
-    const type = TYPES[typeText as keyof typeof TYPES];
+    const type = /^other$/i.test(cell(ROW.subcategory)) ? "informativa" : TYPES[typeText as keyof typeof TYPES];
     if (!type) { warnings.push({ column: column + 1, message: `Tipo desconocido «${cell(ROW.type)}» para «${question}»; no se importó.` }); continue; }
     const options = Array.from({ length: 5 }, (_, i) => cell(ROW.optionStart + i));
     const issues: string[] = [];

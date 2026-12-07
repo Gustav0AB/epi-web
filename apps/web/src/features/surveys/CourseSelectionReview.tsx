@@ -1,3 +1,7 @@
+import { Skeleton } from "@epi/ui";
+import { CourseQualityResults } from "./CourseQualityResults";
+import { classifyCourseQuestions } from "./course-other-questions";
+import { jotformDisplayText } from "./jotform-display";
 import { courseReviewWarnings, submittedDay } from "./review-warnings";
 import { tabClass } from "../../shared/components/TabNavigation";
 import { courseResultCategories, selectCourseResultCategories, type CourseReportDraftDto } from "@epi/shared";
@@ -62,6 +66,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     return () => { cancelled = true; };
   }, [courseId, confirmed, revision]);
 
+  const { hiddenCategories: oneMomentCategories, otherQuestions } = classifyCourseQuestions(result?.questionObservations ?? []);
   const availableCategories = result?.categorySelection ? [...result.categorySelection.included, ...result.categorySelection.excluded].sort((a, b) => a.localeCompare(b)) : result ? courseResultCategories(result) : [];
   const publicationPreview = useMemo(() => {
     if (!result || !includedCategories.length) return null;
@@ -142,7 +147,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
         <p className="mt-2 text-sm">{confirmed ? "Curso revisado. Puedes continuar con las categorías y los resultados." : "El total inicial corresponde a Pre. Se guarda al confirmar el curso."}</p>
         <h2 className="mt-4 font-semibold">Información general</h2>
         <dl className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div><dt className="text-sm text-gray-500">Escuela principal / tipo de curso</dt><dd>{confirmed ? result?.school ?? "Cargando…" : isOpenPublic ? "Abierto al público" : mainSchool || "Selecciona al confirmar"}</dd>{confirmed && !completed && result && <Button size="sm" variant="secondary" disabled={saving || loading} onClick={() => { setMainSchool(result.isOpenPublic ? "" : result.school); setEditOpenPublic(result.isOpenPublic ?? false); setSchoolEditOpen(true); }}>Corregir tipo o escuela</Button>}</div><div><dt className="text-sm text-gray-500">Otras escuelas participantes</dt><dd>{schools.filter(name => name !== (confirmed ? result?.school : isOpenPublic ? "" : mainSchool)).join(", ") || "Ninguna"}</dd></div>
+          <div><dt className="text-sm text-gray-500">Escuela principal / tipo de curso</dt><dd>{confirmed ? result?.school ?? <Skeleton lines={1} /> : isOpenPublic ? "Abierto al público" : mainSchool || "Selecciona al confirmar"}</dd>{confirmed && !completed && result && <Button size="sm" variant="secondary" disabled={saving || loading} onClick={() => { setMainSchool(result.isOpenPublic ? "" : result.school); setEditOpenPublic(result.isOpenPublic ?? false); setSchoolEditOpen(true); }}>Corregir tipo o escuela</Button>}</div><div><dt className="text-sm text-gray-500">Otras escuelas participantes</dt><dd>{schools.filter(name => name !== (confirmed ? result?.school : isOpenPublic ? "" : mainSchool)).join(", ") || "Ninguna"}</dd></div>
           <div><dt className="text-sm text-gray-500">Sitio</dt><dd>{[...new Set(groups.map(group => sites.find(site => site.id === group.siteId)?.name ?? "Sin sitio"))].join(", ")}</dd></div>
           <div><dt className="text-sm text-gray-500">Fechas</dt><dd>{[...new Set(groups.flatMap(group => group.dates ?? [group.date]))].sort().join(", ")}</dd></div>
           <div><dt className="text-sm text-gray-500">Envíos incluidos</dt><dd>Pre {pre} · Post {post}</dd></div>
@@ -155,7 +160,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
         </div>
       </Card>
     <div role="tablist" aria-label="Evaluaciones" className="flex flex-wrap gap-2 border-b border-gray-200">
-      {([["learning", "Evaluación de aprendizaje"], ["data", "Revisión de datos"], ["quality", "Evaluación de calidad"]] as const).map(([id, title]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tabClass(tab === id)} onClick={() => setTab(id)}>{title}</button>)}
+      {([["learning", "Evaluación de aprendizaje"], ["other", "Otras preguntas"], ["data", "Revisión de datos"], ["quality", "Evaluación de calidad"]] as const).map(([id, title]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tabClass(tab === id)} onClick={() => setTab(id)}>{title}</button>)}
     </div>
     {error && <div role="alert"><p className="text-danger">{error}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>Recargar respuestas</Button></div>}
     {tab === "data" && <>
@@ -176,14 +181,15 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     </>}
     {tab === "learning" ? <>
       {resultError && <div role="alert"><p className="text-danger">{resultError}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>Recargar resultados</Button></div>}
-      {confirmed && !result && !resultError && <p role="status">Cargando resultados del curso…</p>}
+      {confirmed && !result && !resultError && <Skeleton />}
       {result && <>
-        <CourseCategorySelector available={availableCategories} included={includedCategories} onChange={setIncludedCategories} disabled={saving || completed} />
+        {oneMomentCategories.size > 0 && <p className="text-sm">Las categorías con respuestas de un solo momento y Other aparecen en Otras preguntas. El índice completo no se muestra en esta vista cuando hay categorías ocultas.</p>}
+        <CourseCategorySelector available={availableCategories.filter(category => !oneMomentCategories.has(category))} included={includedCategories.filter(category => !oneMomentCategories.has(category))} onChange={categories => setIncludedCategories([...categories, ...includedCategories.filter(category => oneMomentCategories.has(category))])} disabled={saving || completed} />
         {!includedCategories.length && <p role="alert" className="text-danger">Selecciona al menos una categoría para guardar o publicar.</p>}
         {!completed && <Button variant="secondary" disabled={saving || !publicationPreview || !storedDraft} onClick={() => void saveCategories()}>Guardar categorías del curso</Button>}
-        {publicationPreview && <CourseResultsView result={publicationPreview} availableCategories={availableCategories} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
+        {publicationPreview && <CourseResultsView result={{ ...publicationPreview, questions: publicationPreview.questions.filter(question => !oneMomentCategories.has(question.category ?? "") && !otherQuestions.some(item => item.id === question.id)), groups: publicationPreview.groups.filter(group => !oneMomentCategories.has(group.category ?? "")), aggregates: publicationPreview.aggregates.filter(row => row.level !== "index" || oneMomentCategories.size === 0).filter(row => !oneMomentCategories.has(row.category ?? "")) }} availableCategories={availableCategories.filter(category => !oneMomentCategories.has(category))} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
       </>}
-    </> : tab === "quality" ? <Card><p>No hay una evaluación vinculada.</p><Button onClick={() => setLinkOpen(true)}>Vincular instrumento</Button><p className="mt-2 text-sm">Vinculación pendiente de conexión.</p></Card> : null}
+    </> : tab === "other" && confirmed && !result && !resultError ? <Skeleton /> : tab === "other" ? <Card><h2 className="font-semibold">Otras preguntas</h2><p className="my-3 text-sm">Incluye preguntas informativas, Other y preguntas o categorías con respuestas en un solo momento. El momento refleja las respuestas recibidas, no necesariamente la configuración del formulario.</p><Table rows={otherQuestions} pageSize={10} keyExtractor={row => `${row.definitionId}-${row.id}`} emptyText="No hay preguntas en esta clasificación." columns={[{ key: "text", header: "Pregunta", render: row => jotformDisplayText(row.text) }, { key: "type", header: "Tipo", render: row => row.role === "INFORMATIONAL" || row.type === "OPEN_TEXT" ? "Informativa (sin puntaje)" : ({ LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta correcta", FREQUENCY: "Frecuencia" } as Record<string, string>)[row.type] ?? row.type }, { key: "count", header: "Respuestas recibidas", render: row => row.pre + row.post }, { key: "moment", header: "Momento", render: row => row.pre && row.post ? `Pre: ${row.pre} · Post: ${row.post}` : row.pre ? `Pre: ${row.pre}` : row.post ? `Post: ${row.post}` : "Sin respuestas" }]} /></Card> : tab === "quality" ? <CourseQualityResults courseId={courseId} /> : null}
     <Modal open={answerReview !== null} width="60rem" title={answerReview?.onlyBlanks ? "Preguntas sin contestar" : "Preguntas y respuestas del envío"} onClose={() => setAnswerReview(null)}>
       <CourseAnswerReview submissions={responses} submissionId={answerReview?.submissionId ?? null} onlyBlanks={answerReview?.onlyBlanks ?? false} />
     </Modal>

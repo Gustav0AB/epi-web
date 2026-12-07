@@ -57,7 +57,7 @@ export function aggregatePublishedCourses(results: CourseResultsDto[]) {
   });
   const merged: CourseResultsDto = {
     ...first, courseId: "", name: "Cursos del periodo", school: "Todas las escuelas", activity: "Varias actividades",
-    questions, groups, aggregates: aggregateCourseQuestions(questions, [definition]),
+    questions, groups, aggregates: aggregateCourseQuestions(questions, [definition], true),
     preReceipts: sumCount("preReceipts"), postReceipts: sumCount("postReceipts"),
     excludedReceipts: sumCount("excludedReceipts"), contextPendingReceipts: sumCount("contextPendingReceipts"),
     sourcePendingReceipts: sumCount("sourcePendingReceipts"), complementaryReceipts: sumCount("complementaryReceipts"),

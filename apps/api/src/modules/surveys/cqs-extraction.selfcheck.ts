@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { extractCqsObservations, type CqsMapping } from "./cqs-extraction.js";
+import type { ResultsDefinition, ResultsReceipt } from "./course-results.js";
+
+const ids = ["group", "role", "instructor1", "instructor2", "q1", "q2", "general"];
+const definition: ResultsDefinition = { id: "v1", instrumentName: "CQS", version: 1, configurationVersion: 4, instrumentKind: "CQS", questions: ids.map(id => ({ id, externalId: id, text: id, type: "ONE_ANSWER", role: "INFORMATIONAL", options: [], classification: null, analysisParticipation: null, analysisScoring: null, sourceContext: null, weight: null })) };
+const mapping: CqsMapping = { groupQuestion: "group", participantTypeQuestion: "role", instructors: [{ nameQuestion: "instructor1", questionIds: ["q1"] }, { nameQuestion: "instructor2", questionIds: ["q2"] }], courseQuestions: ["general"] };
+const receipt = (answers: { questionId: string; value: string }[], extras: Partial<ResultsReceipt> = {}): ResultsReceipt => ({ definition, moment: "CQS", excluded: false, contextPending: false, rawJsonData: { answers }, ...extras });
+const values = [{questionId:"group",value:"Grupo A"},{questionId:"role",value:"Student"},{questionId:"instructor1",value:"Ana"},{questionId:"q1",value:"Excellent"},{questionId:"instructor2",value:"Luis"},{questionId:"q2",value:"Good"},{questionId:"general",value:"5"}];
+const before = JSON.stringify(values);
+const output = extractCqsObservations(definition, [receipt(values)], mapping);
+assert.equal(output.observations.length, 1);
+assert.deepEqual(output.observations[0]!.instructors.map(instructor => [instructor.name, instructor.answers[0]!.values]), [["Ana",["Excellent"]],["Luis",["Good"]]]);
+assert.equal(JSON.stringify(values), before);
+const reversed = values.map(answer => answer.questionId === "instructor1" ? {...answer,value:"Luis"} : answer.questionId === "instructor2" ? {...answer,value:"Ana"} : answer);
+assert.deepEqual(extractCqsObservations(definition,[receipt(reversed)],mapping).observations[0]!.instructors.map(item => item.name),["Luis","Ana"]);
+const same = values.map(answer => answer.questionId === "instructor2" ? {...answer,value:" ANA "} : answer);
+assert.equal(extractCqsObservations(definition,[receipt(same)],mapping).review.ambiguousInstructor,1);
+assert.equal(extractCqsObservations(definition,[receipt(values,{excluded:true}),receipt(values,{contextPending:true}),receipt(values,{moment:"PRE"})],mapping).observations.length,0);
+assert.throws(() => extractCqsObservations(definition, [], { ...mapping, courseQuestions: ["q1"] }));
+assert.throws(() => extractCqsObservations(definition, [], { ...mapping, groupQuestion: "missing" }));
+console.log("CQS extraction: IDs, instructor slots, ambiguity and exclusions verified");

@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuthStore } from "../store/auth.store";
@@ -35,9 +36,7 @@ export function RoleGate(props: Props) {
 
   if (!currentUser) {
     return (
-      <div className="flex h-screen items-center justify-center text-gray-500">
-        Cargando…
-      </div>
+      <div className="mx-auto w-full max-w-3xl p-8"><Skeleton /></div>
     );
   }
 

@@ -1,0 +1,13 @@
+import type { CourseQuestionObservation } from "@epi/shared";
+
+export function classifyCourseQuestions(observations: CourseQuestionObservation[]) {
+  const categoryMoments = new Map<string, { pre: number; post: number }>();
+  for (const item of observations) if (item.category && item.role === "SCORED") {
+    const current = categoryMoments.get(item.category) ?? { pre: 0, post: 0 };
+    current.pre += item.pre; current.post += item.post;
+    categoryMoments.set(item.category, current);
+  }
+  const hiddenCategories = new Set([...categoryMoments].filter(([category, counts]) => category.trim().toLowerCase() === "other" || (counts.pre > 0) !== (counts.post > 0)).map(([category]) => category));
+  const otherQuestions = observations.filter(item => item.role === "INFORMATIONAL" || item.type === "OPEN_TEXT" || item.category?.trim().toLowerCase() === "other" || hiddenCategories.has(item.category ?? "") || (item.pre > 0) !== (item.post > 0));
+  return { hiddenCategories, otherQuestions };
+}

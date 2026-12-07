@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SurveyGroupSearchRow } from "@epi/shared";
-import { coursePage, courseSelectionError } from "../features/surveys/course-selection";
+import { coursePage, courseSelectionError, reportableCourseIds } from "../features/surveys/course-selection";
 
 const individual = {} as SurveyGroupSearchRow;
 const course = { courseId: "confirmed" } as SurveyGroupSearchRow;
@@ -22,4 +22,15 @@ describe("course selection", () => {
     expect(courseSelectionError([course, individual])).toMatch(/por separado/);
     expect(courseSelectionError([course, course])).toMatch(/por separado/);
   });
+});
+
+it("only includes reviewed or completed courses and removes duplicates", () => {
+  const rows = [
+    { courseId: "a", courseStatus: "REVIEWED" },
+    { courseId: "b", courseStatus: "COMPLETED" },
+    { courseId: "a", courseStatus: "REVIEWED" },
+    { courseId: "draft", courseStatus: "DRAFT" },
+    { courseId: null },
+  ] as SurveyGroupSearchRow[];
+  expect(reportableCourseIds(rows)).toEqual(["a", "b"]);
 });

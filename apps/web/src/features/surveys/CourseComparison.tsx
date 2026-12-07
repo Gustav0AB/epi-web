@@ -1,14 +1,15 @@
+import { formatDisplayNumber, roundUpTwo } from "../../shared/format-number";
+import { jotformDisplayText } from "./jotform-display";
 import { brandColors } from "../../config/theme";
-import { buildDonutSegments, type DonutCategory } from "../../shared/components/hierarchical-donut";
-import { exportChartAsPng } from "../reports/lib/chart-export";
-import { useRef, useState, type ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { buildDonutSegments, donutArcPath, type DonutCategory } from "../../shared/components/hierarchical-donut";
+import { exportChartAsPng, exportChartAsSvg } from "../reports/lib/chart-export";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bar, BarChart, CartesianGrid, Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { relativeChange, courseResultCategories, selectCourseResultCategories, mostImprovedKnowledge, type CourseResultsDto, type PrePostBase } from "@epi/shared";
-import { Button, Card, Dropdown, Pagination, Table } from "@epi/ui";
-import { HierarchicalProgressDonut } from "../../shared/components";
+import { Button, Card, Dropdown, Table } from "@epi/ui";
 import type { Column } from "@epi/ui";
 
-const number = new Intl.NumberFormat("es", { maximumFractionDigits: 2 });
+const number = { format: formatDisplayNumber };
 const percent = (value: number | null) => value === null ? "Sin datos" : `${number.format(value)}%`;
 const change = (value: number | null) => value === null ? "No disponible" : `${value > 0 ? "+" : ""}${number.format(value)}%`;
 const scorePercent = (base: PrePostBase) => base.valid && base.points !== null && base.applicableMaximum !== null && base.applicableMaximum > 0 ? base.points / base.applicableMaximum * 100 : null;
@@ -44,7 +45,7 @@ export function orderCourseQuestions(rows: ReturnType<typeof rankedCourseQuestio
 
 export function instrumentIndicatorCategory(category: string | null) {
   const label = (category ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  if (["competencies", "competencias", "competency"].includes(label)) return "competencies";
+  if (["competencies", "competencias", "competency", "scientific skills", "scientific competencies", "competencias cientificas", "habilidades cientificas"].includes(label)) return "competencies";
   if (["self efficacy", "autoeficacia", "dispositions", "disposiciones", "dispositions toward the environment", "dispositions towards the environment"].includes(label)) return "self-efficacy-dispositions";
   return null;
 }
@@ -54,7 +55,7 @@ export function courseIndexDonutCategories(result: CourseResultsDto, moment: "pr
   const index = rows.find(row => row.level === "index");
   const distribution = result.distributions.find(row => row.definitionId === result.primaryDefinitionId);
   if (!index || index.issue || !distribution) return null;
-  const rounded = (value: number | null) => value === null ? null : Number(value.toFixed(2));
+  const rounded = (value: number | null) => value === null ? null : roundUpTwo(value);
   const categories = rows.filter(row => row.level === "category").map(row => ({
     id: row.category!, label: row.category!, color: color(row.category!),
     weight: distribution.categoryWeights?.find(weight => weight.category === row.category)?.weight ?? NaN,
@@ -69,28 +70,141 @@ export function courseIndexDonutCategories(result: CourseResultsDto, moment: "pr
   catch { return null; }
 }
 
+type IndexCategory = { name: string; color: string; weight: number; pre: number | null; post: number | null };
+
+export function indexWeightsDiffer(index: CourseResultsDto["aggregates"][number] | undefined) {
+  if (!index || index.pre === null || index.post === null) return false;
+  const pre = new Map(index.preEffectiveWeights.map(item => [item.key, item.weight]));
+  const post = new Map(index.postEffectiveWeights.map(item => [item.key, item.weight]));
+  return [...new Set([...pre.keys(), ...post.keys()])].some(key => Math.abs((pre.get(key) ?? 0) - (post.get(key) ?? 0)) > 0.000001);
+}
+
+function CategoryIndexComparison({ rows, index, courseId }: { rows: IndexCategory[]; index: CourseResultsDto["aggregates"][number] | undefined; courseId: string }) {
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const selected = rows.find(row => row.name === selectedName) ?? rows[0];
+  const valid = rows.length > 0 && rows.every(row => Number.isFinite(row.weight) && row.weight >= 0 && row.weight <= 100 && [row.pre, row.post].every(value => value === null || (Number.isFinite(value) && value >= 0 && value <= 100))) && Math.abs(rows.reduce((sum, row) => sum + row.weight, 0) - 100) < 0.000001;
+  let cursor = 0;
+  const segments = valid ? rows.map(row => { const start = cursor; cursor += row.weight * 3.6; return { ...row, start, end: cursor }; }) : [];
+  const legend = rows.map(row => ({ ...row, lines: wrapChartLabel(row.name, 48) }));
+  const legendHeight = legend.reduce((sum, row) => sum + Math.max(50, row.lines.length * 21 + 25), 0);
+  let legendY = 460;
+  const svgHeight = 460 + legendHeight + 75;
+  const weightWarning = indexWeightsDiffer(index);
+  const name = `curso-${courseId}-indice-pre-post`;
+  return <Card>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Índice de alfabetización ambiental</h2><div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" disabled={!valid} onClick={() => { if (chartRef.current) exportChartAsPng(chartRef.current, name); }}>Descargar PNG</Button><Button variant="secondary" size="sm" disabled={!valid} onClick={() => { if (chartRef.current) exportChartAsSvg(chartRef.current, name); }}>Descargar SVG para Canva</Button></div></div>
+    <p className="mb-2 text-sm">El anillo interior muestra Pre y el exterior Post. El tamaño de cada segmento representa el peso configurado; el relleno, el resultado de la categoría.</p>
+    <p className="mb-2 text-sm">Metodología del índice pendiente de aprobación.</p>
+    {weightWarning && <p role="status" className="mb-2 rounded bg-amber-50 p-3 text-sm">Los pesos efectivos de Pre y Post son distintos; compara los resultados con cuidado. Los segmentos muestran los pesos configurados.</p>}
+    {valid ? <>
+      <div ref={chartRef} className="mx-auto w-full max-w-3xl"><svg viewBox={`0 0 800 ${svgHeight}`} width="100%" role="img" aria-label="Índice Pre y Post por categoría" xmlns="http://www.w3.org/2000/svg">
+        <rect width="800" height={svgHeight} fill="white" /><text x="400" y="32" textAnchor="middle" fontSize="22" fontWeight="600" fill="#111827">Índice de alfabetización ambiental</text>
+        <g transform="translate(220 55)">{segments.map(segment => (["pre", "post"] as const).map(moment => {
+          const inner = moment === "pre" ? 72 : 118, outer = moment === "pre" ? 108 : 154;
+          const value = segment[moment];
+          if (segment.end <= segment.start) return null;
+          return <g key={`${segment.name}-${moment}`}><title>{segment.name} · {moment === "pre" ? "Pre" : "Post"}: {percent(value)} · Peso configurado: {percent(segment.weight)}</title><path d={donutArcPath(inner, outer, segment.start, segment.end)} fill={segment.color} fillOpacity={value === null ? 0.08 : 0.18} stroke="white" strokeWidth="2" />{value !== null && value > 0 && <path d={donutArcPath(inner, outer, segment.start, segment.start + (segment.end - segment.start) * value / 100)} fill={segment.color} stroke="white" strokeWidth="2" />}</g>;
+        }))}<text x="180" y="164" textAnchor="middle" fontSize="17" fill="#374151">Pre {percent(index?.pre ?? null)}</text><text x="180" y="190" textAnchor="middle" fontSize="17" fill="#374151">Post {percent(index?.post ?? null)}</text></g>
+        <text x="400" y="425" textAnchor="middle" fontSize="16" fill="#374151">Interior: Pre · Exterior: Post · valores faltantes: sin datos</text>
+        {legend.map(row => { const y = legendY; legendY += Math.max(50, row.lines.length * 21 + 25); return <g key={row.name}><rect x="28" y={y - 14} width="14" height="14" fill={row.color} /><text x="52" y={y} fontSize="17" fontWeight="600" fill="#111827">{row.lines.map((line, i) => <tspan key={i} x="52" dy={i ? 21 : 0}>{line}</tspan>)}</text><text x="52" y={y + row.lines.length * 21} fontSize="15" fill="#374151">Pre {percent(row.pre)} · Post {percent(row.post)} · Peso {percent(row.weight)}</text></g>; })}
+        <text x="28" y={svgHeight - 40} fontSize="14" fill="#374151">Metodología del índice pendiente de aprobación.</text>
+        {weightWarning && <text x="28" y={svgHeight - 18} fontSize="14" fill="#92400e">Los pesos efectivos de Pre y Post son distintos.</text>}
+      </svg></div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">{rows.map(row => <button type="button" key={row.name} aria-pressed={selected?.name === row.name} onClick={() => setSelectedName(row.name)} className="rounded border border-gray-200 p-3 text-left focus-visible:outline focus-visible:outline-2"><span style={{ color: row.color }}>●</span> {row.name}</button>)}</div>
+      {selected && <div className="mt-3 rounded bg-gray-50 p-3 text-sm" aria-live="polite"><strong>{selected.name}</strong> · Pre {percent(selected.pre)} · Post {percent(selected.post)} · Peso configurado {percent(selected.weight)}</div>}
+    </> : <p>Se necesitan categorías con pesos configurados que sumen 100 % para mostrar los anillos.</p>}
+  </Card>;
+}
+
 export function CourseCategorySelector({ available, included, onChange, disabled = false }: { available: string[]; included: string[]; onChange: (categories: string[]) => void; disabled?: boolean }) {
   return <Card><h2 className="mb-3 font-semibold">Categorías incluidas</h2><div className="flex flex-wrap gap-4">{available.map((category, index) => <label key={category} className="flex items-center gap-2"><input type="checkbox" disabled={disabled} checked={included.includes(category)} onChange={() => onChange(included.includes(category) ? included.filter(item => item !== category) : available.filter(item => included.includes(item) || item === category))} /><span aria-hidden="true" className="h-3 w-3 rounded" style={{ backgroundColor: palette[index % palette.length] }} />{category}</label>)}</div><p className="mt-3 text-sm text-gray-500">Se mostrarán los resultados de las categorías incluidas. El índice utiliza sus pesos proporcionales.</p></Card>;
 }
 
 export function courseChartRows(rows: CourseResultsDto["aggregates"], level: "category" | "subcategory") {
-  return rows.filter(row => row.level === level).map(row => ({ name: level === "subcategory" ? `${row.category} / ${row.subcategory}` : row.category ?? "", category: row.category, pre: row.pre, post: row.post }));
+  return rows.filter(row => row.level === level).map(row => ({ name: level === "subcategory" ? row.subcategory ?? "" : row.category ?? "", category: row.category, pre: row.pre, post: row.post }));
 }
 
-export function courseChartPage<T>(rows: T[], page: number, pageSize = 6) {
-  const totalPages = Math.ceil(rows.length / pageSize);
-  const currentPage = Math.max(1, Math.min(page, Math.max(1, totalPages)));
-  return { currentPage, totalPages, rows: rows.slice((currentPage - 1) * pageSize, currentPage * pageSize) };
+export function categoryIndexContributions(rows: CourseResultsDto["aggregates"], index: CourseResultsDto["aggregates"][number] | undefined) {
+  return (["pre", "post"] as const).map(moment => {
+    const weights = moment === "pre" ? index?.preEffectiveWeights : index?.postEffectiveWeights;
+    const values = Object.fromEntries(rows.filter(row => row.level === "category" && row.category).map((row, i) => {
+      const weight = weights?.find(item => item.key === row.category)?.weight;
+      return [`category${i}`, index?.[moment] != null && row[moment] != null && weight !== undefined ? row[moment]! * weight / 100 : null];
+    }));
+    return { moment: moment === "pre" ? "Pre" : "Post", ...values };
+  });
+}
+
+export function wrapChartLabel(label: string, limit = 24): string[] {
+  const words = label.split(/\s+/).filter(Boolean).flatMap(word => word.match(new RegExp(`.{1,${limit}}`, "g")) ?? []);
+  return words.reduce<string[]>((lines, word) => {
+    const last = lines.length - 1;
+    if (last >= 0 && lines[last]!.length + word.length + 1 <= limit) lines[last] += ` ${word}`;
+    else lines.push(word);
+    return lines;
+  }, []);
+}
+
+function ChartLabel({ x, y, payload, textAnchor = "end", fontSize = 12, limit = 24 }: { x: number; y: number; payload: { value: string }; textAnchor?: "start" | "middle" | "end" | "inherit"; fontSize?: number; limit?: number }) {
+  const lines = wrapChartLabel(String(payload.value), limit);
+  const lineHeight = Math.ceil(fontSize * 1.2);
+  return <text x={x} y={y} textAnchor={textAnchor} fill="#4b5563" fontSize={fontSize}>{lines.map((line, index) => <tspan key={index} x={x} dy={index === 0 ? -(lines.length - 1) * lineHeight / 2 : lineHeight}>{line}</tspan>)}</text>;
+}
+
+export function radarLabelLayout(names: string[], width: number) {
+  const columnWidth = Math.min(260, Math.max(70, width * 0.28));
+  const limit = Math.max(8, Math.floor((columnWidth - 18) / 7));
+  const lines = names.map(name => wrapChartLabel(name, limit));
+  const slot = Math.max(28, ...lines.map(item => item.length * 14 + 6));
+  const rightCount = Math.ceil(names.length / 2);
+  const leftCount = names.length - rightCount;
+  const height = Math.max(460, rightCount * slot + 100);
+  return { columnWidth, lines, height, positions: names.map((_, index) => {
+    const right = index < rightCount;
+    const count = right ? rightCount : leftCount;
+    const rank = right ? index : names.length - 1 - index;
+    return { right, y: 35 + (rank + 0.5) * (height - 100) / count };
+  }) };
+}
+
+function SubcategoryRadar({ rows, courseId }: { rows: ReturnType<typeof courseChartRows>; courseId: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
+  const exportSize = Math.max(1400, rows.length * 150);
+  const [width, setWidth] = useState(900);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => setWidth(element.clientWidth || 900);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const layout = radarLabelLayout(rows.map(row => row.name), width);
+  const tick = ({ x, y, index }: { x: string | number; y: string | number; index: number }) => {
+    const position = layout.positions[index];
+    const lines = layout.lines[index];
+    if (!position || !lines) return null;
+    const labelX = position.right ? width - layout.columnWidth + 8 : layout.columnWidth - 8;
+    const lineEnd = position.right ? labelX - 5 : labelX + 5;
+    return <g><line x1={x} y1={y} x2={lineEnd} y2={position.y} stroke="#9ca3af" /><text x={labelX} y={position.y} textAnchor={position.right ? "start" : "end"} fill="#4b5563" fontSize={12}>{lines.map((line, i) => <tspan key={i} x={labelX} dy={i === 0 ? -(lines.length - 1) * 7 + 4 : 14}>{line}</tspan>)}</text></g>;
+  };
+  return <Card>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Perfil Pre/Post por subcategoría</h2><div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" disabled={rows.length < 3 || !rows.some(row => row.pre !== null || row.post !== null)} aria-label="Descargar perfil de subcategorías en PNG" onClick={() => { if (exportRef.current) exportChartAsPng(exportRef.current, `curso-${courseId}-perfil-subcategorias`, 2); }}>Descargar PNG</Button><Button variant="secondary" size="sm" disabled={rows.length < 3 || !rows.some(row => row.pre !== null || row.post !== null)} aria-label="Descargar perfil de subcategorías como SVG para Canva" onClick={() => { if (exportRef.current) exportChartAsSvg(exportRef.current, `curso-${courseId}-perfil-subcategorias`); }}>Descargar SVG para Canva</Button></div></div>
+    <div ref={ref} className="w-full min-w-0">{rows.length >= 3 ? <ResponsiveContainer width="100%" height={layout.height}><RadarChart data={rows} margin={{ top: 25, right: layout.columnWidth, bottom: 45, left: layout.columnWidth }}><PolarGrid /><PolarAngleAxis dataKey="name" tick={tick} tickLine={false} /><PolarRadiusAxis domain={[0, 100]} /><Radar name="Pre" dataKey="pre" stroke={brandColors.orange} fill={brandColors.orange} fillOpacity={0.15} /><Radar name="Post" dataKey="post" stroke={brandColors.blue} fill={brandColors.blue} fillOpacity={0.15} /><Legend /><Tooltip formatter={value => typeof value === "number" ? percent(value) : value} /></RadarChart></ResponsiveContainer> : <p>Se necesitan al menos tres subcategorías para mostrar el radar.</p>}</div>
+    {rows.length >= 3 && <div aria-hidden="true" style={{ position: "fixed", left: -10000, top: 0, width: exportSize, pointerEvents: "none" }}><div ref={exportRef}><RadarChart width={exportSize} height={exportSize} data={rows} margin={{ top: 110, right: 460, bottom: 110, left: 460 }}><PolarGrid /><PolarAngleAxis dataKey="name" tick={props => <ChartLabel x={Number(props.x)} y={Number(props.y)} payload={{ value: String(props.payload.value) }} textAnchor={props.textAnchor} fontSize={30} />} /><PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 26 }} /><g><rect x={30} y={30} width={22} height={22} fill={brandColors.orange} /><text x={60} y={51} fontSize={28} fill="#374151">Pre</text><rect x={150} y={30} width={22} height={22} fill={brandColors.blue} /><text x={180} y={51} fontSize={28} fill="#374151">Post</text></g><Radar name="Pre" dataKey="pre" stroke={brandColors.orange} fill={brandColors.orange} fillOpacity={0.15} isAnimationActive={false} /><Radar name="Post" dataKey="post" stroke={brandColors.blue} fill={brandColors.blue} fillOpacity={0.15} isAnimationActive={false} /></RadarChart></div></div>}
+    <ul className="mt-3 grid gap-1 text-sm sm:grid-cols-2">{rows.map(row => <li key={`${row.category}-${row.name}`}>{row.name}: Pre {percent(row.pre)} · Post {percent(row.post)}</li>)}</ul>
+  </Card>;
 }
 
 export function CourseComparison({ result: source, availableCategories, hideCategorySelector = false, coverage }: { result: CourseResultsDto; availableCategories?: string[] | undefined; hideCategorySelector?: boolean; coverage?: ReactNode }) {
   const radarRef = useRef<HTMLDivElement>(null);
-  const barsRef = useRef<HTMLDivElement>(null);
-  const linesRef = useRef<HTMLDivElement>(null);
-  const indexRef = useRef<HTMLDivElement>(null);
+  const subcategoryBarsRef = useRef<HTMLDivElement>(null);
+  const contributionsRef = useRef<HTMLDivElement>(null);
   const [chartLevel, setChartLevel] = useState<"category" | "subcategory">("category");
-  const [chartPage, setChartPage] = useState(1);
-  const [indexMoment, setIndexMoment] = useState<"pre" | "post">("post");
   const [excluded, setExcluded] = useState<string[]>([]);
   const [order, setOrder] = useState("category-desc");
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
@@ -108,17 +222,14 @@ export function CourseComparison({ result: source, availableCategories, hideCate
   const categories = aggregate.filter(row => row.level !== "index" && selected(row.category))
     .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "") || Number(b.level === "category") - Number(a.level === "category") || (a.subcategory ?? "").localeCompare(b.subcategory ?? ""));
   const allChartRows = courseChartRows(categories, chartLevel);
-  const chartPaging = courseChartPage(allChartRows, chartPage);
-  const chart = (chartLevel === "subcategory" ? chartPaging.rows : allChartRows).map((row, index) => ({ ...row, axisLabel: chartLevel === "subcategory" ? String((chartPaging.currentPage - 1) * 6 + index + 1) : row.name }));
-  const chartColors = [...palette, brandColors.darkBlue];
-  const seriesColor = (row: typeof chart[number], index: number) => chartLevel === "subcategory" ? chartColors[index % chartColors.length]! : categoryColor(row.category);
-  const chartLabels = chartLevel === "subcategory" ? chart.map((row, index) => ({ label: `${row.axisLabel}. ${row.name}`, color: seriesColor(row, index) })) : [];
-  const slope = (["pre", "post"] as const).map(moment => Object.fromEntries([
-    ["moment", moment === "pre" ? "Pre" : "Post"],
-    ...chart.map((row, index) => [`category${index}`, row[moment]]),
-  ]));
+  const chart = allChartRows.map(row => ({ ...row, axisLabel: row.name }));
   const index = aggregate.find(row => row.level === "index");
-  const indexCategories = courseIndexDonutCategories(result, indexMoment, categoryColor);
+  const subcategoryBars = courseChartRows(categories, "subcategory");
+  const indexCategoryRows = categories.filter(row => row.level === "category" && row.category);
+  const contributions = categoryIndexContributions(indexCategoryRows, index);
+  const hasContributions = index?.pre != null || index?.post != null;
+  const indexDistribution = result.distributions.find(row => row.definitionId === result.primaryDefinitionId);
+  const indexRows = indexCategoryRows.map(row => ({ name: row.category!, color: categoryColor(row.category), weight: indexDistribution?.categoryWeights?.find(weight => weight.category === row.category)?.weight ?? NaN, pre: row.pre, post: row.post }));
   const momentLegend = [{ label: "Pre", color: brandColors.orange }, { label: "Post", color: brandColors.blue }];
   const categoryDataAvailable = chart.some(row => row.pre !== null || row.post !== null);
 
@@ -159,7 +270,7 @@ export function CourseComparison({ result: source, availableCategories, hideCate
   ];
   const questionColumns: Column<QuestionRow>[] = [
     { key: "category", header: "Categoría / subcategoría", render: row => <div>{row.category ?? "Categoría pendiente"}<p className="text-sm">{row.subcategory ?? "Subcategoría pendiente"}</p></div> },
-    { key: "text", header: "Pregunta", render: row => <p className="w-64 whitespace-normal break-words" title={row.text}>{row.text}</p> },
+    { key: "text", header: "Pregunta", render: row => <p className="w-64 whitespace-normal break-words" title={jotformDisplayText(row.text)}>{jotformDisplayText(row.text)}</p> },
     ...(questionOptions.includes("maximum") ? [{ key: "maximum", header: "Máximo", render: (row: QuestionRow) => row.maximum ?? "Pendiente" }] : []),
     { key: "pre", header: "Promedio Pre", render: row => `${average(row.pre)} (${percent(row.prePercent)})` },
     { key: "post", header: "Promedio Post", render: row => `${average(row.post)} (${percent(row.postPercent)})` },
@@ -189,21 +300,19 @@ export function CourseComparison({ result: source, availableCategories, hideCate
     {coverage}
     <Card><h2 className="font-semibold">Información por categoría</h2><div className="mt-4"><Dropdown label="Filtrar categorías" value={categoryTableFilter} options={[{ value: "", label: "Todas las categorías" }, ...allCategories.map(category => ({ value: category, label: category }))]} onChange={setCategoryTableFilter} /><fieldset className="mb-4 flex flex-wrap gap-4"><legend className="mb-2 text-sm">Columnas opcionales</legend>{[["weight", "Peso"], ["questionMaximum", "Máximo por pregunta"], ["maximum", "Máximo normalizado"], ["sd", "Desviación estándar"], ["color", "Mostrar por color"]].map(([key, label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={categoryOptions.includes(key!)} onChange={() => toggle(key!, categoryOptions, setCategoryOptions)} />{label}</label>)}</fieldset>{categoryOptions.includes("sd") && <p className="mb-3 text-sm">La desviación estándar describe puntajes por envío en escala de 0 a 100 y muestra su propia media. La media ponderada de la tabla sigue la agregación por pregunta.</p>}<Table rows={categories.filter(row => !categoryTableFilter || row.category === categoryTableFilter)} keyExtractor={row => JSON.stringify([row.definitionId, row.category, row.subcategory])} columns={categoryColumns} pageSize={10} /></div></Card>
     <Card><h2 className="font-semibold">Información por pregunta</h2><div className="mt-4"><Dropdown label="Filtrar preguntas por categoría" value={questionTableFilter} options={[{ value: "", label: "Todas las categorías" }, ...allCategories.map(category => ({ value: category, label: category }))]} onChange={setQuestionTableFilter} /><div className="mb-4 flex flex-wrap items-end gap-4"><Dropdown label="Orden de preguntas" value={order} onChange={setOrder} options={[{ value: "category-desc", label: "Mayor a menor por categoría y subcategoría" }, { value: "category-asc", label: "Menor a mayor por categoría y subcategoría" }, { value: "global-asc", label: "Menor a mayor entre todas las preguntas" }, { value: "global-desc", label: "Mayor a menor entre todas las preguntas" }]} />{[["maximum", "Máximo"], ["rank", "Rank global"]].map(([key, label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={questionOptions.includes(key!)} onChange={() => toggle(key!, questionOptions, setQuestionOptions)} />{label}</label>)}</div><p className="mb-3 text-sm">El promedio se expresa en puntos y porcentaje de su máximo. El cambio es relativo respecto de Pre; no está disponible si Pre es cero o faltan datos. Las preguntas sin comparación aparecen al final de su grupo.</p><Table rows={questions.filter(row => !questionTableFilter || row.category === questionTableFilter)} keyExtractor={row => row.id} columns={questionColumns} pageSize={10} /></div></Card>
-    <section><h2 className="font-semibold">Gráficas Pre/Post e índice</h2><div className="mt-3"><Dropdown label="Mostrar gráficas Pre/Post por" value={chartLevel} options={[{ value: "category", label: "Categoría" }, { value: "subcategory", label: "Subcategoría" }]} onChange={value => { if (value === "category" || value === "subcategory") { setChartLevel(value); setChartPage(1); } }} /></div>{chartLevel === "subcategory" && chart.length > 0 && <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4"><p className="text-sm text-gray-600">Cada número identifica una subcategoría. Las tres gráficas muestran el mismo grupo.</p><ol className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">{chart.map((row, index) => <li key={row.name} className="flex items-start gap-2"><span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: seriesColor(row, index) }} /><span className="font-semibold text-gray-900">{row.axisLabel}.</span><span className="break-words">{row.name}</span></li>)}</ol>{chartPaging.totalPages > 1 && <Pagination meta={{ page: chartPaging.currentPage, pageSize: 6, total: allChartRows.length, totalPages: chartPaging.totalPages }} onPageChange={setChartPage} />}</div>}<div className="mt-3 grid gap-4 lg:grid-cols-2">
-      <Card><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Perfil Pre/Post por {chartLevel === "category" ? "categoría" : "subcategoría"}</h2><Button variant="secondary" size="sm" disabled={chart.length < 3 || !categoryDataAvailable} aria-label={`Descargar Perfil Pre/Post por ${chartLevel === "category" ? "categoría" : "subcategoría"} en PNG`} onClick={() => { if (radarRef.current) exportChartAsPng(radarRef.current, `curso-${result.courseId}-perfil-pre-post`, 2, [...momentLegend, ...chartLabels]); }}>Descargar PNG</Button></div><div ref={radarRef}>{chart.length >= 3 ? <ResponsiveContainer width="100%" height={300}><RadarChart data={chart}><PolarGrid /><PolarAngleAxis dataKey="axisLabel" /><PolarRadiusAxis domain={[0, 100]} /><Radar name="Pre" dataKey="pre" stroke={brandColors.orange} fill={brandColors.orange} fillOpacity={0.15} /><Radar name="Post" dataKey="post" stroke={brandColors.blue} fill={brandColors.blue} fillOpacity={0.15} /><Legend /><Tooltip /></RadarChart></ResponsiveContainer> : <p>Selecciona al menos tres elementos para el radar.</p>}</div></Card>
-      <Card><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Pre/Post por {chartLevel === "category" ? "categoría" : "subcategoría"}</h2><Button variant="secondary" size="sm" disabled={!categoryDataAvailable} aria-label={`Descargar Pre/Post por ${chartLevel === "category" ? "categoría" : "subcategoría"} en PNG`} onClick={() => { if (barsRef.current) exportChartAsPng(barsRef.current, `curso-${result.courseId}-barras-pre-post`, 2, [...momentLegend, ...chartLabels]); }}>Descargar PNG</Button></div><div ref={barsRef}>{chart.length ? <ResponsiveContainer width="100%" height={300}><BarChart data={chart}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="axisLabel" /><YAxis domain={[0, 100]} /><Tooltip /><Legend /><Bar dataKey="pre" name="Pre" fill={brandColors.orange} /><Bar dataKey="post" name="Post" fill={brandColors.blue} /></BarChart></ResponsiveContainer> : <p>Sin datos para el nivel seleccionado.</p>}</div></Card>
-      <Card><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Cambio entre Pre y Post</h2><Button variant="secondary" size="sm" disabled={!categoryDataAvailable} aria-label="Descargar Cambio entre Pre y Post en PNG" onClick={() => { if (linesRef.current) exportChartAsPng(linesRef.current, `curso-${result.courseId}-cambio-pre-post`, 2, chart.map((row, index) => ({ label: chartLevel === "subcategory" ? `${row.axisLabel}. ${row.name}` : row.name, color: seriesColor(row, index) }))); }}>Descargar PNG</Button></div><div ref={linesRef}>{chart.length ? <ResponsiveContainer width="100%" height={300}><LineChart data={slope}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="moment" /><YAxis domain={[0, 100]} /><Tooltip /><Legend />{chart.map((row, position) => <Line key={row.name} dataKey={`category${position}`} name={chartLevel === "subcategory" ? row.axisLabel : row.name} stroke={seriesColor(row, position)} connectNulls={false} />)}</LineChart></ResponsiveContainer> : <p>Sin datos para el nivel seleccionado.</p>}</div></Card>
-      <Card className="lg:col-span-2">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Índice de alfabetización ambiental</h2>
-          <Button variant="secondary" size="sm" disabled={!indexCategories?.length || index?.[indexMoment] == null} aria-label="Descargar Índice de alfabetización ambiental en PNG" onClick={() => { if (indexRef.current && indexCategories) exportChartAsPng(indexRef.current, `curso-${result.courseId}-indice-alfabetizacion-${indexMoment}`, 2, indexCategories.map(category => ({ label: category.label, color: category.color }))); }}>Descargar PNG</Button>
-        </div>
-        <Dropdown label="Momento del índice" value={indexMoment} options={[{ value: "pre", label: "Pre" }, { value: "post", label: "Post" }]} onChange={value => { if (value === "pre" || value === "post") setIndexMoment(value); }} />
-        <p className="my-3 text-sm">Categorías en el anillo interior y subcategorías en el exterior. Pre {percent(index?.pre ?? null)} · Post {percent(index?.post ?? null)}.</p>
-        <div ref={indexRef} className="flex justify-center">
-          {indexCategories?.length && index ? <HierarchicalProgressDonut title={`IAA · ${indexMoment === "pre" ? "Pre" : "Post"}`} value={index[indexMoment] === null ? null : Number(index[indexMoment]!.toFixed(2))} categories={indexCategories} size={360} /> : <p>Se requieren distribuciones completas y respuestas válidas para el índice.</p>}
-        </div>
+    <section><h2 className="font-semibold">Gráficas Pre/Post e índice</h2><div className="mt-3"><Dropdown label="Mostrar gráficas Pre/Post por" value={chartLevel} options={[{ value: "category", label: "Categoría" }, { value: "subcategory", label: "Subcategoría" }]} onChange={value => { if (value === "category" || value === "subcategory") { setChartLevel(value); } }} /></div><div className="mt-3 grid grid-cols-1 gap-4">
+
+      {chartLevel === "subcategory" ? <SubcategoryRadar rows={chart} courseId={result.courseId} /> : <Card><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Perfil Pre/Post por categoría</h2><Button variant="secondary" size="sm" disabled={chart.length < 3 || !categoryDataAvailable} aria-label="Descargar Perfil Pre/Post por categoría en PNG" onClick={() => { if (radarRef.current) exportChartAsPng(radarRef.current, `curso-${result.courseId}-perfil-pre-post`, 2, momentLegend); }}>Descargar PNG</Button><Button variant="secondary" size="sm" disabled={chart.length < 3 || !categoryDataAvailable} aria-label="Descargar SVG para Canva" onClick={() => { if (radarRef.current) exportChartAsSvg(radarRef.current, `curso-${result.courseId}-perfil-pre-post`, momentLegend); }}>Descargar SVG para Canva</Button></div><div ref={radarRef}>{chart.length >= 3 ? <ResponsiveContainer width="100%" height={300}><RadarChart data={chart}><PolarGrid /><PolarAngleAxis dataKey="axisLabel" /><PolarRadiusAxis domain={[0, 100]} /><Radar name="Pre" dataKey="pre" stroke={brandColors.orange} fill={brandColors.orange} fillOpacity={0.15} /><Radar name="Post" dataKey="post" stroke={brandColors.blue} fill={brandColors.blue} fillOpacity={0.15} /><Legend /><Tooltip formatter={value => typeof value === "number" ? percent(value) : value} /></RadarChart></ResponsiveContainer> : <p>Selecciona al menos tres elementos para el radar.</p>}</div></Card>}
+      <Card>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Pre/Post por subcategoría</h2><Button variant="secondary" size="sm" disabled={!subcategoryBars.some(row => row.pre !== null || row.post !== null)} onClick={() => { if (subcategoryBarsRef.current) exportChartAsPng(subcategoryBarsRef.current, `curso-${result.courseId}-subcategorias-pre-post`, 2, momentLegend); }}>Descargar PNG</Button><Button variant="secondary" size="sm" disabled={!subcategoryBars.some(row => row.pre !== null || row.post !== null)} aria-label="Descargar SVG para Canva" onClick={() => { if (subcategoryBarsRef.current) exportChartAsSvg(subcategoryBarsRef.current, `curso-${result.courseId}-subcategorias-pre-post`, momentLegend); }}>Descargar SVG para Canva</Button></div>
+        <div className="overflow-x-auto"><div ref={subcategoryBarsRef} style={{ minWidth: Math.max(800, subcategoryBars.length * 170) }}>{subcategoryBars.length ? <ResponsiveContainer width="100%" height={400}><BarChart data={subcategoryBars} margin={{ top: 20, right: 30, bottom: 65, left: 5 }}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" interval={0} tick={props => <ChartLabel x={Number(props.x)} y={Number(props.y)} payload={{ value: String(props.payload.value) }} textAnchor="middle" limit={16} />} tickMargin={25} /><YAxis domain={[0, 100]} tickFormatter={value => `${value}%`} /><Tooltip formatter={value => typeof value === "number" ? percent(value) : value} /><Legend verticalAlign="top" /><Bar dataKey="pre" name="Pre" fill={brandColors.orange} /><Bar dataKey="post" name="Post" fill={brandColors.blue} /></BarChart></ResponsiveContainer> : <p>Sin subcategorías disponibles.</p>}</div></div>
       </Card>
+      <Card>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Aporte de categorías al índice</h2><Button variant="secondary" size="sm" disabled={!hasContributions} onClick={() => { if (contributionsRef.current) exportChartAsPng(contributionsRef.current, `curso-${result.courseId}-aporte-categorias`, 2, indexCategoryRows.map(row => ({ label: row.category!, color: categoryColor(row.category) }))); }}>Descargar PNG</Button><Button variant="secondary" size="sm" disabled={!hasContributions} aria-label="Descargar SVG para Canva" onClick={() => { if (contributionsRef.current) exportChartAsSvg(contributionsRef.current, `curso-${result.courseId}-aporte-categorias`, indexCategoryRows.map(row => ({ label: row.category!, color: categoryColor(row.category) }))); }}>Descargar SVG para Canva</Button></div>
+        <p className="mb-3 text-sm text-gray-600">Cada segmento muestra el resultado de la categoría multiplicado por su peso efectivo en ese momento. Los segmentos suman el índice disponible; las categorías sin datos no aportan un segmento.</p>
+        <div ref={contributionsRef}>{hasContributions ? <ResponsiveContainer width="100%" height={260}><BarChart data={contributions} layout="vertical" margin={{ top: 10, right: 30, bottom: 5, left: 10 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" domain={[0, 100]} tickFormatter={value => `${value}%`} /><YAxis type="category" dataKey="moment" width={50} /><Tooltip formatter={value => typeof value === "number" ? `${number.format(value)} puntos` : "Sin datos"} /><Legend />{indexCategoryRows.map((row, i) => <Bar key={row.category} dataKey={`category${i}`} name={row.category!} stackId="index" fill={categoryColor(row.category)} />)}</BarChart></ResponsiveContainer> : <p>El índice requiere datos y ponderaciones completas para mostrar aportes por categoría.</p>}</div>
+      </Card>
+      <CategoryIndexComparison rows={indexRows} index={index} courseId={result.courseId} />
     </div></section>
     <div className="grid gap-4 xl:grid-cols-3">
       <Card><h2 className="mb-3 font-semibold">Greatest Improvement</h2><p className="mb-3 text-sm">Tres subcategorías con mayor mejora positiva.</p><Table rows={greatest} keyExtractor={row => JSON.stringify([row.category, row.subcategory])} columns={topColumns} emptyText="Sin mejoras positivas comparables." /></Card>

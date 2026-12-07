@@ -158,6 +158,15 @@ try {
   assert.deepEqual((await listJotformLabels("account")).map(label => label.id), ["allowed"]);
   assert.equal((await jotformAccountLabels("account")).labels.length, 2);
   await assert.rejects(() => updateJotformAccountLabels("account", ["missing"]), { statusCode: 400 });
+  surveysRepository.listJotformAccounts = (async () => [{ id: "account", apiKey: "test-key", name: "Test", labelSelectionMode: "include", includedLabelIds: ["allowed"], excludedLabelIds: [], createdAt: new Date(), updatedAt: new Date() }]) as unknown as typeof originalAccounts;
+  assert.deepEqual((await listJotformLabels("account")).map(label => label.id), ["allowed"]);
+  surveysRepository.upsertJotformForms = async forms => {
+    assert.deepEqual(forms.map(item => item.id), ["included"]);
+    return { added: forms.map(item => item.id), total: forms.length };
+  };
+  calls = 0;
+  globalThis.fetch = async () => response(++calls === 1 ? [{ ...form("included"), folders: "allowed" }, { ...form("other"), folders: "blocked" }, { ...form("untagged"), folders: "" }] : []);
+  assert.deepEqual(await syncJotformForms("account"), { added: ["included"], total: 1 });
   console.log("✓ Jotform pagination, response errors and complete sync self-check passed");
 } finally {
   globalThis.fetch = originalFetch;

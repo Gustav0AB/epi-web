@@ -18,7 +18,7 @@ describe("E6 course draft and existing templates", () => {
  });
  it("shows pending markers and provenance without zero or NaN percentages", () => {
   const output = buildCourseReportPreview(result,draft); const html = renderToStaticMarkup(<ReportRenderer {...output} mode="document" />);
-  expect(html).toContain("Cambio general"); expect(html).toContain("Pendiente"); expect(html).toContain("Bases disponibles por subcategoría y versión"); expect(html).toContain("Aprendí sobre conservación"); expect(html).not.toContain("NaN"); expect(html).not.toMatch(/>0%</g); expect(html).not.toContain("+—%");
+  expect(html).not.toContain("Confirmar Testimonio"); expect(html).not.toContain("Editar Testimonio"); expect(html).toContain("Cambio general"); expect(html).toContain("Pendiente"); expect(html).not.toContain("Bases disponibles por subcategoría y versión"); expect(html).not.toContain("Curso y procedencia"); expect(html).not.toContain("Resultados de aprendizaje —"); expect(html).toContain("Aprendí sobre conservación"); expect(html).not.toContain("NaN"); expect(html).not.toMatch(/>0%</g); expect(html).not.toContain("+—%");
  });
  it("includes the saved expected base and each moment coverage in the exported report content", () => {
   const output = buildCourseReportPreview({ ...result, expectedParticipants: 50, expectedParticipantsPre: 50, expectedParticipantsPost: 50, preReceipts: 40, postReceipts: 35 },draft);
@@ -51,6 +51,7 @@ describe("E6 course draft and existing templates", () => {
   const html = renderToStaticMarkup(<ReportRenderer {...output} editContent={() => {}} editImage={() => {}} />);
   expect(html).toContain('type="file"'); expect(html).toContain('aria-label="Fotografía de portada"');
   expect(html).toContain('aria-label="Testimonio"'); expect(html).toContain('aria-label="Pie de foto"');
+  for (const field of ["Testimonio", "Recomendación", "Impactos de conservación", "Pie de foto", "Impact Spotlight"]) expect(html).toContain(`aria-label="Confirmar ${field}"`);
   const image = "data:image/png;base64,iVBORw0KGgoAAA==";
   expect(CourseReportDraftSchema.safeParse({ ...draft, textContent: { heroPhotoUrl: image } }).success).toBe(true);
   expect(buildCourseReportPreview(result, { ...draft, textContent: { heroPhotoUrl: image } }).data.texts.heroPhotoUrl).toBe(image);
@@ -65,4 +66,12 @@ describe("E6 course draft and existing templates", () => {
   const fetch = vi.fn(); vi.stubGlobal("fetch",fetch); const html = renderToStaticMarkup(<MemoryRouter><CourseReportPage /></MemoryRouter>);
   expect(html).toContain("NO PUBLICADO"); expect(fetch).not.toHaveBeenCalled();
  });
+});
+
+
+it("populates the radar and spotlight from the selected instrument and categories", () => {
+ const aggregate = (category: string, subcategory: string, pre: number | null, post: number | null, definitionId = "v1") => ({ definitionId, instrument: "Aprendizaje", version: 1, level: "subcategory" as const, category, subcategory, pre, post, change: null, issue: null, preEffectiveWeights: [], postEffectiveWeights: [] });
+ const data = buildCourseReportPreview({ ...result, aggregates: [aggregate("Knowledge", "Ecology", 40, 60), aggregate("Scientific Skills", "Ask questions", 70, 80), aggregate("Competencies", "Analyze", null, 75), aggregate("Knowledge", "Other version", 20, 30, "v2"), aggregate("Scientific Skills", "No data", null, null)] }, draft).data;
+ expect(data.series.courseImpactRows).toEqual([{name:"Ecology",pre:40,post:60},{name:"Ask questions",pre:70,post:80},{name:"Analyze",pre:null,post:75}]);
+ expect(data.series.spotlightRows).toEqual([{name:"Ask questions",pre:70,post:80},{name:"Analyze",pre:null,post:75}]);
 });

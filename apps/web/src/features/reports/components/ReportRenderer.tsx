@@ -1,5 +1,5 @@
 import { brandColors } from "../../../config/theme";
-import { Card, Table } from "@epi/ui";
+import { Button, Card, Table } from "@epi/ui";
 import type { Column } from "@epi/ui";
 import type { ReportBlock, ReportData, ReportTemplate } from "../templates/types";
 import { ChartBlockView, ChartExportButtons } from "./ChartBlockView";
@@ -76,7 +76,18 @@ function AnimatedNumber({ value, format, locale = "es-MX" }: { value: number; fo
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [active, value]);
-  return <span ref={ref}>{formatValue(Number(current.toFixed(value % 1 ? 1 : 0)), format, locale)}</span>;
+  return <span ref={ref}>{formatValue(current, format, locale)}</span>;
+}
+
+function EditableReportText({ label, value, onChange, className, singleLine = false, preview }: { label: string; value: string; onChange?: ((value: string) => void) | undefined; className: string; singleLine?: boolean; preview: (value: string) => React.ReactNode }) {
+  const [confirmed, setConfirmed] = useState(false);
+  if (!onChange) return <>{preview(value)}</>;
+  return <div>
+    {confirmed ? preview(value) : singleLine
+      ? <input aria-label={label} placeholder={`Agregar ${label.toLowerCase()}`} maxLength={5000} className={`${className} w-full rounded border p-2 text-gray-800`} value={value} onChange={event => onChange(event.target.value)} />
+      : <textarea aria-label={label} placeholder={`Agregar ${label.toLowerCase()}`} maxLength={5000} className={`${className} w-full rounded border p-2 text-gray-800`} value={value} onChange={event => onChange(event.target.value)} />}
+    <div className="mt-2 flex justify-end print:hidden"><Button type="button" variant="secondary" size="sm" aria-label={`${confirmed ? "Editar" : "Confirmar"} ${label}`} onClick={() => setConfirmed(!confirmed)}>{confirmed ? "Editar" : "Confirmar"}</Button></div>
+  </div>;
 }
 
 const IMPACT_COLORS = [brandColors.orange, brandColors.blue, brandColors.lightGreen, brandColors.purple];
@@ -91,6 +102,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
   const coursePhoto = data.texts.coursePhotoUrl;
   const categoryRows = data.series.categoryComparison ?? [];
   const spotlightRows = data.series.spotlightRows ?? [];
+  const courseImpactRows = data.series.courseImpactRows ?? spotlightRows;
   const satisfaction = data.kpis.overallSatisfaction;
   const improvement = data.kpis.overallImprovement;
   const satisfactionNumber = typeof satisfaction === "number" && Number.isFinite(satisfaction) ? satisfaction : null;
@@ -100,7 +112,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
     <span className="absolute bottom-2 right-2 rounded bg-white px-2 py-1 text-xs text-gray-800 shadow">{src ? "Cambiar imagen" : "Subir imagen"}</span>
     <input className="sr-only" type="file" accept="image/png,image/jpeg" aria-label={label} onChange={event => { const file = event.target.files?.[0]; if (file) editImage(key, file); event.target.value = ""; }} />
   </label> : src ? <img src={src} alt={label} className={`${className} w-full object-cover`} /> : <div className={`flex items-center justify-center bg-slate-100 text-sm text-slate-500 ${className}`}>{label}</div>;
-  const manualText = (key: string, label: string, className: string) => editContent ? <textarea aria-label={label} placeholder={`Agregar ${label.toLowerCase()}`} maxLength={5000} className={`${className} w-full rounded border p-2 text-gray-800`} value={data.texts[key] ?? ""} onChange={event => editContent(key, event.target.value)} /> : <p className={className}>{data.texts[key] || noDataText}</p>;
+  const manualText = (key: string, label: string, className: string, fallback = noDataText) => <EditableReportText label={label} value={data.texts[key] ?? ""} onChange={editContent ? value => editContent(key, value) : undefined} className={className} preview={value => <p className={className}>{value || fallback}</p>} />;
 
 
   return (
@@ -126,7 +138,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
           {manualText("studentQuote", "Testimonio", "mt-5 min-h-28 whitespace-pre-wrap border-t border-dashed border-secondary pt-4 text-base leading-relaxed text-gray-700")}
           <div className="mt-5 rounded-[50%] bg-primary px-8 py-6 text-center text-primary-contrast">
             <div className="text-5xl font-light">{indicator(satisfaction)}</div>
-            {editContent ? manualText("recommendationText", "Recomendación", "mt-1 text-xs font-semibold uppercase tracking-wide") : <div className="mt-1 text-xs font-semibold uppercase tracking-wide">{data.texts.recommendationText || (satisfactionNumber === null ? noDataText : "of participants indicated that they would recommend this course to other students.")}</div>}
+            {manualText("recommendationText", "Recomendación", "mt-1 whitespace-pre-wrap text-xs font-semibold uppercase tracking-wide", satisfactionNumber === null ? noDataText : "of participants indicated that they would recommend this course to other students.")}
           </div>
         </div>
 
@@ -156,22 +168,22 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
               <h2 className="mb-3 text-xl font-bold">EPI Course Impacts</h2>
-              <ExportableRadar data={spotlightRows} showExport={mode === "interactive"} />
+              <ExportableRadar data={courseImpactRows} showExport={mode === "interactive"} />
             </div>
             <div>
               {image("coursePhotoUrl", "Fotografía del curso", coursePhoto, "h-64")}
-              {editContent ? <input aria-label="Pie de foto" placeholder="Agregar pie de foto" className="mt-2 w-full rounded border p-2 text-sm" value={data.texts.coursePhotoCaption ?? ""} onChange={event => editContent("coursePhotoCaption", event.target.value)} /> : data.texts.coursePhotoCaption && <p className="mt-2 text-sm">{data.texts.coursePhotoCaption}</p>}
+              <EditableReportText label="Pie de foto" value={data.texts.coursePhotoCaption ?? ""} onChange={editContent ? value => editContent("coursePhotoCaption", value) : undefined} className="mt-2 text-sm" singleLine preview={value => value ? <p className="mt-2 text-sm">{value}</p> : null} />
               <h3 className="mt-2 text-center text-sm font-bold">Most Improved Area of Knowledge</h3>
-              <div className="mt-2 flex justify-between border border-primary px-3 py-2 text-sm"><span>{String(data.tables.mostImproved?.[0]?.name ?? "—")}</span><span>{typeof data.tables.mostImproved?.[0]?.change === "number" ? `${Number(data.tables.mostImproved[0].change) >= 0 ? "+" : ""}${data.tables.mostImproved[0].change}%` : noDataText}</span></div>
+              <div className="mt-2 flex justify-between border border-primary px-3 py-2 text-sm"><span>{String(data.tables.mostImproved?.[0]?.name ?? "—")}</span><span>{typeof data.tables.mostImproved?.[0]?.change === "number" ? `${Number(data.tables.mostImproved[0].change) >= 0 ? "+" : ""}${formatValue(Number(data.tables.mostImproved[0].change), "percent")}` : noDataText}</span></div>
             </div>
           </div>
           <div className="mt-6 grid gap-6 border-t border-dashed border-secondary pt-5 lg:grid-cols-2">
             <div>{spotlightChart?.type === "chart" && <ChartBlockView block={spotlightChart} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode === "interactive"} />}</div>
-            <div><h2 className="text-center text-lg font-bold">{editContent ? "Impact Spotlight" : data.texts.spotlightText?.split("\n")[0] ?? "Impact Spotlight"}</h2>{editContent ? manualText("spotlightText", "Impact Spotlight", "mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700") : <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{data.texts.spotlightText?.split("\n").slice(1).join("\n") || noDataText}</p>}</div>
+            <div><EditableReportText label="Impact Spotlight" value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>
           </div>
         </div>
       </section></ReportReveal>
-      {template.blocks.filter(block => block.id.startsWith("course-review-")).map(block => <ReportBlockView key={block.id} block={block} data={data} showExport={false} locale="es-MX" noDataText={noDataText} />)}
+      {template.blocks.filter(block => block.id === "course-review-methodology").map(block => <ReportBlockView key={block.id} block={block} data={data} showExport={false} locale="es-MX" noDataText={noDataText} />)}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { exportChartAsPng, findChartSvg } from "../features/reports/lib/chart-export";
+import { exportChartAsPng, exportChartAsSvg, findChartSvg } from "../features/reports/lib/chart-export";
 
 const context = { scale: vi.fn(), drawImage: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(), font: "", fillStyle: "" };
 const canvas = {
@@ -8,7 +8,8 @@ const canvas = {
   toBlob: vi.fn((callback: BlobCallback, type: string) => callback(new Blob(["image"], { type }))),
 };
 const anchor = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
-const clone = { setAttribute: vi.fn(), getAttribute: vi.fn(() => null) };
+const svgChildren: { setAttribute: ReturnType<typeof vi.fn>; textContent: string }[] = [];
+const clone = { setAttribute: vi.fn(), getAttribute: vi.fn(() => null), appendChild: vi.fn(), ownerDocument: { createElementNS: vi.fn(() => { const node = { setAttribute: vi.fn(), textContent: "" }; svgChildren.push(node); return node; }) } };
 const svg = { closest: vi.fn(() => null), clientWidth: 400, clientHeight: 300, cloneNode: vi.fn(() => clone) };
 const querySvg = vi.fn(() => [svg]);
 const container = { querySelectorAll: querySvg } as unknown as HTMLElement;
@@ -20,7 +21,7 @@ beforeEach(() => {
   querySvg.mockReturnValue([svg]);
   svg.clientWidth = 400; svg.clientHeight = 300;
   canvas.width = 0; canvas.height = 0;
-  imageSource = "";
+  imageSource = ""; svgChildren.length = 0;
   vi.stubGlobal("document", {
     createElement: (tag: string) => tag === "canvas" ? canvas : anchor,
     body: { appendChild: vi.fn() },
@@ -93,4 +94,23 @@ describe("chart PNG download", () => {
     exportChartAsPng(container, "not-ready");
     expect(anchor.click).not.toHaveBeenCalled();
   });
+});
+
+
+it("downloads the full chart as a vector SVG", () => {
+  exportChartAsSvg(container, "curso-perfil");
+  expect(anchor.download).toBe("curso-perfil.svg");
+  expect(anchor.click).toHaveBeenCalledOnce();
+  const blob = vi.mocked(URL.createObjectURL).mock.calls[0]?.[0];
+  expect(blob).toBeInstanceOf(Blob);
+  expect((blob as Blob).type).toBe("image/svg+xml");
+});
+
+
+it("includes the series legend in a downloadable SVG", () => {
+  exportChartAsSvg(container, "con-leyenda", [{ label: "Pre", color: "#ef8200" }, { label: "Post", color: "#4197b5" }]);
+  expect(clone.setAttribute).toHaveBeenCalledWith("viewBox", "0 0 400 352");
+  expect(svgChildren.map(node => node.textContent).filter(Boolean)).toEqual(["Pre", "Post"]);
+  expect(clone.appendChild).toHaveBeenCalledTimes(4);
+  expect(anchor.download).toBe("con-leyenda.svg");
 });

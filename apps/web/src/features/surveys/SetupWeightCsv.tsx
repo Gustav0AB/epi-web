@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { exportWeightCsv } from "./weight-csv";
 import { useRef, useState } from "react";
 import type { SurveySetupQuestion, WeightInput } from "@epi/shared";
@@ -54,7 +55,7 @@ export function SetupWeightCsv({ questions, onApply }: Props) {
     <TextField type="file" accept=".csv,text/csv" label={t("surveySetup.csvImport")} onChange={(event) => void readFile(event.target.files?.[0])} />
     <p className="text-sm text-gray-500">{t("surveySetup.csvHint")}</p>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    {reading && <p role="status">{t("table.loading")}</p>}
+    {reading && <Skeleton />}
     {!!csv && !error && !reading && <>
       <Table rows={rows} keyExtractor={(row) => String(row.row)} emptyText={t("surveySetup.csvEmpty")} columns={[
         { key: "row", header: t("surveySetup.csvRow") },

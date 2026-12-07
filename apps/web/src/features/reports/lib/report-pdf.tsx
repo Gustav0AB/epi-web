@@ -1,3 +1,4 @@
+import { formatDisplayNumber } from "../../../shared/format-number";
 import { brandColors } from "../../../config/theme";
 import { Document, Image, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import type { ReportRow } from "@epi/shared";
@@ -46,7 +47,7 @@ const styles = StyleSheet.create({
   footer: { position: "absolute", bottom: 20, left: 40, right: 40, fontSize: 8, color: "#9ca3af", textAlign: "center" },
 });
 
-const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
+const pct = (v: number | null) => (v === null ? "—" : `${formatDisplayNumber(v)}%`);
 
 type ReportPdfArgs = {
   title: string;
@@ -98,7 +99,7 @@ function ChangeSection({ rows, t }: { rows: ReportRow[]; t: (k: I18nKey) => stri
             <Text style={styles.barLabel}>{r.subcategory ?? r.category}</Text>
             <BarSeries
               label={t("reports.change")}
-              value={r.change === null ? "—" : `${change > 0 ? "+" : ""}${change}%`}
+              value={r.change === null ? "—" : `${change > 0 ? "+" : ""}${formatDisplayNumber(change)}%`}
               color={change < 0 ? COLOR_NEG : COLOR_PRE}
               widthPct={widthPct}
             />
@@ -124,7 +125,7 @@ function TableSection({ rows, showPre, showPost, showChange, t }: { rows: Report
             <Text style={styles.tCellLabel}>{r.subcategory ?? r.category}</Text>
             {showPre && <Text style={styles.tCell}>{pct(r.pre)}</Text>}
             {showPost && <Text style={styles.tCell}>{pct(r.post)}</Text>}
-            {showChange && <Text style={styles.tCell}>{r.change === null ? "—" : `${r.change > 0 ? "+" : ""}${r.change}%`}</Text>}
+            {showChange && <Text style={styles.tCell}>{r.change === null ? "—" : `${r.change > 0 ? "+" : ""}${formatDisplayNumber(r.change)}%`}</Text>}
           </View>
         ))}
       </View>

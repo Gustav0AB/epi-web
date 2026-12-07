@@ -1,10 +1,12 @@
-import { relativeChange, SurveySetupQuestionSchema, type CourseComplementResultsDto, type CourseResultsDto, type ComplementDistribution } from "@epi/shared";
+import { CqsMappingSchema, relativeChange, SurveySetupQuestionSchema, type CourseComplementResultsDto, type CourseResultsDto, type ComplementDistribution } from "@epi/shared";
 import { courseResultBases, courseResultsAnswers, type ResultsDefinition, type ResultsReceipt } from "./course-results.js";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
 export function complementaryResults(primary: CourseResultsDto, definition: ResultsDefinition, receipts: ResultsReceipt[]): CourseComplementResultsDto {
  const adapted = {...definition,instrumentKind:"LEARNING"};
  const bases = courseResultBases(receipts.map(receipt=>({...receipt,definition:adapted,moment:"POST"})),[adapted]);
- const distributions: ComplementDistribution[] = definition.questions.filter(question=>question.role==="SCORED" && question.type!=="OPEN_TEXT").map(question=>{
+ const mapping = definition.instrumentKind === "CQS" ? CqsMappingSchema.safeParse((definition as ResultsDefinition & { cqsMapping?: unknown }).cqsMapping) : null;
+ const generalIds = mapping?.success ? new Set(mapping.data.courseQuestions) : null;
+ const distributions: ComplementDistribution[] = definition.questions.filter(question=>(definition.instrumentKind === "CQS" ? generalIds?.has(question.externalId) : question.role==="SCORED") && question.type!=="OPEN_TEXT").map(question=>{
   const parsed=SurveySetupQuestionSchema.safeParse({...question,weight:undefined});
   return {id:question.id,text:question.text,category:parsed.success ? parsed.data.classification?.category ?? null : null,subcategory:parsed.success ? parsed.data.classification?.subcategory ?? null : null,answered:0,blank:0,invalid:0,options:question.options.map(value=>({value,count:0}))};
  });

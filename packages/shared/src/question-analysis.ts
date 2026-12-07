@@ -143,7 +143,7 @@ export function setAssistantScoring<T extends SurveySetupQuestion & { options: s
     scoringMode: mode,
     responsePolicy: { blank: "exclude" as const, invalid: "review" as const },
     excludedOptions: patch.excludedOptions ?? previous?.excludedOptions?.filter(value => question.options.includes(value)) ?? [],
-    ...(mode === "ordered_scale" ? { inverse: patch.inverse ?? previous?.inverse ?? false, scaleOptions: [...question.options] } : {}),
+    ...(mode === "ordered_scale" ? { inverse: patch.inverse ?? (previous?.scoringMode === "ordered_scale" ? previous.inverse ?? false : true), scaleOptions: [...question.options] } : {}),
   };
   return questions.map(item => item.externalId === externalId ? { ...item, analysisScoring: [...(item.analysisScoring ?? []).filter(entry => entry.analysisType !== analysisType), rule] } : item);
 }

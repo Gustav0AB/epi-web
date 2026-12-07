@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import type { QuestionWithWeight, SurveyDefinitionDto, SurveySetupQuestion, WeightInput } from "@epi/shared";
 import { Button, Dropdown, Table } from "@epi/ui";
@@ -46,7 +47,7 @@ export function ReuseSetupWeights({ organizationId, surveyType, formId, question
   return <div className="space-y-2 rounded border p-3">
     <Dropdown label={t("surveySetup.reuseSource")} value={sourceId} disabled={loading} options={[{ value: "", label: t("surveySetup.select") }, ...definitions.map((definition) => ({ value: definition.id, label: `${definition.title} · v${definition.version}` }))]} onChange={setSourceId} />
     <p className="text-sm text-gray-500">{t("surveySetup.reuseHint")}</p>
-    {loading && <p role="status">{t("table.loading")}</p>}
+    {loading && <Skeleton />}
     {error && <div role="alert" className="text-sm text-danger"><p>{error}</p><Button variant="secondary" onClick={() => setReload((value) => value + 1)}>{t("jotformCatalog.retry")}</Button></div>}
     {!loading && !error && !definitions.length && <p>{t("surveySetup.reuseEmpty")}</p>}
     {!!rows.length && !loading && !error && <>

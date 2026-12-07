@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { learningContextIssues, SurveySetupDraftSchema, WeightInputSchema, type SurveySetupQuestion } from "@epi/shared";
-import { setSetupQuestionFactor, scoringQuestionPage, canContinueSetup, inheritActiveQuestionReview, isQuestionSetupReviewed, questionSetupIssue, setQuestionSetupReview } from "../features/surveys/setup-steps";
+import { setSetupQuestionFactor, scoringQuestionPage, canContinueSetup, inheritActiveQuestionReview, isQuestionSetupReviewed, questionSetupStatus, questionSetupIssue, setQuestionSetupReview } from "../features/surveys/setup-steps";
 
 describe("instrument setup steps", () => {
   it("finds the page of a scoring question or reports it missing", () => {
@@ -66,6 +66,13 @@ describe("question configuration status", () => {
     expect(isQuestionSetupReviewed(reopened, null)).toBe(true);
     expect(isQuestionSetupReviewed(setQuestionSetupReview(reopened, false, null), null)).toBe(false);
     expect(isQuestionSetupReviewed(reopened, "La configuración requiere revisión")).toBe(false);
+  });
+  it("distingue preguntas incompletas, pendientes de revisión y revisadas", () => {
+    expect(questionSetupStatus(base, check(base))).toBe("incomplete");
+    const complete = { ...base, classification: { category: "Learning", subcategory: "Knowledge" } };
+    expect(questionSetupStatus(complete, check(complete))).toBe("pending");
+    expect(questionSetupStatus({ ...complete, setupReviewed: true }, null)).toBe("ready");
+    expect(questionSetupStatus({ ...complete, setupReviewed: true }, "Falta un dato")).toBe("incomplete");
   });
   it("marks an edited question reviewed only once the last requirement is completed", () => {
     expect(isQuestionSetupReviewed(setQuestionSetupReview(base, true, check(base)), null)).toBe(false);

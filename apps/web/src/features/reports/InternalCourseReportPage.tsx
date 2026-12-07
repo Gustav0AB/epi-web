@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ReportTabs } from "./ReportTabs";
 import { CourseReportContentSchema, type SiteDto, type SurveyDefinitionDto, type SurveyFilterField, type SurveyGroupSearchRow, type ReportData } from "@epi/shared";
 import { Button, Card, DatePicker, Dropdown, Label, Pagination, Table } from "@epi/ui";
@@ -9,6 +10,7 @@ import { ReportRenderer } from "./components/ReportRenderer";
 import { ReportPdfDownload } from "./DocumentReportPage";
 
 export function InternalCourseReportPage() {
+  const location = useLocation(); const navigate = useNavigate(); const imported = useRef(false);
   const [sites, setSites] = useState<SiteDto[]>([]); const [definitions, setDefinitions] = useState<SurveyDefinitionDto[]>([]);
   const [site, setSite] = useState(""); const [definition, setDefinition] = useState(""); const [status, setStatus] = useState(""); const [school, setSchool] = useState(""); const [courseType, setCourseType] = useState("");
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [questionId, setQuestionId] = useState(""); const [answerValue, setAnswerValue] = useState(""); const [fields, setFields] = useState<SurveyFilterField[]>([]);
@@ -19,12 +21,22 @@ export function InternalCourseReportPage() {
   useEffect(() => { let active = true; void Promise.all([surveyApi.sites(), surveyApi.definitions()]).then(([a,b]) => { if (active) { setSites(a); setDefinitions(b); } }).catch(() => { if (active) setError("No se pudieron cargar los filtros."); }); return () => { active = false; }; }, []);
   useEffect(() => { let active = true; setFields([]); if (definition) void surveyApi.filterFields(definition).then(value => { if (active) setFields(value); }).catch(() => { if (active) setError("No se pudieron cargar los filtros del instrumento."); }); return () => { active = false; }; }, [definition]);
   useEffect(() => { setRows([]); setSelected([]); setReport(null); }, [site, definition, status, from, to, questionId, answerValue]);
+  useEffect(() => {
+    if (imported.current) return;
+    imported.current = true;
+    const state = location.state as { courseIds?: unknown } | null;
+    if (!Array.isArray(state?.courseIds) || !state.courseIds.length || state.courseIds.length > 50 || !state.courseIds.every(id => typeof id === "string")) return;
+    const ids = [...new Set(state.courseIds as string[])];
+    setSelected(ids); setBusy(true); setError(null);
+    void surveyApi.internalCourseReport(ids).then(value => { setReport(value); setTexts({}); }).catch(reason => setError(reason instanceof Error ? reason.message : "No se pudo generar el reporte." )).finally(() => setBusy(false));
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
   const filtered = useMemo(() => rows.filter(row => row.courseId && (row.courseStatus === "REVIEWED" || row.courseStatus === "COMPLETED") && (!school || !row.isOpenPublic && row.school === school) && (!courseType || (courseType === "public" ? row.isOpenPublic : !row.isOpenPublic))), [rows, school, courseType]);
   const paging = coursePage(filtered, page);
   async function search() {
     if (from && to && from > to) { setError("La fecha inicial debe ser anterior a la final."); return; }
     setBusy(true); setError(null); setSelected([]); setReport(null);
-    try { const params = new URLSearchParams({ entryType: "courses", ...(site ? { siteId: site } : {}), ...(definition ? { surveyDefinitionId: definition } : {}), ...(status ? { reviewStatus: status } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(questionId && answerValue ? { questionId, answerValue } : {}) }); setRows((await surveyApi.groupSearch(`?${params}`)).rows); setPage(1); }
+    try { const params = new URLSearchParams({ entryType: "courses", ...(site ? { siteId: site } : {}), ...(definition ? { surveyDefinitionId: definition, allInstrumentVersions: "true" } : {}), ...(status ? { reviewStatus: status } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(questionId && answerValue ? { questionId, answerValue } : {}) }); setRows((await surveyApi.groupSearch(`?${params}`)).rows); setPage(1); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudieron consultar los cursos."); }
     finally { setBusy(false); }
   }
@@ -42,7 +54,7 @@ export function InternalCourseReportPage() {
       {!!questionId && <Dropdown label="Valor" value={answerValue} options={[{ value: "", label: "Todos" }, ...(fields.find(field => field.id === questionId)?.options ?? [])]} onChange={setAnswerValue} />}
     </div><Button className="mt-4" loading={busy} onClick={() => void search()}>Buscar cursos</Button></fieldset></Card>
     {error && <p role="alert" className="text-danger">{error}</p>}
-    <Card><h2 className="font-semibold">Cursos disponibles</h2><Table rows={paging.rows} keyExtractor={row => row.id} emptyText="Busca cursos para comenzar." columns={[
+    <Card><h2 className="font-semibold">Cursos disponibles</h2>{selected.length > 0 && rows.length === 0 && <p className="my-2 text-sm">{selected.length} cursos seleccionados desde Cursos. Puedes buscar otra selección para reemplazarlos.</p>}<Table rows={paging.rows} keyExtractor={row => row.id} emptyText="Busca cursos para comenzar." columns={[
       { key: "select", header: "Seleccionar", render: row => <input type="checkbox" aria-label={`Seleccionar ${row.courseName ?? row.school}`} checked={selected.includes(row.courseId!)} disabled={busy || !row.courseId || !selected.includes(row.courseId) && selected.length >= 50} onChange={event => { setSelected(current => event.target.checked ? [...current, row.courseId!] : current.filter(id => id !== row.courseId)); setReport(null); }} /> },
       { key: "courseName", header: "Curso" }, { key: "school", header: "Escuela" }, { key: "date", header: "Fecha" }, { key: "courseStatus", header: "Estatus", render: row => row.courseStatus === "COMPLETED" ? "Completado" : "Revisado" },
     ]} /><Pagination meta={{ page: paging.currentPage, pageSize: 10, total: filtered.length, totalPages: paging.totalPages }} onPageChange={setPage} /><Button loading={busy} disabled={!selected.length} onClick={() => void generate()}>Generar reporte ({selected.length}/50)</Button></Card>

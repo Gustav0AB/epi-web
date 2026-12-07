@@ -44,10 +44,11 @@ const { aggregateCourseQuestions } = await import("./course-aggregation.js");
 const weights = [{ analysisType: "pre_post", categoryWeights: [{ category: "Learning", weight: 100 }], subcategoryWeights: [{ category: "Learning", subcategory: "Attitudes", weight: 100 }] }];
 const weightedDefinition = { ...definition, analysisWeights: weights };
 const qs = result.questions.map((question, i) => ({ ...question, factor: i ? 3 : 1 }));
+assert.equal(aggregateCourseQuestions(qs,[weightedDefinition],true)[0]!.pre,62.5, "Historical snapshots retain their stored question factors");
 let aggregates = aggregateCourseQuestions(qs,[weightedDefinition]);
-assert.equal(aggregates.find(row => row.level === "subcategory")!.pre,62.5,"Normalize unequal maxima before averaging questions with weights 1:3");
-assert.deepEqual(aggregates[0]!.preEffectiveWeights.map(item => item.weight),[25,75]);
-assert.equal(aggregates.find(row => row.level === "index")!.pre,62.5); assert.equal(aggregates[0]!.post,null); assert.equal(aggregates[0]!.change,null);
+assert.equal(aggregates.find(row => row.level === "subcategory")!.pre,75,"Normalize maxima and average questions equally despite historical factors");
+assert.deepEqual(aggregates[0]!.preEffectiveWeights.map(item => item.weight),[50,50]);
+assert.equal(aggregates.find(row => row.level === "index")!.pre,75); assert.equal(aggregates[0]!.post,null); assert.equal(aggregates[0]!.change,null);
 const missing = structuredClone(qs); missing[1]!.pre.points = null; missing[1]!.pre.applicableMaximum = null;
 aggregates = aggregateCourseQuestions(missing,[weightedDefinition]); assert.equal(aggregates[0]!.pre,100); assert.deepEqual(aggregates[0]!.preEffectiveWeights,[{ key: "scale", weight: 100 }]);
 const zeroQs = structuredClone(qs); zeroQs.forEach(question => { question.pre.points = 0; question.post = { ...question.pre, points: question.pre.applicableMaximum }; });
@@ -73,7 +74,7 @@ const followReceipts = [receipt([{questionId:"scale",value:"Neutral"},{questionI
 const untouched = JSON.stringify([primaryResult,followDefinition,followReceipts]);
 const complement = complementaryResults(primaryResult,followDefinition,followReceipts);
 assert.equal(complement.comparison.find(row=>row.subcategory === "Attitudes")!.followUp,80);
-assert(Math.abs(complement.comparison.find(row=>row.subcategory === "Attitudes")!.fromPre! - 28) < 1e-9);
+assert(Math.abs(complement.comparison.find(row=>row.subcategory === "Attitudes")!.fromPre! - (100 / 15)) < 1e-9);
 assert.equal(complement.comparison.find(row=>row.subcategory === "Attitudes")!.fromPost,null);
 assert.equal(complement.receipts,1);assert.equal(complement.excluded,1);assert.equal(complement.contextPending,1);assert.equal(complement.sourcePending,1);
 assert.equal(complement.distributions[0]!.options.find(option=>option.value === "Neutral")!.count,1);
@@ -140,3 +141,8 @@ const splitReceipts = [
 const splitBases = courseResultBases(splitReceipts, [splitDefinition]);
 const splitAggregates = addCourseStandardDeviations(aggregateCourseQuestions(splitBases.questions, [splitDefinition]), splitReceipts, [splitDefinition]);
 assert.equal(splitAggregates.find(row => row.level === "category")?.standardDeviation?.pre.value, 5, "Category deviation uses total receipt scores, not summed subcategory deviations");
+
+const informational = { ...definition, questions: [...definition.questions, { ...definition.questions[0]!, id: "info", externalId: "info", text: "Comentario", type: "OPEN_TEXT", role: "INFORMATIONAL", classification: { category: "Other", subcategory: null } }] };
+const observed = courseResultBases([receipt([{ questionId: "info", value: "texto" }, { questionId: "scale", value: "Neutral" }], { definition: informational }), receipt([{ questionId: "info", value: "  " }], { definition: informational, moment: "POST" })], [informational]);
+assert.deepEqual(observed.questionObservations.find(q => q.id === "info"), { id: "info", definitionId: "v1", text: "Comentario", type: "OPEN_TEXT", role: "INFORMATIONAL", category: "Other", pre: 1, post: 0 });
+assert.ok(!observed.questions.some(q => q.id === "info"));

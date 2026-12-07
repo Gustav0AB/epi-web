@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { COURSE_REPORT_DRAFT_NOTICE, CourseReportContentSchema, CourseReportDraftSchema, courseResponseCoverage, type CourseReportPublicationsPage, type CourseReportDraft, type CourseReportDraftDto, type CourseResultsDto } from "@epi/shared";
@@ -65,7 +66,7 @@ export function CourseReportPage() {
   }) : [];
   const adequate = coverage.length === 2 && coverage.every(row => row.meetsThreshold);
   return <div className="space-y-4"><Label variant="title">Validar y publicar reporte del curso</Label><Button variant="ghost" onClick={() => navigate("/reports")}>← Volver a Reportes</Button><p className="rounded border border-amber-500 p-3">{COURSE_REPORT_DRAFT_NOTICE}</p>
-    {error && <p role="alert" className="text-danger">{error}</p>}{!stored && !error && <p role="status">Cargando borrador…</p>}
+    {error && <p role="alert" className="text-danger">{error}</p>}{!stored && !error && <Skeleton />}
     {document && result && <><p className="text-sm">Vista previa: selecciona una imagen o edita los textos directamente. Guarda el borrador antes de publicar.</p><ReportRenderer template={document.template} data={document.data} mode="interactive" {...(!busy ? { editContent, editImage } : {})} /></>}
     {draft && stored && <Card><fieldset disabled={busy}><p>Revisión {stored.revision} · {stored.savedAt ? `Guardado: ${new Date(stored.savedAt).toLocaleString("es")}` : "Aún no guardado"}. Plantilla: Reporte general de curso · General.</p>
       <p className="my-3 text-sm">Edita los textos y selecciona las imágenes directamente en la vista previa. Se incluirán todas las aplicaciones del curso.</p>

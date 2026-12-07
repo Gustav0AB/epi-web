@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { selectCourseResultCategories, buildCourseReportPreview, courseResponseCoverage, mostImprovedKnowledge, CourseExpectationUpdateSchema, CourseResultsQuerySchema, scorePrePostAnswer, type CourseResultsDto, type PrePostQuestion } from "@epi/shared";
-import { CourseComparison, courseChartRows, courseChartPage, courseIndexDonutCategories, instrumentIndicatorCategory, orderCourseQuestions, rankedCourseQuestions } from "../features/surveys/CourseComparison";
+import { CourseComparison, indexWeightsDiffer, categoryIndexContributions, radarLabelLayout, wrapChartLabel, courseChartRows, courseIndexDonutCategories, instrumentIndicatorCategory, orderCourseQuestions, rankedCourseQuestions } from "../features/surveys/CourseComparison";
 import { CourseResultsPage, CourseResultsView } from "../features/surveys/CourseResultsPage";
 import { surveyApi } from "../features/surveys/api";
 const base = { valid: 0, blank: 0, nonScorable: 0, invalid: 0, configurationPending: 0, zeroMaximum: 0, points: null, applicableMaximum: null };
@@ -27,7 +27,7 @@ describe("E5 scoring and auditable bases", () => {
  });
  it("uses independent Pre/Post expected bases, without clipping excess receipts", () => {
   const html = renderToStaticMarkup(<CourseResultsView result={{ ...result, expectedParticipants: 50, expectedParticipantsPre: 50, expectedParticipantsPost: 40, preReceipts: 40, postReceipts: 35 }} />);
-  expect(html).toContain("80%"); expect(html).toContain("87,5%"); expect(html).toContain("Alcanza el umbral"); expect(renderToStaticMarkup(<CourseResultsView result={{ ...result, expectedParticipantsPre: 50, expectedParticipantsPost: null, preReceipts: 39, postReceipts: 40 }} />)).toContain("Por debajo del umbral");
+  expect(html).toContain("80%"); expect(html).toContain("87.5%"); expect(html).toContain("Alcanza el umbral"); expect(renderToStaticMarkup(<CourseResultsView result={{ ...result, expectedParticipantsPre: 50, expectedParticipantsPost: null, preReceipts: 39, postReceipts: 40 }} />)).toContain("Por debajo del umbral");
   expect(renderToStaticMarkup(<CourseResultsView result={{ ...result, expectedParticipants: 1, expectedParticipantsPre: 1, expectedParticipantsPost: 1, preReceipts: 2 }} />)).toContain("revisa la base y posibles duplicados");
  });
  it("requests only the explicit course with confirmed application date filters", async () => {
@@ -176,8 +176,8 @@ it("connects index donut rings to selected versioned categories and the requeste
  expect(courseIndexDonutCategories(data,"pre",()=>"#123456")?.[0]?.children[0]?.value).toBeNull();
  expect(courseIndexDonutCategories({...data,distributions:[]},"post",()=>"#123456")).toBeNull();
  const html=renderToStaticMarkup(<CourseComparison result={data}/>);
- expect(html).toContain("IAA · Post");
- expect(html).toContain('viewBox="0 0 360 360"');
+ expect(html).toContain("Índice de alfabetización ambiental");
+ expect(html).toContain('viewBox="0 0 800 ' );
  expect(html).not.toContain("foreignObject");
 });
 
@@ -185,17 +185,52 @@ it("charts category and subcategory levels without merging repeated names", () =
  const row = (level: "category" | "subcategory", category: string, subcategory: string | null) => ({ definitionId: "v1", instrument: "Learning", version: 1, level, category, subcategory, pre: 40, post: 60, change: 20, preEffectiveWeights: [], postEffectiveWeights: [], issue: null });
  const rows = [row("category", "A", null), row("subcategory", "A", "General"), row("subcategory", "B", "General")];
  expect(courseChartRows(rows, "category").map(item => item.name)).toEqual(["A"]);
- expect(courseChartRows(rows, "subcategory").map(item => item.name)).toEqual(["A / General", "B / General"]);
+ expect(courseChartRows(rows, "subcategory").map(item => item.name)).toEqual(["General", "General"]);
  expect(courseChartRows(rows, "subcategory")[0]).toMatchObject({ pre: 40, post: 60 });
 });
 
 
-it("limits subcategory charts to readable groups without losing or mixing rows", () => {
- const rows = Array.from({ length: 20 }, (_, index) => ({ name: `Categoría ${Math.floor(index / 4)} / Nombre largo ${index}` }));
- const pages = [1, 2, 3, 4].flatMap(page => courseChartPage(rows, page).rows);
- expect(pages).toEqual(rows);
- expect(courseChartPage(rows, 1).rows).toHaveLength(6);
- expect(courseChartPage(rows, 4).rows).toHaveLength(2);
- expect(courseChartPage(rows.slice(0, 2), 4).currentPage).toBe(1);
- expect(courseChartPage([], 1)).toEqual({ currentPage: 1, totalPages: 0, rows: [] });
+it("keeps all subcategories in the chart data", () => {
+ const rows = Array.from({ length: 23 }, (_, i) => ({ definitionId: "v1", instrument: "Learning", version: 1, level: "subcategory" as const, category: "A", subcategory: `Subcategoría ${i}`, pre: 40, post: 60, change: 20, preEffectiveWeights: [], postEffectiveWeights: [], issue: null }));
+ expect(courseChartRows(rows, "subcategory")).toHaveLength(23);
+ expect(courseChartRows(rows, "subcategory")[22]?.name).toBe("Subcategoría 22");
+});
+
+it("wraps complete chart labels, including very long words", () => {
+ expect(wrapChartLabel("Consumer and Economic Action", 15)).toEqual(["Consumer and", "Economic Action"]);
+ expect(wrapChartLabel("Extraordinary", 5)).toEqual(["Extra", "ordin", "ary"]);
+});
+
+
+it("places every radar label in separated rows within the chart", () => {
+ const names = Array.from({ length: 23 }, (_, index) => `Subcategoría con nombre largo ${index}`);
+ for (const width of [360, 900, 1500]) {
+  const layout = radarLabelLayout(names, width);
+  expect(layout.positions).toHaveLength(23);
+  for (const side of [true, false]) {
+   const y = layout.positions.filter(p => p.right === side).map(p => p.y).sort((a, b) => a - b);
+   const height = Math.max(...layout.lines.map(lines => lines.length)) * 14;
+   expect(y.every((value, index) => index === 0 || value - y[index - 1]! >= height)).toBe(true);
+   expect(y[0]).toBeGreaterThan(0);
+   expect(y[y.length - 1]).toBeLessThan(layout.height);
+  }
+ }
+});
+
+
+it("recognizes scientific skills and uses effective weights for category contributions", () => {
+ expect(instrumentIndicatorCategory("Scientific Skills")).toBe("competencies");
+ const category = (name: string, pre: number | null, post: number | null) => ({ definitionId: "v1", instrument: "Learning", version: 1, level: "category" as const, category: name, subcategory: null, pre, post, change: null, preEffectiveWeights: [], postEffectiveWeights: [], issue: null });
+ const rows = [category("A", 50, 80), category("B", 100, null)];
+ const index = { ...category("index", 75, 80), level: "index" as const, category: null, preEffectiveWeights: [{ key: "A", weight: 50 }, { key: "B", weight: 50 }], postEffectiveWeights: [{ key: "A", weight: 100 }] };
+ expect(categoryIndexContributions(rows, index)).toEqual([{ moment: "Pre", category0: 25, category1: 50 }, { moment: "Post", category0: 80, category1: null }]);
+ expect(categoryIndexContributions(rows, undefined)[0]).toMatchObject({ category0: null });
+});
+
+
+it("warns when effective category weights change between moments", () => {
+ const index = { definitionId: "v1", instrument: "Learning", version: 1, level: "index" as const, category: null, subcategory: null, pre: 50, post: 60, change: 20, issue: null, preEffectiveWeights: [{key:"A",weight:40},{key:"B",weight:60}], postEffectiveWeights: [{key:"B",weight:60},{key:"A",weight:40}] };
+ expect(indexWeightsDiffer(index)).toBe(false);
+ expect(indexWeightsDiffer({...index, postEffectiveWeights:[{key:"A",weight:100}]})).toBe(true);
+ expect(indexWeightsDiffer({...index, post:null})).toBe(false);
 });

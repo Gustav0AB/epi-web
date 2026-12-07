@@ -1,3 +1,4 @@
+import { automaticConfigImport } from "../features/surveys/automatic-config-import";
 import { instrumentDownloadName } from "../features/surveys/InstrumentConfigDownload";
 import { prefillPreview } from "../features/surveys/instrument-prefill";
 import { describe, it, expect } from "vitest";
@@ -20,6 +21,39 @@ describe("portable one-row instrument configuration", () => {
   const result = preview(imported); expect(result.errors).toEqual([]);
   expect(result.draft?.questions?.[0]?.weight?.factor).toBe(2);
   expect(assistantScoringReady([{ ...result.draft!.questions![0]!, options: question.options }])).toBe(true);
+ });
+ it("carga las filas compatibles y omite filas inválidas sin modificar otras preguntas", () => {
+  const second = { ...question, externalId: "second", text: "Otra pregunta" };
+  const imported = instrumentConfigRows(draft, [question, second]).rows;
+  imported[1]!["Subcategoría"] = "Desconocida";
+  const result = automaticConfigImport({ questions: imported }, draft, [question, second], [category]);
+  expect(result.count).toBe(1); expect(result.omitted).toBe(1);
+  expect(result.draft?.questions?.find(item => item.externalId === "second")).toMatchObject({ classification: second.classification, analysisScoring: second.analysisScoring, role: second.role });
+ });
+ it("no importa preguntas ambiguas y conserva el borrador si no hay coincidencias", () => {
+  const result = automaticConfigImport({ questions: [{ ...rows()[0]!, Pregunta: "Sin coincidencia" }] }, draft, [question], [category]);
+  expect(result.count).toBe(0); expect(result.draft).toBeNull();
+ });
+ it("importa Other como informativa sin puntuación", () => {
+  const input = { ...rows()[0]!, "Subcategoría": "Other" };
+  const result = preview([input]);
+  expect(result.errors).toEqual([]);
+  expect(result.draft?.questions?.[0]).toMatchObject({ role: "INFORMATIONAL", weight: null, analysisScoring: null });
+ });
+ it("ignora el peso de pregunta de archivos históricos y conserva el valor previo", () => {
+  const oldRow = { ...rows()[0]!, "Peso de pregunta": "9" };
+  const result = preview([oldRow]);
+  expect(result.errors).toEqual([]);
+  expect(result.draft?.questions?.[0]?.weight?.factor).toBe(2);
+ });
+ it("asocia una etiqueta antigua solo cuando la equivalencia del catálogo es única", () => {
+  const old = { ...rows()[0]!, "Subcategoría": "EK - Env. Issues" };
+  const current = { ...category, subcategory: "Environmental Issues" };
+  const result = previewInstrumentTable([old], draft, [question], [current]);
+  expect(result.errors).toEqual([]);
+  expect(result.draft?.questions?.[0]?.classification?.subcategory).toBe("Environmental Issues");
+  const ambiguous = previewInstrumentTable([old], draft, [question], [current, { ...current, id: "other", name: "Otra" }]);
+  expect(ambiguous.draft).toBeNull();
  });
  it("round trips multiple correct options in CSV and the Excel workbook", async () => {
   const multi = { ...question, analysisScoring: [{ ...question.analysisScoring![0]!, correctAnswers: [...question.options] }] };
@@ -60,7 +94,7 @@ describe("portable one-row instrument configuration", () => {
   expect(preview([...rows(), ...rows()]).errors.some(error => error.message.includes("misma pregunta"))).toBe(true);
  });
  it("validates catalog, roles, filters, maxima, factors, answers and inconsistent group percentages atomically", () => {
-  for (const [column, value] of [["Subcategoría", "Ajena"], ["Peso de pregunta", "11"], ["Puntaje máximo", "-1"], ["Respuesta correcta", "Desconocida"], ["No puntuable 1", "Sí"], ["Rol de la pregunta", "Desconocido"], ["Puntuación inversa", "Quizás"]]) {
+  for (const [column, value] of [["Subcategoría", "Ajena"], ["Puntaje máximo", "-1"], ["Respuesta correcta", "Desconocida"], ["No puntuable 1", "Sí"], ["Rol de la pregunta", "Desconocido"], ["Puntuación inversa", "Quizás"]]) {
    const input = rows(); input[0]![column!] = value!; expect(preview(input).draft, `${column}: ${value}`).toBeNull();
   }
   const target = { ...question, externalId: "b", text: "Otra pregunta" };
@@ -110,8 +144,8 @@ describe("Excel configuration validation and import", () => {
   expect(sheet.getCell("D2").dataValidation.formulae).toEqual(["Roles"]);
   expect(sheet.getCell("E2").dataValidation.formulae).toEqual(["Subcategorias"]);
   expect(sheet.getCell("G2").dataValidation.formulae).toEqual(["OpcionesOriginales_1"]);
-  expect(score.getCell("F2").dataValidation.formulae).toEqual(["Respuestas_1"]);
-  expect(score.getCell("E2").dataValidation.formulae).toEqual(["Pesos"]);
+  expect(score.getCell("E2").dataValidation.formulae).toEqual(["Respuestas_1"]);
+  expect(score.getRow(1).values).not.toContain("Peso de pregunta");
   const xml = strFromU8(unzipSync(new Uint8Array(buffer))["xl/workbook.xml"]!);
   expect(xml).toMatch(/name="Roles"[^>]*>[^<]*Catálogos[^<]*\$D\$2:\$D\$10/);
   expect(xml).toMatch(/name="Subcategorias"[^>]*>[^<]*Catálogos[^<]*\$A\$2/);
@@ -126,7 +160,6 @@ describe("Excel configuration validation and import", () => {
   workbook.getWorksheet("Preguntas")!.getCell("E2").value = "Behavior (Action)";
   const score = workbook.getWorksheet("Ponderaciones")!;
   score.getCell("D2").value = 8;
-  score.getCell("E2").value = 4;
   const imported = await readInstrumentWorkbook(await bytes(workbook));
   const only = previewInstrumentTable(imported.questions, draft, [question], [category, replacement], []);
   expect(only.errors).toEqual([]);
@@ -137,7 +170,7 @@ describe("Excel configuration validation and import", () => {
   const both = previewInstrumentTable(imported.questions, draft, [question], [category, replacement], imported.scores);
   expect(both.errors).toEqual([]);
   expect(both.draft?.questions?.[0]?.analysisScoring?.[0]?.maxScore).toBe(8);
-  expect(both.draft?.questions?.[0]?.weight?.factor).toBe(4);
+  expect(both.draft?.questions?.[0]?.weight?.factor).toBe(question.weight?.factor ?? 1);
   expect(both.draft?.analysisWeights?.[0]?.categoryWeights).toContainEqual({category:"Action",weight:100});
  });
  it("ignores blank scoring and keeps Questions available if Ponderaciones is invalid", async () => {

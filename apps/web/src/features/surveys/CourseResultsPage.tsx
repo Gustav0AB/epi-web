@@ -1,3 +1,6 @@
+import { Skeleton } from "@epi/ui";
+import { formatDisplayNumber } from "../../shared/format-number";
+import { jotformDisplayText } from "./jotform-display";
 import { CourseCalculationWarnings } from "./CourseCalculationWarnings";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -5,7 +8,7 @@ import { courseResponseCoverage, CourseResultsQuerySchema, type CourseResultsDto
 import { Button, Card, DatePicker, Label, Modal, Table } from "@epi/ui";
 import { CourseComparison } from "./CourseComparison";
 import { surveyApi } from "./api";
-const number = (value: number | null) => value === null ? "Sin datos" : new Intl.NumberFormat("es", { maximumFractionDigits: 6 }).format(value);
+const number = (value: number | null) => value === null ? "Sin datos" : formatDisplayNumber(value);
 function Base({ base }: { base: PrePostBase }) {
   return <div className="min-w-48 space-y-1 text-sm"><p>{base.valid} puntuables</p><p>Puntos sumados: {number(base.points)}</p><p>Máximo respondido: {number(base.applicableMaximum)}</p><p>Blancos/ausentes: {base.blank} · No puntuables: {base.nonScorable}</p><p>Inválidas: {base.invalid} · Regla pendiente: {base.configurationPending} · Máximo cero: {base.zeroMaximum}</p>{base.valid > 0 && (base.points === null || base.applicableMaximum === null) && <p role="alert">El total supera el límite numérico; requiere revisión.</p>}</div>;
 }
@@ -35,8 +38,8 @@ export function CourseResultsView({ result, availableCategories, hideCategorySel
       ...(["pre", "post"] as const).map(moment => ({ key: moment, header: moment === "pre" ? "Base Pre" : "Base Post", render: (row: CourseResultsDto["groups"][number]) => <div className="min-w-48"><p>{row[moment].receipts} envíos · {row[moment].validAnswers} respuestas puntuables</p><p>Completos: {row[moment].complete}</p><p>Incompletos: {row[moment].incomplete}</p><p>Sin datos puntuables: {row[moment].withoutData}</p></div> })),
     ]} /></details></Card>
     <Card><details><summary className="cursor-pointer font-semibold">Trazabilidad de puntuaciones</summary><Table rows={result.questions} pageSize={10} keyExtractor={row => row.id} emptyText="Sin preguntas evaluables para este análisis." columns={[
-      { key: "question", header: "Pregunta / versión", render: row => <div className="w-60"><p className="truncate" title={row.text}>{row.text}</p><p className="text-xs">{row.instrument} · v{row.version}</p><p>{row.category ?? "Pendiente"} / {row.subcategory ?? "Pendiente"}</p></div> },
-      { key: "rule", header: "Regla congelada", render: row => <div className="w-56"><p>{row.rule} · Máximo: {number(row.maximum)}</p><p>Peso configurado: {row.factor}</p><details><summary>Puntos por opción</summary><ul>{row.options.map(option => <li key={option.value}>{option.value}: {option.score === null ? "No puntuable" : number(option.score)}</li>)}</ul></details></div> },
+      { key: "question", header: "Pregunta / versión", render: row => <div className="w-60"><p className="truncate" title={jotformDisplayText(row.text)}>{jotformDisplayText(row.text)}</p><p className="text-xs">{row.instrument} · v{row.version}</p><p>{row.category ?? "Pendiente"} / {row.subcategory ?? "Pendiente"}</p></div> },
+      { key: "rule", header: "Regla congelada", render: row => <div className="w-56"><p>{row.rule} · Máximo: {number(row.maximum)}</p><details><summary>Puntos por opción</summary><ul>{row.options.map(option => <li key={option.value}>{jotformDisplayText(option.value)}: {option.score === null ? "No puntuable" : number(option.score)}</li>)}</ul></details></div> },
       { key: "pre", header: "Pre", render: row => <Base base={row.pre} /> }, { key: "post", header: "Post", render: row => <Base base={row.post} /> },
     ]} /></details></Card></div>
     </Modal>
@@ -52,5 +55,5 @@ export function CourseResultsPage() {
     void surveyApi.courseResults(id, `?${query}`).then(data => { if (!cancelled) setResult(data); }).catch(error => { if (!cancelled) setError(error instanceof Error ? error.message : "No se pudieron consultar las bases"); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [id, from, to, refresh]);
-  return <div className="space-y-4"><Label variant="title">Bases y puntuaciones Pre/Post</Label><Link className="text-primary underline" to={id ? `/courses?${new URLSearchParams({ courseId: id })}` : "/courses"}>Volver al curso y sus respuestas</Link><Card><p className="mb-2 text-sm">Filtrar por fecha de aplicación confirmada, incluida en el curso.</p><div className="flex flex-wrap items-end gap-3"><DatePicker label="Aplicación desde" value={from} onChange={setFrom} /><DatePicker label="Aplicación hasta" value={to} onChange={setTo} /><Button variant="secondary" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Actualizar bases</Button></div></Card>{loading && <p role="status">Consultando reglas y bases…</p>}{error && <p role="alert">{error}</p>}{result && <CourseResultsView result={result} />}</div>;
+  return <div className="space-y-4"><Label variant="title">Bases y puntuaciones Pre/Post</Label><Link className="text-primary underline" to={id ? `/courses?${new URLSearchParams({ courseId: id })}` : "/courses"}>Volver al curso y sus respuestas</Link><Card><p className="mb-2 text-sm">Filtrar por fecha de aplicación confirmada, incluida en el curso.</p><div className="flex flex-wrap items-end gap-3"><DatePicker label="Aplicación desde" value={from} onChange={setFrom} /><DatePicker label="Aplicación hasta" value={to} onChange={setTo} /><Button variant="secondary" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Actualizar bases</Button></div></Card>{loading && <Skeleton />}{error && <p role="alert">{error}</p>}{result && <CourseResultsView result={result} />}</div>;
 }

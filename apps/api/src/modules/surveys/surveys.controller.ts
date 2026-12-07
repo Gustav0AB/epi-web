@@ -1,4 +1,3 @@
-import { reprocessEarlierVersions } from "./version-reprocess.service.js";
 import type { Request, Response, NextFunction } from "express";
 import {
   apiSuccess,
@@ -287,13 +286,7 @@ export const surveysController = {
     try {
       const input = RegisterDefinitionSchema.parse(req.body);
       const registered = await surveysService.registerDefinition(input, req.user!.sub);
-      let versionReprocess: Awaited<ReturnType<typeof reprocessEarlierVersions>> | null = null;
-      let versionReprocessFailed = false;
-      if (input.baseDefinitionId) {
-        try { versionReprocess = await reprocessEarlierVersions(input.jotformFormId, req.user!.sub); }
-        catch { versionReprocessFailed = true; }
-      }
-      res.status(201).json(apiSuccess({ ...registered, versionReprocess, versionReprocessFailed }));
+      res.status(201).json(apiSuccess({ ...registered, versionReprocess: null, versionReprocessFailed: false }));
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       if (e.statusCode) {

@@ -5,6 +5,7 @@ import morgan from "morgan";
 import { requestLog } from "./shared/http-log.js";
 import path from "node:path";
 import { env } from "./config/env.js";
+import { instructorsRouter } from "./modules/instructors/instructors.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { featuresRouter } from "./modules/features/features.routes.js";
@@ -32,6 +33,7 @@ export function createApp() {
   app.use("/api/webhooks", webhooksRouter);
   app.use("/api", requireAuth);
   app.use("/api/users", usersRouter);
+  app.use("/api/instructors", instructorsRouter);
   app.use("/api/features", featuresRouter);
   app.use("/api/surveys", surveysRouter);
   app.use("/api/reports", reportsRouter);

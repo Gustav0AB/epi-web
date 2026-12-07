@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { courseImpactsGeneralTemplate, type CourseReportPublication, type ReportData } from "@epi/shared";
@@ -93,7 +94,7 @@ export function InteractiveCourseReportPage() {
         {type === "CQS" && <Dropdown label="Instructor" value="" options={[{ value: "", label: "Próximamente" }]} disabled />}
       </div>
         {from && to && from > to && <p role="alert" className="mt-2 text-danger">La fecha inicial debe ser anterior a la final.</p>}
-        {aggregateLoading && <p role="status" className="mt-2 text-sm">Calculando resultados publicados…</p>}
+        {aggregateLoading && <Skeleton />}
         {!aggregateLoading && aggregate?.key === aggregateKey && aggregate.value === null && <p className="mt-2 text-sm">No hay cursos publicados completos en este rango.</p>}
         {definition && !school && (!!from !== !!to) && !complementary && <p className="mt-2 text-sm">Selecciona ambas fechas para consultar todos los cursos publicados.</p>}
         {error && <p role="alert" className="mt-2 text-danger">{error}</p>}

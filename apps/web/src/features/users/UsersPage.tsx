@@ -1,3 +1,4 @@
+import { Skeleton } from "@epi/ui";
 import { useEffect, useState, useCallback } from "react";
 import { FEATURES_REGISTRY } from "@epi/shared";
 import type { User, CreateUserDto, Role } from "@epi/shared";
@@ -128,7 +129,7 @@ export function UsersPage() {
   if (isUserLoading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <p className="text-gray-500">{t("table.loading")}</p>
+        <Skeleton />
       </div>
     );
   }

@@ -29,11 +29,10 @@ export function createInstrumentWorkbook(draft: SurveySetupDraft, questions: Con
   choicesRange("RolesInformativos", Object.entries(questionRoles).filter(([key]) => key !== "SCORED").map(([, value]) => value));
   choicesRange("SiNo", ["Sí", "No"]);
   choicesRange("Metodos", ["Respuesta correcta", "Escala"], "Métodos de puntuación");
-  choicesRange("Pesos", Array.from({length: 10}, (_, index) => String(index + 1)), "Pesos de pregunta");
   choicesRange("Momentos", ["PRE", "POST"]);
   [
     "Preguntas corresponde al paso 2: tipo, rol, subcategoría, filtro y configuración de respuestas.",
-    "Ponderaciones corresponde a los pasos 3 y 4: porcentajes, método, máximo, peso, correcta e inversión. No incluye cálculos.",
+    "Ponderaciones corresponde a los pasos 3 y 4: porcentajes de categorías y subcategorías, método, máximo, correcta e inversión. No incluye cálculos.",
     "Puedes importar solo Preguntas; deja Ponderaciones vacía o elige omitirla en la vista previa.",
     "En Ponderaciones, los campos vacíos conservan sus valores actuales. Usa el mismo porcentaje en cada grupo.",
     "Selecciona Sí/No para filtro, inversión y respuestas no puntuables. La categoría se obtiene de la subcategoría.",
@@ -84,12 +83,10 @@ export function createInstrumentWorkbook(draft: SurveySetupDraft, questions: Con
     const score = scores.addRow(scoreHeaders.map((header, column) => {
       if (column < 2) return data[header] ?? "";
       if (!evaluated || (!hasRule && (header === "Método de puntuación" || header === "Puntuación inversa" || header.startsWith("No puntuable ")))) return "";
-      if (header === "Peso de pregunta" && visible[index]?.weight?.factor == null) return "";
       return data[header] ?? "";
     }));
     rowStyle(score);
     list(score.getCell("Método de puntuación"), "Metodos");
-    list(score.getCell("Peso de pregunta"), "Pesos");
     list(score.getCell("Puntuación inversa"), "SiNo");
     if (answerHeaders.length) {
       const first = sheet.getColumn(answerHeaders[0]!).letter;

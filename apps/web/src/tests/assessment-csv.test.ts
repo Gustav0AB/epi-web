@@ -61,6 +61,33 @@ describe("Assessment CSV", () => {
   const postOnly = previewAssessmentImport(parseAssessmentCsv(sheet(original)), draft, [target], [category], []);
   expect(postOnly.rows[0]).toMatchObject({ postOnly: true, status: "Post Only: requiere revisión" }); expect(postOnly.draft).toBeNull();
  });
+ it("importa la pregunta cuando solo cambia la puntuación y reconoce su subcategoría", () => {
+  const input = column("One_Answer", "Tropical forest ecosystems, which sign?"); input[1] = "EK - Physical & Ecological Systems";
+  const destination = { ...target, text: "Tropical forest ecosystems. Which sign?" };
+  const updated = { ...category, name: "Knowledge", subcategory: "Ecological Systems" };
+  const result = previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [destination], [updated], []);
+  expect(result.count).toBe(1);
+  expect(result.draft?.questions?.[0]?.classification).toEqual({ category: "Knowledge", subcategory: "Ecological Systems" });
+  const ambiguous = previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [destination, { ...destination, externalId: "other" }], [updated], []);
+  expect(ambiguous.count).toBe(0);
+ });
+ it("reimporta desde preguntas originales sin conservar ediciones del borrador", () => {
+  const second = { ...target, externalId: "second", text: "Pregunta anterior" };
+  const old = { ...second, classification: { category: "Learning", subcategory: "Knowledge" }, setupReviewed: true };
+  const previous = { ...draft, questions: [old] };
+  const input = parseAssessmentCsv(sheet(column("One_Answer", "¿Pregunta?")));
+  const result = previewAssessmentImport(input, { ...previous, questions: [], matrixDefaults: [] }, [target, second], [category], []);
+  expect(result.count).toBe(1);
+  expect(result.draft?.questions?.find(question => question.externalId === "second")?.classification).toBeNull();
+  expect(previous.questions[0]?.setupReviewed).toBe(true);
+ });
+ it("resuelve nombres antiguos de subcategoría contra el catálogo actual", () => {
+  const input = column("One_Answer", "¿Pregunta?"); input[1] = "EK - Env. Issues";
+  const updated = { ...category, name: "Knowledge", subcategory: "Environmental Issues" };
+  const result = previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [target], [updated], []);
+  expect(result.count).toBe(1);
+  expect(result.draft?.questions?.[0]?.classification).toEqual({ category: "Knowledge", subcategory: "Environmental Issues" });
+ });
  it("matches a unique truncated matrix row and imports its frequency type", () => {
   const text = "Una pregunta suficientemente larga para reconocer la fila completa";
   const matrix: ConfigQuestion = { ...target, text, type: "LIKERT", sourceContext: { matrix: { externalId: "matrix", text: "Título de matriz", rowKey: "0", rowIndex: 0, rowLabel: text } } };
@@ -70,14 +97,21 @@ describe("Assessment CSV", () => {
   const result = previewAssessmentImport(input, draft, [matrix], [category], []);
   expect(result.count).toBe(1); expect(result.errors).toEqual([]);
   expect(result.rows[0]).toMatchObject({ matchedQuestion: text, status: "Lista para cargar; revisar fila de matriz" });
-  expect(result.draft?.questions?.[0]).toMatchObject({ type: "FREQUENCY", role: "SCORED", classification: { category: "Learning", subcategory: "Knowledge" }, setupReviewed: true, analysisScoring: [{ scoringMode: "ordered_scale", maxScore: 0.43, inverse: false }] });
+  expect(result.draft?.questions?.[0]).toMatchObject({ type: "FREQUENCY", role: "SCORED", classification: { category: "Learning", subcategory: "Knowledge" }, setupReviewed: false, analysisScoring: [{ scoringMode: "ordered_scale", maxScore: 0.43, inverse: true }] });
   legacy[14] = "0.43"; legacy[15] = "0.34"; legacy[16] = "0.26"; legacy[17] = "0.17"; legacy[18] = "0.09";
   expect(previewAssessmentImport(parseAssessmentCsv(sheet(legacy)), draft, [matrix], [category], []).draft?.questions?.[0]?.analysisScoring?.[0]?.inverse).toBe(false);
   legacy[16] = "0.40";
-  expect(previewAssessmentImport(parseAssessmentCsv(sheet(legacy)), draft, [matrix], [category], []).draft?.questions?.[0]?.analysisScoring?.[0]?.inverse).toBe(false);
+  const irregular = previewAssessmentImport(parseAssessmentCsv(sheet(legacy)), draft, [matrix], [category], []);
+  expect(irregular.count).toBe(0); expect(irregular.rows[0]?.status).toMatch(/Escala incompleta o incompatible/);
   expect(previewAssessmentImport(input, draft, [{ ...matrix, options: ["Alpha"] }], [category], []).count).toBe(0);
   expect(previewAssessmentImport(input, draft, [matrix, { ...matrix, externalId: "other", text: `${text} distinta` }], [category], []).count).toBe(0);
   expect(previewAssessmentImport(parseAssessmentCsv(sheet(column("Frequency", "Matriz >> Una..."))), draft, [matrix], [category], []).count).toBe(0);
+ });
+ it("deja pendiente una escala sin puntuaciones suficientes", () => {
+  const input = column("Likert", "¿Pregunta?");
+  for (let i = 14; i < 19; i++) input[i] = "";
+  const result = previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [{ ...target, type: "LIKERT" }], [category], []);
+  expect(result.count).toBe(0); expect(result.rows[0]?.status).toMatch(/Escala incompleta o incompatible/);
  });
  it("marks previously imported matching questions reviewed without changing their configuration", () => {
   const input = parseAssessmentCsv(sheet(column("One_Answer", "¿Pregunta?")));
@@ -105,13 +139,49 @@ describe("Assessment CSV", () => {
   expect(result.draft?.questions?.every(question => question.setupReviewed && question.classification?.subcategory === "Knowledge")).toBe(true);
   expect(previewAssessmentImport(input, draft, [target], [{ ...category, isActive: false }], [], {}, selection).count).toBe(0);
   const ambiguous = previewAssessmentImport(parseAssessmentCsv(sheet(column("One_Answer", "¿Pregunta?"))), draft, [target], [category, { ...category, id: "other-category", name: "Other" }], [], {}, { knowledge: "other-category" });
-  expect(ambiguous.draft?.questions?.[0]?.classification).toMatchObject({ category: "Other", subcategory: "Knowledge" });
+  expect(ambiguous.draft?.questions?.[0]).toMatchObject({ role: "INFORMATIONAL", weight: null, analysisScoring: null });
+ });
+ it("trata la categoría Other como informativa sin importar el tipo indicado", () => {
+  const input = column("One_Answer", "¿Pregunta?"); input[1] = " other "; input[6] = "";
+  const parsed = parseAssessmentCsv(sheet(input));
+  expect(parsed.columns[0]?.question).toMatchObject({ type: "informativa", maxScore: null, correctAnswer: null });
+  expect(parsed.columns[0]?.warnings).toEqual([]);
+  const result = previewAssessmentImport(parsed, draft, [target], [category], []);
+  expect(result.count).toBe(1);
+  expect(result.draft?.questions?.[0]).toMatchObject({ role: "INFORMATIONAL", weight: null, analysisScoring: null });
  });
  it("keeps imported informational questions pending review", () => {
   const informational = { ...target, text: "Información", role: "INFORMATIONAL" as const };
   const result = previewAssessmentImport(parseAssessmentCsv(sheet(column("Other", "Información"))), draft, [informational], [category], []);
   expect(result.count).toBe(1);
   expect(result.draft?.questions?.[0]).toMatchObject({ role: "INFORMATIONAL", setupReviewed: false });
+ });
+ it("carga como pendiente un texto similar solo con opciones idénticas y destino único", () => {
+  const input = parseAssessmentCsv(sheet(column("One_Answer", "What effect would this change have on the tropical forest ecosystem?")));
+  const changed = { ...target, text: "What effect would this change have on the tropical forest ecosystem over time?" };
+  const result = previewAssessmentImport(input, draft, [changed], [category], []);
+  expect(result.count).toBe(1);
+  expect(result.draft?.questions?.[0]?.setupReviewed).toBe(false);
+  expect(result.rows[0]?.status).toBe("Lista para cargar; revisar texto diferente");
+  const ambiguous = previewAssessmentImport(input, draft, [changed, { ...changed, externalId: "other" }], [category], []);
+  expect(ambiguous.count).toBe(0);
+ });
+ it("identifica opciones con espacios especiales y conserva el valor original para puntuar", () => {
+  const input = column("One_Answer", "¿Pregunta?", "C"); input[9] = "Mutualistic example";
+  const destination = { ...target, options: ["Alpha", "Beta", "Mutualistic\u00a0example", "Delta", "Echo"] };
+  const result = previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [destination], [category], []);
+  expect(result.count).toBe(1);
+  expect(result.draft?.questions?.[0]?.analysisScoring?.[0]?.correctAnswer).toBe("Mutualistic\u00a0example");
+  const duplicate = { ...destination, options: ["Alpha", "Beta", "Mutualistic\u00a0example", "Mutualistic example", "Echo"] };
+  expect(previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [duplicate], [category], []).count).toBe(0);
+ });
+ it("permite cargar una respuesta correcta de más de 200 caracteres", () => {
+  const longOption = "Respuesta extensa ".repeat(16).trim();
+  const input = column("One_Answer", "¿Pregunta?", "C"); input[9] = longOption;
+  const destination = { ...target, options: ["Alpha", "Beta", longOption, "Delta", "Echo"] };
+  const result = previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [destination], [category], []);
+  expect(result.errors).toEqual([]);
+  expect(result.draft?.questions?.[0]?.analysisScoring?.[0]?.correctAnswer).toBe(longOption);
  });
  it("offers changed questions with identical options only after explicit confirmation", () => {
   const input = parseAssessmentCsv(sheet(column("One_Answer", "Texto anterior")));

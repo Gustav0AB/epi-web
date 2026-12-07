@@ -1,5 +1,10 @@
+import { cqsMappingIssues, type CqsMapping } from "@epi/shared";
+import { CqsMappingEditor, emptyCqsMapping } from "./CqsMappingEditor";
+import { Skeleton } from "@epi/ui";
+import { CourseVersionPreview } from "./CourseVersionPreview";
+import { jotformDisplayText } from "./jotform-display";
 import { SetupSubcategoryOther } from "./SetupSubcategoryOther";
-import { applyBulkEdits } from "./setup-bulk-edit";
+import { applyBulkEdits, toggleVisibleQuestions } from "./setup-bulk-edit";
 import { SurveySetupReview } from "./SurveySetupReview";
 import { InstrumentConfigDownload } from "./InstrumentConfigDownload";
 import { InstrumentConfigCsv } from "./InstrumentConfigCsv";
@@ -7,10 +12,12 @@ import { AnalysisWeightsSummary, SetupAnalysisScoring } from "./SetupAnalysisSco
 import { learningContextIssues, configuredForAnalysis, instrumentQuestion, individualMatrixQuestions, preserveOpenQuestion, questionSection, configurationChanges, type MatrixDefaults, assistantScoringReady, questionClassification, canConfigureAnalysis, questionCatalogIssue, analysisWeightsReady, type AnalysisWeights } from "@epi/shared";
 import { QuestionVisibilityRules } from "./QuestionVisibilityRules";
 import { migrationResult, migrationProgress } from "./migration-result";
-import { shouldSaveSetupDraft, canContinueSetup, incompleteQuestionMoment, invalidQuestionFilter, questionSetupIssue, inheritActiveQuestionReview, isQuestionSetupReviewed, setQuestionSetupReview, type SetupStep } from "./setup-steps";
+import { shouldSaveSetupDraft, canContinueSetup, incompleteQuestionMoment, invalidQuestionFilter, questionSetupIssue, inheritActiveQuestionReview, questionSetupStatus, setQuestionSetupReview, type SetupStep } from "./setup-steps";
 import { subcategoryChoices } from "./category-options";
 import { SurveySetupQuestionSchema, QUESTION_ROLES, QUESTION_TYPES, type SurveySetupQuestion, type SurveySetupDraft } from "@epi/shared";
 import { useContext, useEffect, useRef, useState } from "react";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import { Menu, MenuItem } from "@mui/material";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router-dom";
 import type { JotformLabelDto, CategoryDto, SurveySetupDto, FormQuestionsPreviewDto, JotformAccountDto, JotformFormDto, JotformFormsPage, SiteDto } from "@epi/shared";
 import { Badge, Button, Card, Dropdown, Label, Modal, Pagination, Table, TextField } from "@epi/ui";
@@ -27,7 +34,7 @@ export function UnsavedNavigationGuard({ enabled }: { enabled: boolean }) {
 }
 
 export function editableDraft(draft: SurveySetupDraft) {
-  return JSON.stringify({ siteId: draft.siteId ?? "", type: draft.type, programName: draft.programName ?? (draft.type === "LOCAL" ? "Local" : draft.type === "VISITING" ? "Visiting" : "Otro"), instrumentKind: draft.instrumentKind ?? "", activityName: draft.activityName, activityType: draft.activityType ?? "", description: draft.description ?? "", questions: (draft.questions ?? []).map(question => question.role === "FILTER" ? { ...question, role: "INFORMATIONAL", isFilter: true } : question), analysisWeights: draft.analysisWeights ?? [], matrixDefaults: draft.matrixDefaults ?? [] });
+  return JSON.stringify({ siteId: draft.siteId ?? "", type: draft.type, programName: draft.programName ?? (draft.type === "LOCAL" ? "Local" : draft.type === "VISITING" ? "Visiting" : "Otro"), instrumentKind: draft.instrumentKind ?? "", activityName: draft.activityName, activityType: draft.activityType ?? "", description: draft.description ?? "", questions: (draft.questions ?? []).map(question => question.role === "FILTER" ? { ...question, role: "INFORMATIONAL", isFilter: true } : question), analysisWeights: draft.analysisWeights ?? [], matrixDefaults: draft.matrixDefaults ?? [], cqsMapping: draft.cqsMapping ?? null });
 }
 
 export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChange }: { onRegistered: () => void; configureFormId?: string | undefined; onViewChange?: (configuring: boolean) => void }) {
@@ -37,9 +44,12 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [accounts, setAccounts] = useState<JotformAccountDto[]>([]);
   const [labels, setLabels] = useState<JotformLabelDto[]>([]);
   const [labelFilter, setLabelFilter] = useState("");
+  const [courseVersionForm, setCourseVersionForm] = useState<string | null>(null);
+  const [formMenu, setFormMenu] = useState<{ anchor: HTMLElement; form: JotformFormDto } | null>(null);
   const [labelsError, setLabelsError] = useState<string | null>(null);
   const [accountId, setAccountId] = useState("");
   const [registrationFilter, setRegistrationFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [showStepErrors, setShowStepErrors] = useState(false);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -58,13 +68,16 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
   const [step, setStep] = useState<SetupStep>(1);
+  const resumePending = useRef(false);
   const [sectionFilter, setSectionFilter] = useState("");
+  const [questionSearch, setQuestionSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [openQuestionIds, setOpenQuestionIds] = useState<string[]>([]);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [newSubcategoryFor, setNewSubcategoryFor] = useState<string | null>(null);
   const [selectedQuestions, setSelectedQuestions] = useState<string[]>([]);
   const [bulkRole, setBulkRole] = useState("");
+  const [bulkType, setBulkType] = useState("");
   const [bulkCategory, setBulkCategory] = useState("");
   const [bulkReview, setBulkReview] = useState("");
   const [bulkEditor, setBulkEditor] = useState(false);
@@ -73,7 +86,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [bulkOutcome, setBulkOutcome] = useState<{ id: string; text: string; status: string }[]>([]);
   const [scoringTarget, setScoringTarget] = useState<{ id: string; request: number } | null>(null);
   const stepHeading = useRef<HTMLDivElement>(null);
-  useEffect(() => { setSectionFilter(""); setStatusFilter("all"); setCategoryFilter(""); setOpenQuestionIds([]); setSelectedQuestions([]); setBulkRole(""); setBulkCategory(""); setBulkReview(""); setBulkEditor(false); setBulkConfirm(false); setBulkMessage(null); setBulkOutcome([]); setNewSubcategoryFor(null); }, [target]);
+  useEffect(() => { setSectionFilter(""); setStatusFilter("all"); setCategoryFilter(""); setQuestionSearch(""); setOpenQuestionIds([]); setSelectedQuestions([]); setBulkRole(""); setBulkType(""); setBulkCategory(""); setBulkReview(""); setBulkEditor(false); setBulkConfirm(false); setBulkMessage(null); setBulkOutcome([]); setNewSubcategoryFor(null); }, [target]);
   useEffect(() => { if (target && !scoringTarget) stepHeading.current?.focus(); }, [step, target]);
   useEffect(() => { if (step !== 4) setScoringTarget(null); }, [step]);
   useEffect(() => { onViewChange?.(target !== null); }, [target, onViewChange]);
@@ -88,6 +101,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [setup, setSetup] = useState<SurveySetupDto | null>(null);
   const [description, setDescription] = useState("");
   const [programName, setProgramName] = useState("");
+  const [cqsMapping, setCqsMapping] = useState<CqsMapping>(emptyCqsMapping);
   const [instrumentKind, setInstrumentKind] = useState<"LEARNING" | "FOLLOW_UP" | "CQS" | "">("");
   const [migrate, setMigrate] = useState(false);
   const [responseCount, setResponseCount] = useState<number | null>(null);
@@ -128,12 +142,12 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
-    void surveyApi.jotformForms({ ...(registrationFilter ? { registered: registrationFilter as "true" | "false" } : {}), ...(accountId ? { accountId } : {}), page, ...(labelFilter === "none" ? { withoutLabels: "true" as const } : labelFilter ? { labelId: labelFilter.slice(6) } : {}) })
+    void surveyApi.jotformForms({ ...(registrationFilter ? { registered: registrationFilter as "true" | "false" | "draft" } : {}), ...(accountId ? { accountId } : {}), ...(search.trim() ? { search: search.trim() } : {}), page, ...(labelFilter === "none" ? { withoutLabels: "true" as const } : labelFilter ? { labelId: labelFilter.slice(6) } : {}) })
       .then((data) => { if (!cancelled) setResult(data); })
       .catch((err: unknown) => { if (!cancelled) setLoadError(err instanceof Error ? err.message : t("jotformCatalog.loadError")); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [accountId, page, revision, labelFilter, registrationFilter]);
+  }, [accountId, page, revision, labelFilter, registrationFilter, search]);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +182,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       setInstrumentName(target.title); setActivityName(data.draft.activityName); setActivityType(data.draft.activityType ?? "");
       setQuestionEdits((data.draft.questions ?? []).map(question => question.role === "FILTER" ? { ...question, role: "INFORMATIONAL", isFilter: true } : question));
       setAnalysisWeights(data.draft.analysisWeights ?? []);
+      setCqsMapping(data.draft.cqsMapping ?? emptyCqsMapping());
       setMatrixDefaults(data.draft.matrixDefaults ?? []);
     }).catch((err: unknown) => { if (!cancelled) setSetupError(err instanceof Error ? err.message : t("jotformCatalog.loadError")); });
     return () => { cancelled = true; };
@@ -205,7 +220,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     return () => { cancelled = true; };
   }, [configureFormId]);
 
-  const currentDraft = setup && target ? { ...setup.draft, configurationMode: "instrument" as const, matrixDefaults, analysisWeights, siteId: siteId || null, type, programName, ...(instrumentKind ? { instrumentKind } : { instrumentKind: undefined }), instrumentName: target.title, activityName, activityType, description, questions: questionEdits } : null;
+  const currentDraft = setup && target ? { ...setup.draft, configurationMode: "instrument" as const, matrixDefaults, analysisWeights, ...(instrumentKind === "CQS" ? { cqsMapping } : {}), siteId: siteId || null, type, programName, ...(instrumentKind ? { instrumentKind } : { instrumentKind: undefined }), instrumentName: target.title, activityName, activityType, description, questions: questionEdits } : null;
   const dirty = !!currentDraft && savedDraft.current !== editableDraft(currentDraft);
 
   useEffect(() => {
@@ -228,7 +243,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     if (!target || !setup) throw new Error("La configuración no está disponible.");
     const saved = await surveyApi.saveFormSetup(target.id, {
       revision: setup.revision,
-      draft: { baseDefinitionId: setup.draft.baseDefinitionId, configurationMode: "instrument", matrixDefaults: [], scoringWeightsVersion: 4 as const, analysisWeights, siteId: siteId || null, type, programName, ...(instrumentKind ? { instrumentKind } : {}), instrumentName: target.title, activityName, activityType, description, ...(setup.draft.timeZone ? { timeZone: setup.draft.timeZone } : {}), ...(setup.draft.categoryWeights !== undefined ? { categoryWeights: setup.draft.categoryWeights } : {}), ...(setup.draft.subcategoryWeights !== undefined ? { subcategoryWeights: setup.draft.subcategoryWeights } : {}), questions: configuredQuestions.map(edit => SurveySetupQuestionSchema.parse({ ...edit, classification: questionClassification(edit), text: preview?.scoredQuestions.find(question => question.externalId === edit.externalId)?.text ?? edit.text })) },
+      draft: { baseDefinitionId: setup.draft.baseDefinitionId, configurationMode: "instrument", matrixDefaults: [], scoringWeightsVersion: 4 as const, analysisWeights, ...(instrumentKind === "CQS" ? { cqsMapping } : {}), siteId: siteId || null, type, programName, ...(instrumentKind ? { instrumentKind } : {}), instrumentName: target.title, activityName, activityType, description, ...(setup.draft.timeZone ? { timeZone: setup.draft.timeZone } : {}), ...(setup.draft.categoryWeights !== undefined ? { categoryWeights: setup.draft.categoryWeights } : {}), ...(setup.draft.subcategoryWeights !== undefined ? { subcategoryWeights: setup.draft.subcategoryWeights } : {}), questions: configuredQuestions.map(edit => SurveySetupQuestionSchema.parse({ ...edit, classification: questionClassification(edit), text: preview?.scoredQuestions.find(question => question.externalId === edit.externalId)?.text ?? edit.text })) },
     });
     savedDraft.current = editableDraft(saved.draft);
     hasStoredDraft.current = true;
@@ -240,19 +255,35 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     setQuestionEdits(saved.draft.questions ?? []);
     setAnalysisWeights(saved.draft.analysisWeights ?? []);
     setMatrixDefaults(saved.draft.matrixDefaults ?? []);
+    setCqsMapping(saved.draft.cqsMapping ?? emptyCqsMapping());
     return saved;
   }
 
   async function saveDraft() {
-    if (!dirty) return;
+    if (!dirty || !preview || submitting.current) return;
     setSaving(true); setError(null); setSavedMessage(false);
-    try { await persistDraft(); setSavedMessage(true); }
+    try { await persistDraft(); setSavedMessage(true); setPage(1); setRevision(value => value + 1); }
     catch (err) { setError(err instanceof Error ? err.message : t("unregistered.error")); }
     finally { setSaving(false); }
   }
 
+  async function saveAndContinue() {
+    if (submitting.current || !setup || !preview || step >= 5) return;
+    if (!canContinue) { setShowStepErrors(true); return; }
+    submitting.current = true;
+    setSaving(true); setError(null); setSavedMessage(false);
+    try {
+      if (shouldSaveSetupDraft(dirty, hasStoredDraft.current, configuredQuestions, setup.draft.questions ?? [])) {
+        await persistDraft();
+        setPage(1); setRevision(value => value + 1); setSavedMessage(true);
+      }
+      setShowStepErrors(false); setStep((instrumentKind === "CQS" ? step === 1 ? 3 : 5 : step + 1) as SetupStep);
+    } catch (err) { setError(err instanceof Error ? err.message : t("unregistered.error")); }
+    finally { setSaving(false); submitting.current = false; }
+  }
+
   function loadCsvDraft(draft: import("@epi/shared").SurveySetupDraft) {
-    setSiteId(draft.siteId ?? ""); setType(draft.type); setProgramName(draft.programName ?? ""); setInstrumentKind(draft.instrumentKind ?? ""); setActivityName(draft.activityName); setActivityType(draft.activityType ?? ""); setDescription(draft.description ?? ""); setQuestionEdits(draft.questions ?? []); setAnalysisWeights(draft.analysisWeights ?? []); setMatrixDefaults([]); setSavedMessage(false); setShowStepErrors(false); setStep(1);
+    setSiteId(draft.siteId ?? ""); setType(draft.type); setProgramName(draft.programName ?? ""); setInstrumentKind(draft.instrumentKind ?? ""); setActivityName(draft.activityName); setActivityType(draft.activityType ?? ""); setDescription(draft.description ?? ""); setQuestionEdits(draft.questions ?? []); setAnalysisWeights(draft.analysisWeights ?? []); setCqsMapping(draft.cqsMapping ?? emptyCqsMapping()); setMatrixDefaults([]); setSavedMessage(false); setShowStepErrors(false); setStep(1);
   }
 
   async function handleSync() {
@@ -268,7 +299,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   }
 
   function openModal(form: JotformFormDto) {
-    savedDraft.current = null; hasStoredDraft.current = form.hasDraft ?? false; setConfirmExit(false);
+    savedDraft.current = null; hasStoredDraft.current = form.hasDraft ?? false; resumePending.current = !!form.hasDraft; setConfirmExit(false);
     setShowStepErrors(false);
     setTarget(form);
     setPreview(null);
@@ -277,7 +308,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     setType("LOCAL");
     setStep(1);
     setSetup(null); setSetupError(null); setSavedMessage(false);
-    setDescription(""); setProgramName(""); setInstrumentKind(""); setMigrate(false); setResponseCount(null); setCountError(null); setInstrumentName(form.title); setActivityName(""); setActivityType(""); setQuestionEdits([]); setAnalysisWeights([]);
+    setDescription(""); setProgramName(""); setInstrumentKind(""); setMigrate(false); setResponseCount(null); setCountError(null); setInstrumentName(form.title); setActivityName(""); setActivityType(""); setQuestionEdits([]); setAnalysisWeights([]); setCqsMapping(emptyCqsMapping());
     setError(null);
   }
 
@@ -329,7 +360,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   }
 
   function versionResult(result: { updated: number; inCourse: number; published: number; pending: number; errors: number }) {
-    return `Respuestas actualizadas: ${result.updated}. En cursos conservadas: ${result.inCourse}. Protegidas por publicación o completadas: ${result.published}. Pendientes de revisión: ${result.pending}. Errores: ${result.errors}.`;
+    return `Respuestas actualizadas: ${result.updated}. En cursos sin actualizar (mantienen su versión anterior): ${result.inCourse}. Protegidas por publicación o completadas: ${result.published}. Pendientes de revisión: ${result.pending}. Errores: ${result.errors}.`;
   }
   useEffect(() => {
     if (!progressForm) return;
@@ -356,7 +387,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       const currentQuestions = configuredQuestions.map(edit => SurveySetupQuestionSchema.parse({ ...edit, classification: questionClassification(edit), text: preview.scoredQuestions.find(question => question.externalId === edit.externalId)?.text ?? edit.text }));
       const revision = shouldSaveSetupDraft(dirty, hasStoredDraft.current, currentQuestions, setup.draft.questions ?? []) ? (await persistDraft()).revision : setup.revision;
       const registered = await surveyApi.registerDefinition({ jotformFormId: target.id, siteId, type, setupRevision: revision, ...(setup.draft.baseDefinitionId ? { baseDefinitionId: setup.draft.baseDefinitionId } : {}) });
-      if (setup.activeVersion) setSyncMessage(`Se activó la versión ${setup.activeVersion.version + 1}. ${registered.versionReprocess ? versionResult(registered.versionReprocess) : registered.versionReprocessFailed ? "No se completó la actualización histórica; puedes reintentarlo desde Instrumentos." : ""}`);
+      if (setup.activeVersion) setSyncMessage(`Se activó la versión ${setup.activeVersion.version + 1}. Las respuestas históricas y cursos existentes conservan su versión hasta que decidas actualizarlos.`);
       setTarget(null);
       setRevision((value) => value + 1);
       onRegistered();
@@ -373,13 +404,17 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     return instrumentQuestion({ ...current, classification: questionClassification(current) });
   }) ?? [], matrixDefaults).map(question => inheritActiveQuestionReview(instrumentQuestion(question), setup?.activeVersion?.draft.questions?.find(active => active.externalId === question.externalId), categoryCatalog.organizationId === organizationId ? categoryCatalog.items : [], organizationId));
   const questionSections = [...new Map(configuredQuestions.filter(question => !question.sourceContext?.matrixParent).map(question => { const section = questionSection(question); return [section.key, { ...section, heading: question.sourceContext?.section?.text }]; })).values()];
-  const sectionQuestions = configuredQuestions.filter(question => !question.sourceContext?.matrixParent && (!sectionFilter || questionSection(question).key === sectionFilter) && (!categoryFilter || question.classification?.category === categoryFilter));
+  const sectionQuestions = configuredQuestions.filter(question => !question.sourceContext?.matrixParent && jotformDisplayText(question.text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().includes(questionSearch.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase()) && (!sectionFilter || questionSection(question).key === sectionFilter) && (!categoryFilter || question.classification?.category === categoryFilter));
   const currentCatalog = categoryCatalog.organizationId === organizationId ? categoryCatalog.items : [];
   const issueForQuestion = (question: (typeof configuredQuestions)[number]) => questionSetupIssue(question, configuredQuestions, currentCatalog, organizationId, categoriesLoading || !!categoryError, preview?.scoredQuestions.find(source => source.externalId === question.externalId));
   const questionIssues = new Map(sectionQuestions.map(question => [question.externalId, issueForQuestion(question)]));
-  const reviewedIds = new Set(sectionQuestions.filter(question => isQuestionSetupReviewed(question, questionIssues.get(question.externalId) ?? null)).map(question => question.externalId));
-  const pendingQuestions = sectionQuestions.length - reviewedIds.size;
-  const visibleQuestions = sectionQuestions.filter(question => statusFilter === "all" || reviewedIds.has(question.externalId) === (statusFilter === "ready"));
+  const questionStatuses = new Map(sectionQuestions.map(question => [question.externalId, questionSetupStatus(question, questionIssues.get(question.externalId) ?? null)]));
+  const reviewedIds = new Set(sectionQuestions.filter(question => questionStatuses.get(question.externalId) === "ready").map(question => question.externalId));
+  const pendingQuestions = sectionQuestions.filter(question => questionStatuses.get(question.externalId) === "pending").length;
+  const incompleteQuestions = sectionQuestions.filter(question => questionStatuses.get(question.externalId) === "incomplete").length;
+  const visibleQuestions = sectionQuestions.filter(question => statusFilter === "all" || questionStatuses.get(question.externalId) === statusFilter);
+  const visibleQuestionIds = visibleQuestions.map(question => question.externalId);
+  const allVisibleSelected = visibleQuestionIds.length > 0 && visibleQuestionIds.every(id => selectedQuestions.includes(id));
   const multipleActivities = questionEdits.filter((question) => question.role === "ACTIVITY").length > 1;
   const multipleSchools = questionEdits.filter((question) => question.role === "SCHOOL_GROUP").length > 1;
   const multipleIdentifiers = questionEdits.filter((question) => question.role === "IDENTIFIER").length > 1;
@@ -395,12 +430,21 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const catalogQuestionsReady = !categoriesLoading && !categoryError && configuredQuestions.every(question => !questionCatalogIssue(question, categoryCatalog.organizationId === organizationId ? categoryCatalog.items : [], organizationId, true));
   const invalidQuestions = multipleActivities || multipleSchools || multipleMoments || multipleIdentifiers || staleEdits.length > 0 || questionEdits.some((edit) => !edit.text.trim());
 
-  const canContinue = canContinueSetup(step, {
+  const mappingErrors = cqsMappingIssues(cqsMapping, configuredQuestions.map(question => question.externalId));
+  const stepState = {
     generalReady: !!setup && !!siteId && !!instrumentName.trim() && !!activityName.trim() && !!instrumentKind && !!programName && !!activityType && !!selectedSite?.programs?.includes(programName) && !!selectedSite?.activityTypes?.includes(activityType) && !optionsError,
-    questionsReady: catalogQuestionsReady && !!preview && !preview.skipped.some(question => question.type === "control_matrix") && !previewError && !invalidQuestions && !incompleteMoment && !invalidFilter && !contextIssues.length,
-    weightsReady,
+    questionsReady: (instrumentKind === "CQS" || catalogQuestionsReady) && !!preview && !preview.skipped.some(question => question.type === "control_matrix") && !previewError && !invalidQuestions && !incompleteMoment && !invalidFilter && !contextIssues.length,
+    weightsReady: weightsReady && (instrumentKind !== "CQS" || mappingErrors.length === 0),
     scoringReady,
-  });
+  };
+  const canContinue = canContinueSetup(step, stepState);
+  const completedSteps = ([1, 2, 3, 4] as const).filter(item => canContinueSetup(item, stepState));
+  useEffect(() => {
+    if (!resumePending.current || !setup || !preview || categoriesLoading || !!categoryError) return;
+    resumePending.current = false;
+    const next = instrumentKind === "CQS" ? !stepState.generalReady ? 1 : mappingErrors.length ? 3 : 5 : ([1, 2, 3, 4] as const).find(item => !canContinueSetup(item, stepState));
+    setStep(next ?? 5);
+  }, [setup, preview, categoriesLoading, categoryError, siteId, programName, activityType]);
 
   const generalErrors = [
     !siteId && "Selecciona un sitio.", !instrumentKind && "Selecciona el tipo de instrumento.",
@@ -409,7 +453,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     !!programName && !!selectedSite && !selectedSite.programs?.includes(programName) && "El programa no pertenece al sitio seleccionado.",
     !!activityType && !!selectedSite && !selectedSite.activityTypes?.includes(activityType) && "El tipo de actividad no pertenece al sitio seleccionado.",
   ].filter((value): value is string => Boolean(value));
-  const reviewErrors = configuredQuestions.filter(question => !question.sourceContext?.matrixParent).flatMap(question => {
+  const reviewErrors = (instrumentKind === "CQS" ? [] : configuredQuestions.filter(question => !question.sourceContext?.matrixParent)).flatMap(question => {
     const issue = issueForQuestion(question);
     return issue ? [{ question, issue }] : [];
   });
@@ -419,7 +463,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     return { question, reason };
   });
   function showQuestionError(externalId: string) {
-    setStep(2); setSectionFilter(""); setStatusFilter("all"); setCategoryFilter("");
+    setStep(2); setSectionFilter(""); setStatusFilter("all"); setCategoryFilter(""); setQuestionSearch("");
     setOpenQuestionIds([externalId]);
     requestAnimationFrame(() => document.getElementById(`${target?.id}-question-${externalId}`)?.focus());
   }
@@ -439,15 +483,16 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
 
   const bulkSelection = subcategories.find(item => item.value === bulkCategory);
   const bulkResult = applyBulkEdits(configuredQuestions, selectedQuestions, {
+    ...(bulkType ? { type: bulkType as SurveySetupQuestion["type"] } : {}),
     ...(bulkRole ? { role: bulkRole as NonNullable<SurveySetupQuestion["role"]> } : {}),
     ...(bulkSelection ? { classification: { category: bulkSelection.category, subcategory: bulkSelection.subcategory } } : {}),
     ...(bulkReview === "pending" || bulkReview === "reviewed" ? { review: bulkReview } : {}),
-  }, (question, all) => questionSetupIssue(question, all, currentCatalog, organizationId, categoriesLoading || !!categoryError, preview?.scoredQuestions.find(source => source.externalId === question.externalId)));
+  }, (question, all) => questionSetupIssue(question, all, currentCatalog, organizationId, categoriesLoading || !!categoryError, preview?.scoredQuestions.find(source => source.externalId === question.externalId)), question => preview?.scoredQuestions.find(source => source.externalId === question.externalId)?.type === "OPEN_TEXT");
   function applySelectedChanges() {
     if (bulkResult.error) { setBulkMessage(bulkResult.error); return; }
     setBulkOutcome(configuredQuestions.filter(question => selectedQuestions.includes(question.externalId)).map(question => {
       const updated = bulkResult.changed.find(item => item.externalId === question.externalId);
-      return { id: question.externalId, text: question.text.replace(/<\/?strong\b[^>]*>/gi, ""), status: !updated ? "Sin cambios: incompatible" : updated.setupReviewed ? "Actualizada · revisada" : "Actualizada · pendiente" };
+      return { id: question.externalId, text: jotformDisplayText(question.text), status: !updated ? "Sin cambios: incompatible" : updated.setupReviewed ? "Actualizada · revisada" : "Actualizada · pendiente" };
     }));
     editQuestions(bulkResult.changed);
     setBulkMessage(`${bulkResult.changed.length} preguntas actualizadas · ${bulkResult.pending} pendientes de revisión · ${bulkResult.skipped} incompatibles sin cambios.`);
@@ -458,9 +503,9 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     { key: "title", header: t("jotformCatalog.table.title") },
     { key: "accountName", header: t("jotformCatalog.table.account"), render: (form) => form.accountName ?? "—" },
     { key: "id", header: t("jotformCatalog.table.id") },
-    { key: "registered", header: t("jotformCatalog.table.status"), render: (form) => <Badge color={form.registered ? "green" : form.hasDraft ? "yellow" : "blue"}>{form.registered ? "Vinculada" : form.hasDraft ? "Borrador" : t("jotformCatalog.new")}</Badge> },
+    { key: "registered", header: t("jotformCatalog.table.status"), render: (form) => <div className="flex flex-wrap gap-1"><Badge color={form.registered ? "green" : form.hasDraft ? "yellow" : "blue"}>{form.registered ? `Vinculada · v${form.activeVersion ?? "?"}` : form.hasDraft ? "Borrador" : t("jotformCatalog.new")}</Badge>{form.registered && form.hasDraft && <Badge color="yellow">Borrador de nueva versión</Badge>}</div> },
     { key: "syncedAt", header: t("jotformCatalog.table.syncedAt"), render: (form) => new Date(form.syncedAt).toLocaleString() },
-    { key: "actions", header: "", align: "right", render: (form) => form.registered ? <div className="flex gap-2"><Button size="sm" onClick={() => openModal(form)}>Configurar vinculada</Button><Button size="sm" onClick={() => void showMigration(form.id)}>Migrar respuestas</Button><Button size="sm" variant="secondary" loading={reprocessingForm === form.id} disabled={!!reprocessingForm} onClick={() => void reprocessVersions(form.id)}>Actualizar versiones anteriores</Button><Button size="sm" variant="secondary" onClick={() => { setProgressForm(form.id); setVersionProgress(null); setProgressError(null); }}>Ver avance</Button></div> : <Button size="sm" onClick={() => openModal(form)}>{form.hasDraft ? "Continuar borrador" : t("unregistered.associate")}</Button> },
+    { key: "actions", header: "", align: "right", render: (form) => form.registered ? <button type="button" aria-label={`Acciones para ${form.title}`} title="Acciones" aria-haspopup="menu" aria-expanded={formMenu?.form.id === form.id} onClick={event => setFormMenu({ anchor: event.currentTarget, form })} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary"><MoreVertIcon fontSize="small" /></button> : <Button size="sm" onClick={() => openModal(form)}>{form.hasDraft ? "Continuar borrador" : t("unregistered.associate")}</Button> },
   ];
 
   return (
@@ -485,34 +530,43 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
         <p>{loadError ?? optionsError}</p>
         <Button variant="secondary" size="sm" onClick={() => setRevision((value) => value + 1)}>{t("jotformCatalog.retry")}</Button>
       </div>}
-      <div className="mb-4 max-w-xs"><Dropdown label="Estado de configuración" value={registrationFilter} options={[{ value: "true", label: "Configurados" }, { value: "false", label: "Sin configurar" }, { value: "", label: "Todos" }]} onChange={value => { setRegistrationFilter(value); setPage(1); }} /></div>
+      <div className="mb-4 flex flex-wrap items-end gap-3"><TextField label="Buscar instrumento" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /><Dropdown label="Estado de configuración" value={registrationFilter} options={[{ value: "true", label: "Configurados" }, { value: "draft", label: "Borrador" }, { value: "false", label: "Sin configurar" }, { value: "", label: "Todos" }]} onChange={value => { setRegistrationFilter(value); setPage(1); }} /></div>
       <Table columns={columns} rows={loadError ? [] : result.forms} keyExtractor={(form) => form.id} loading={loading} emptyText={t(accountId ? "jotformCatalog.noMatches" : "jotformCatalog.empty")} />
+      <Menu anchorEl={formMenu?.anchor ?? null} open={!!formMenu} onClose={() => setFormMenu(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
+        <MenuItem onClick={() => { if (formMenu) openModal(formMenu.form); setFormMenu(null); }}>Editar</MenuItem>
+        <MenuItem onClick={() => { if (formMenu) void showMigration(formMenu.form.id); setFormMenu(null); }}>Migrar respuestas</MenuItem>
+        <MenuItem disabled={!!reprocessingForm} onClick={() => { if (formMenu) void reprocessVersions(formMenu.form.id); setFormMenu(null); }}>Actualizar respuestas fuera de cursos</MenuItem>
+        <MenuItem onClick={() => { if (formMenu) setCourseVersionForm(formMenu.form.id); setFormMenu(null); }}>Revisar actualización de cursos</MenuItem>
+        <MenuItem onClick={() => { if (formMenu) { setProgressForm(formMenu.form.id); setVersionProgress(null); setProgressError(null); } setFormMenu(null); }}>Ver avance</MenuItem>
+      </Menu>
       {!loadError && <Pagination meta={result.meta} onPageChange={setPage} disabled={loading} />}
     </Card>}
 
-    {target && <section className="space-y-5" aria-label="Configuración del instrumento">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2"><Button variant="ghost" disabled={saving} onClick={closeModal}>← Volver a instrumentos</Button><h1 className="text-xl font-semibold">{setup?.activeVersion ? "Nueva versión de" : t("unregistered.associateTitlePrefix")} {target.title}</h1><nav aria-label="Progreso de configuración" className="flex items-center gap-2">{([1, 2, 3, 4, 5] as const).map(item => <span key={item} aria-current={step === item ? "step" : undefined} aria-label={`Paso ${item}: ${t(`surveySetup.step${item}`)}`} title={t(`surveySetup.step${item}`)} className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${step === item ? "bg-primary-hover text-white" : "bg-gray-200 text-gray-700"}`}>{item}</span>)}</nav></div>
-      </div>
-      <Card><div className="space-y-4">
+    {courseVersionForm && <CourseVersionPreview formId={courseVersionForm} onClose={() => setCourseVersionForm(null)} />}
 
-          <div ref={stepHeading} tabIndex={-1}><Label variant="subtitle">{t(`surveySetup.step${step}`)}</Label></div>
+    {target && <section className="min-w-0 space-y-5" aria-label="Configuración del instrumento">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2"><Button variant="ghost" disabled={saving} onClick={closeModal}>← Volver a instrumentos</Button><h1 className="text-xl font-semibold">{setup?.activeVersion ? "Nueva versión de" : t("unregistered.associateTitlePrefix")} {target.title}</h1><nav aria-label="Progreso de configuración" className="flex items-center">{(instrumentKind === "CQS" ? ([1, 3, 5] as const) : ([1, 2, 3, 4, 5] as const)).map(item => <div key={item} className="flex items-center">{item > 1 && <span aria-hidden="true" className={`h-0.5 w-6 transition-colors duration-300 ${completedSteps.includes((item - 1) as 1 | 2 | 3 | 4) ? "bg-green-600" : "bg-gray-200"}`} />}<button type="button" aria-current={step === item ? "step" : undefined} aria-label={`Paso ${item}: ${instrumentKind === "CQS" ? item === 1 ? "Información general" : item === 3 ? "Identificadores y preguntas" : "Revisar y activar" : t(`surveySetup.step${item}`)}`} title={instrumentKind === "CQS" ? item === 1 ? "Información general" : item === 3 ? "Identificadores y preguntas" : "Revisar y activar" : t(`surveySetup.step${item}`)} disabled={saving || (item > step && !canContinueSetup((item - 1) as SetupStep, stepState))} onClick={() => { setShowStepErrors(false); setStep(item); }} className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold transition-all duration-300 ${step === item ? "bg-primary-hover text-white ring-2 ring-primary ring-offset-2" : completedSteps.includes(item as 1 | 2 | 3 | 4) ? "bg-green-600 text-white" : "bg-gray-200 text-gray-700"} disabled:opacity-60`}>{item}</button></div>)}</nav></div>
+      </div>
+      <Card className="min-w-0 max-w-full"><div className="min-w-0 space-y-4">
+
+          <div ref={stepHeading} tabIndex={-1}><Label variant="subtitle">{instrumentKind === "CQS" ? step === 1 ? "Información general" : step === 3 ? "Identificadores y preguntas" : "Revisar y activar" : t(`surveySetup.step${step}`)}</Label></div>
           {error && <p role="alert" className="rounded border border-red-300 p-3 text-sm text-danger">{error}</p>}
           {showStepErrors && setup && (generalErrors.length > 0 || step > 1 && (contextIssues.length > 0 || reviewErrors.length > 0 || step > 2 && !analysisRulesReady)) && <div className="space-y-1 rounded border border-amber-300 bg-amber-50 p-3 text-sm" role="status">
             <p className="font-semibold">Información pendiente para continuar</p>
             {generalErrors.map(message => <p key={message}><button type="button" className="text-left underline" onClick={() => { setStep(1); requestAnimationFrame(() => stepHeading.current?.focus()); }}>{message}</button></p>)}
             {step > 1 && contextIssues.map(message => <p key={message}>{message}</p>)}
-            {step > 1 && reviewErrors.map(({ question, issue }) => <p key={question.externalId}><button type="button" className="text-left underline" onClick={() => showQuestionError(question.externalId)}>{question.text.replace(/<\/?strong\b[^>]*>/gi, "")}</button>: {issue}</p>)}
-            {step > 3 && scoringErrors.map(({ question, reason }) => <p key={`score:${question.externalId}`}><button type="button" className="text-left underline" onClick={() => { if (!configuredForAnalysis(question, "pre_post")) { showQuestionError(question.externalId); return; } setStep(4); setScoringTarget(current => ({ id: question.externalId, request: (current?.request ?? 0) + 1 })); }}>{question.text.replace(/<\/?strong\b[^>]*>/gi, "")}</button>: {reason}.</p>)}
+            {step > 1 && reviewErrors.map(({ question, issue }) => <p key={question.externalId}><button type="button" className="text-left underline" onClick={() => showQuestionError(question.externalId)}>{jotformDisplayText(question.text)}</button>: {issue}</p>)}
+            {step > 3 && scoringErrors.map(({ question, reason }) => <p key={`score:${question.externalId}`}><button type="button" className="text-left underline" onClick={() => { if (!configuredForAnalysis(question, "pre_post")) { showQuestionError(question.externalId); return; } setStep(4); setScoringTarget(current => ({ id: question.externalId, request: (current?.request ?? 0) + 1 })); }}>{jotformDisplayText(question.text)}</button>: {reason}.</p>)}
             {step > 2 && !weightsReady && <p>Revisa los pesos de categorías en el paso 3.</p>}
           </div>}
           {setupError && <div role="alert"><p className="text-sm text-danger">{setupError}</p><Button variant="secondary" onClick={() => setSetupReload((value) => value + 1)}>{t("jotformCatalog.retry")}</Button></div>}
-          {!setup && !setupError && <p role="status">{t("surveySetup.loading")}</p>}
+          {!setup && !setupError && <Skeleton />}
           {setup?.activeVersion && <p className="rounded border p-2 text-sm">Editando borrador para versión {setup.activeVersion.version + 1}. La versión {setup.activeVersion.version} sigue activa hasta confirmar. Las respuestas anteriores conservan su versión.</p>}
           {savedMessage && <p role="status" className="text-sm text-primary">{t("surveySetup.saved")}</p>}
-          {step < 5 ? <fieldset disabled={saving || !setup} className="space-y-4" onChange={() => setSavedMessage(false)}>
+          {step < 5 ? <fieldset disabled={saving || !setup} className="min-w-0 space-y-4" onChange={() => setSavedMessage(false)}>
             {step === 1 && <>
-            {setup && preview && target && <InstrumentConfigCsv key={target.id} formId={target.id} draft={{ ...setup.draft, configurationMode: "instrument", siteId: siteId || null, type, programName, ...(instrumentKind ? { instrumentKind } : {}), instrumentName, activityName, activityType, description, questions: configuredQuestions, analysisWeights, matrixDefaults: [] }} questions={configuredQuestions} protectedIds={questionEdits.filter(item => item.setupReviewed || item.classification?.category || item.analysisScoring?.length || item.isFilter || item.momentMappings?.length || (item.role && !["SCORED", "INFORMATIONAL"].includes(item.role))).map(item => item.externalId)} categories={categoryCatalog.organizationId === organizationId ? categoryCatalog.items : []} catalogReady={!categoriesLoading && !categoryError} sites={sites} onApply={loadCsvDraft} />}
+            {setup && preview && target && <InstrumentConfigCsv key={target.id} formId={target.id} draft={{ ...setup.draft, configurationMode: "instrument", siteId: siteId || null, type, programName, ...(instrumentKind ? { instrumentKind } : {}), instrumentName, activityName, activityType, description, questions: configuredQuestions, analysisWeights, matrixDefaults: [] }} questions={configuredQuestions} sourceQuestions={individualMatrixQuestions(preview.scoredQuestions, []).map(question => instrumentQuestion(question))} protectedIds={questionEdits.filter(item => item.setupReviewed || item.classification?.category || item.analysisScoring?.length || item.isFilter || item.momentMappings?.length || (item.role && !["SCORED", "INFORMATIONAL"].includes(item.role))).map(item => item.externalId)} categories={categoryCatalog.organizationId === organizationId ? categoryCatalog.items : []} catalogReady={!categoriesLoading && !categoryError} sites={sites} onApply={loadCsvDraft} />}
             <TextField label={t("surveySetup.instrument")} value={instrumentName} readOnly />
             <TextField label={t("surveySetup.description")} value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
             <Dropdown label="Tipo de instrumento *" error={showStepErrors && !instrumentKind ? "Selecciona el tipo de instrumento." : undefined} value={instrumentKind} options={kindOptions} onChange={value => setInstrumentKind(value as typeof instrumentKind)} />
@@ -522,8 +576,8 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
             {siteId && !selectedSite?.activityTypes?.length && <p role="status" className="text-sm">Agrega los tipos de actividad en Organizaciones y sitios → Sitios antes de continuar.</p>}
             <CatalogNameField key={`${target?.id}-activity`} label={"* " + t("surveySetup.activity")} error={showStepErrors && !activityName.trim() ? "Indica la actividad." : undefined} value={activityName} onChange={(name) => { setActivityName(name); setSavedMessage(false); }} options={selectedSite?.activities ?? []} />
             </>}
-            {(step === 2 || step === 3 || step === 4) && <>
-            {categoriesLoading && <p role="status">{t("surveySetup.categoriesLoading")}</p>}
+            {(step === 2 || step === 3 || step === 4) && instrumentKind !== "CQS" && <>
+            {categoriesLoading && <Skeleton />}
             {categoryError && <div role="alert" className="text-sm text-danger"><p>{categoryError}</p><Button variant="secondary" onClick={() => setCategoryReload((value) => value + 1)}>{t("jotformCatalog.retry")}</Button></div>}
             <p className="text-sm text-gray-500">{t("surveySetup.categoriesHint")}</p>
             {preview?.skipped.some(question => question.type === "control_matrix") && <p role="alert" className="text-sm text-danger">Hay matrices que requieren revisión del origen. Puedes guardar el borrador, pero no activar una configuración incompleta.</p>}
@@ -531,13 +585,14 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
             {preview && step > 1 && <div className="space-y-3">
               {step === 2 && <><Label>{t("surveySetup.editQuestions")}</Label><p className="text-sm text-gray-500">{t("surveySetup.editQuestionsHint")}</p></>}
               {(step === 3 || step === 4) && instrumentKind !== "CQS" && <SetupAnalysisScoring showErrors={showStepErrors} key={`${target?.id}-${step}`} view={step === 3 ? "groups" : "questions"} focusRequest={scoringTarget} onFocusHandled={() => setScoringTarget(null)} reuseScope={organizationId && target ? { organizationId, surveyType: type, formId: target.id } : undefined} instrumentMode questions={configuredQuestions} onChange={editQuestions} weights={analysisWeights} includeIaa={includeIaa} onWeightsChange={weights => { setAnalysisWeights(weights); setSavedMessage(false); }} />}
-              {(step === 3 || step === 4) && instrumentKind === "CQS" && <p className="rounded border border-amber-300 p-3 text-sm">La puntuación CQS continúa pendiente de validación metodológica. Se conserva su clasificación y se puede asociar sin activar cálculos.</p>}
+              {step === 3 && instrumentKind === "CQS" && <><CqsMappingEditor value={cqsMapping} questions={configuredQuestions} onChange={value => { setCqsMapping(value); setSavedMessage(false); }} />{showStepErrors && mappingErrors.map(issue => <p role="alert" className="text-danger" key={issue}>{issue}</p>)}<p className="text-sm">La puntuación de calidad sigue pendiente de aprobación.</p></>}
 
-              {step === 2 && <><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Dropdown label="Filtrar preguntas por sección" value={sectionFilter} options={[{ value: "", label: "Todas las secciones" }, ...questionSections.map(section => ({ value: section.key, label: questionSections.filter(item => item.label === section.label).length > 1 && section.heading ? `${section.label} (${section.heading})` : section.label }))]} onChange={value => { setSectionFilter(value); }} /><Dropdown label="Estado en el paso 2" value={statusFilter} options={[{ value: "all", label: "Todas" }, { value: "pending", label: "Solo pendientes" }, { value: "ready", label: "Solo revisadas" }]} onChange={value => { setStatusFilter(value); }} /></div>
+              {step === 2 && <><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Dropdown label="Filtrar preguntas por sección" value={sectionFilter} options={[{ value: "", label: "Todas las secciones" }, ...questionSections.map(section => ({ value: section.key, label: questionSections.filter(item => item.label === section.label).length > 1 && section.heading ? `${jotformDisplayText(section.label)} (${jotformDisplayText(section.heading)})` : jotformDisplayText(section.label) }))]} onChange={value => { setSectionFilter(value); }} /><Dropdown label="Estado en el paso 2" value={statusFilter} options={[{ value: "all", label: "Todas" }, { value: "pending", label: "Solo pendientes" }, { value: "incomplete", label: "Solo incompletas" }, { value: "ready", label: "Solo revisadas" }]} onChange={value => { setStatusFilter(value); }} /></div>
+              <TextField label="Buscar pregunta" value={questionSearch} onChange={event => setQuestionSearch(event.target.value)} />
               <Dropdown label="Filtrar preguntas por categoría" value={categoryFilter} options={[{ value: "", label: "Todas las categorías" }, ...[...new Set(categoryCatalog.items.filter(item => item.isActive).map(item => item.name))].sort().map(name => ({ value: name, label: name }))]} onChange={setCategoryFilter} />
-              <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded border bg-white p-3 shadow-sm"><span>{selectedQuestions.length} preguntas seleccionadas</span><Button size="sm" variant="secondary" disabled={!selectedQuestions.length} onClick={() => { setBulkRole(""); setBulkCategory(""); setBulkReview(""); setBulkEditor(true); }}>Editar seleccionadas</Button><Button size="sm" variant="ghost" disabled={!selectedQuestions.length} onClick={() => setSelectedQuestions([])}>Limpiar selección</Button></div>
+              <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded border bg-white p-3 shadow-sm"><span>{selectedQuestions.length} preguntas seleccionadas</span><Button size="sm" variant="secondary" disabled={!visibleQuestionIds.length} onClick={() => setSelectedQuestions(current => toggleVisibleQuestions(current, visibleQuestionIds))}>{allVisibleSelected ? "Deseleccionar visibles" : "Seleccionar todas las visibles"}</Button><Button size="sm" variant="secondary" disabled={!selectedQuestions.length} onClick={() => { setBulkRole(""); setBulkType(""); setBulkCategory(""); setBulkReview(""); setBulkEditor(true); }}>Editar seleccionadas</Button><Button size="sm" variant="ghost" disabled={!selectedQuestions.length} onClick={() => setSelectedQuestions([])}>Limpiar selección</Button></div>
               {bulkMessage && <div role="status" className="text-sm"><p>{bulkMessage}</p>{!!bulkOutcome.length && <details><summary className="cursor-pointer">Ver resultado por pregunta</summary><ul className="list-disc pl-5">{bulkOutcome.map(item => <li key={item.id}>{item.text}: {item.status}</li>)}</ul></details>}</div>}
-              <p className="text-sm" role="status">{reviewedIds.size} revisadas · {pendingQuestions} pendientes · {visibleQuestions.length} visibles. Confirma las preguntas con valores por defecto; la puntuación se revisa en el paso 4.</p>
+              <p className="text-sm" role="status">{reviewedIds.size} revisadas · {pendingQuestions} pendientes · {incompleteQuestions} incompletas · {visibleQuestions.length} visibles. Confirma las preguntas con valores por defecto; la puntuación se revisa en el paso 4.</p>
               {!visibleQuestions.length && <p className="text-sm text-gray-500">No hay preguntas configurables para estos filtros.</p>}</>}
               {step === 2 && [false, true].map(conditional => <section key={String(conditional)} className="space-y-3">
                 {conditional && <h3 className="border-t pt-4 font-semibold">Preguntas ocultas o condicionales</h3>}
@@ -545,6 +600,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
                 {visibleQuestions.filter(question => Boolean(question.visibility?.hidden || question.visibility?.rules.length) === conditional).map(question => {
                   const expanded = openQuestionIds.includes(question.externalId);
                   const reviewed = reviewedIds.has(question.externalId);
+                  const incomplete = questionStatuses.get(question.externalId) === "incomplete";
                   const panelId = `${target?.id}-question-${question.externalId}`;
                   return <div key={question.externalId} className={`rounded border ${expanded ? "border-primary bg-blue-50" : questionIssues.get(question.externalId) ? "border-danger" : ""}`}>
                     <div className="flex items-center gap-3 px-3">
@@ -552,8 +608,8 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
                       <button type="button" className="flex min-w-0 flex-1 items-start gap-2 py-3 text-left" aria-expanded={expanded} aria-controls={panelId} onClick={() => setOpenQuestionIds(current => current.includes(question.externalId) ? [] : [question.externalId])}>
                         <span aria-hidden="true" className="shrink-0">{expanded ? "▾" : "▸"}</span>
                         <span className="min-w-0 break-words">
-                          <span className="flex flex-wrap items-center gap-2"><span className="text-xs">Sección: {questionSection(question).label}</span><Badge color={reviewed ? "green" : "yellow"}>{reviewed ? "Revisada" : "Pendiente"}</Badge></span>
-                          <span className="block text-sm font-medium">{question.text.replace(/<\/?strong\b[^>]*>/gi, "")}</span>
+                          <span className="flex flex-wrap items-center gap-2"><span className="text-xs">Sección: {jotformDisplayText(questionSection(question).label)}</span><span className="text-xs">Tipo: {t(`surveySetup.types.${question.type}`)}</span><Badge color={reviewed ? "green" : incomplete ? "red" : "yellow"}>{reviewed ? "Revisada" : incomplete ? "Incompleta" : "Pendiente"}</Badge></span>
+                          <span className="block text-sm font-medium">{jotformDisplayText(question.text)}</span>
                         </span>
                       </button>
                       <label className="shrink-0" title="Marcar como revisada"><input type="checkbox" role="switch" aria-label={`Revisada: ${question.text}`} checked={reviewed} disabled={!!questionIssues.get(question.externalId)} onChange={event => { const checked = event.target.checked; editQuestion(question, checked); }} /></label>
@@ -562,13 +618,14 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
                 {expanded && <>
                 {question.visibility && (question.visibility.hidden || question.visibility.rules.length > 0) && <QuestionVisibilityRules visibility={question.visibility} questions={configuredQuestions} />}
                 {questionIssues.get(question.externalId) && <p className="text-sm text-amber-700">{questionIssues.get(question.externalId)}</p>}
+                {!reviewed && !questionIssues.get(question.externalId) && <div className="flex flex-wrap items-center gap-2 text-sm"><span>Los campos de este paso están completos; confirma la pregunta para marcarla como revisada.</span><Button size="sm" variant="secondary" onClick={() => editQuestion(question, true)}>Marcar como revisada</Button></div>}
                 {question.sourceContext?.matrix && JSON.stringify(question.sourceContext.matrix) !== JSON.stringify(preview.scoredQuestions.find(item => item.externalId === question.externalId)?.sourceContext?.matrix) && <div role="alert"><p>La pregunta cambió en el formulario. Confirma su correspondencia antes de guardar.</p><Button size="sm" onClick={() => { const current = preview.scoredQuestions.find(item => item.externalId === question.externalId); if (current) editQuestion({ ...question, sourceContext: current.sourceContext ?? null }); }}>Confirmar pregunta actual</Button></div>}
                 <Dropdown id={`${target?.id}-${question.externalId}-type`} label={t("jotformCatalog.questionType")} value={question.type} disabled={preview.scoredQuestions.find(item => item.externalId === question.externalId)?.type === "OPEN_TEXT"} options={QUESTION_TYPES.map((value) => ({ value, label: t(`surveySetup.types.${value}`) }))} onChange={(value) => editQuestion({ ...question, text: question.text, type: value as SurveySetupQuestion["type"], role: question.role ?? "SCORED", weight: value === "OPEN_TEXT" ? null : question.weight })} />
                 <Dropdown id={`${target?.id}-${question.externalId}-role`} label={t("surveySetup.role")} value={question.role ?? "SCORED"} options={QUESTION_ROLES.filter(value => value !== "FILTER" && (question.type !== "OPEN_TEXT" || value !== "SCORED")).map((value) => ({ value, label: t(`surveySetup.roles.${value}`) }))} onChange={(value) => editQuestion({ ...question, text: question.text, type: question.type, role: value as SurveySetupQuestion["role"], weight: value === "SCORED" ? question.weight : null })} />
                 {question.type === "OPEN_TEXT" && <p className="text-sm">No participa en cálculos. Sus respuestas se consultan en Preguntas abiertas.</p>}
                 {(question.role ?? "SCORED") === "SCORED" && question.type !== "OPEN_TEXT" && <>
-                  <TextField id={`${target?.id}-${question.externalId}-category`} label={t("surveySetup.weightCategory")} value={question.classification?.category ?? ""} readOnly helperText="Se obtiene de la subcategoría seleccionada." />
-                  <Dropdown id={`${target?.id}-${question.externalId}-subcategory`} label="Subcategoría" error={showStepErrors && !categoriesLoading ? questionCatalogIssue(question, currentCatalog, organizationId, true) ?? undefined : undefined} value={subcategories.find(item => item.category === question.classification?.category && item.subcategory === question.classification?.subcategory)?.value ?? ""} options={[{ value: "", label: "Selecciona una subcategoría" }, ...subcategories.map(item => ({ value: item.value, label: `${item.subcategory} (${item.category})` })), { value: "__other__", label: "Otro: agregar subcategoría" }]} disabled={categoriesLoading} onChange={value => { if (value === "__other__") { setNewSubcategoryFor(question.externalId); return; } setNewSubcategoryFor(null); const selected = subcategories.find(item => item.value === value); editQuestion({ ...question, classification: { category: selected?.category ?? "", subcategory: selected?.subcategory ?? null } }); }} />
+                  <Dropdown id={`${target?.id}-${question.externalId}-category`} label={t("surveySetup.weightCategory")} value={question.classification?.category ?? ""} options={[{ value: "", label: "Selecciona una categoría" }, ...[...new Set(subcategories.map(item => item.category))].map(value => ({ value, label: value }))]} onChange={value => editQuestion({ ...question, classification: { category: value, subcategory: null } })} />
+                  <Dropdown id={`${target?.id}-${question.externalId}-subcategory`} label="Subcategoría" error={showStepErrors && !categoriesLoading ? questionCatalogIssue(question, currentCatalog, organizationId, true) ?? undefined : undefined} value={subcategories.find(item => item.category === question.classification?.category && item.subcategory === question.classification?.subcategory)?.value ?? ""} options={[{ value: "", label: "Selecciona una subcategoría" }, ...subcategories.filter(item => item.category === question.classification?.category).map(item => ({ value: item.value, label: item.subcategory })), { value: "__other__", label: "Otro: agregar subcategoría" }]} disabled={categoriesLoading} onChange={value => { if (value === "__other__") { setNewSubcategoryFor(question.externalId); return; } setNewSubcategoryFor(null); const selected = subcategories.find(item => item.value === value); editQuestion({ ...question, classification: { category: selected?.category ?? "", subcategory: selected?.subcategory ?? null } }); }} />
                   {newSubcategoryFor === question.externalId && organizationId && <SetupSubcategoryOther siteId={siteId} organizationId={organizationId} categories={currentCatalog} onCancel={() => setNewSubcategoryFor(null)} onCreate={category => { setCategoryCatalog(current => ({ ...current, items: [...current.items.filter(item => item.id !== category.id), category] })); editQuestion({ ...question, classification: { category: category.name, subcategory: category.subcategory } }); setNewSubcategoryFor(null); }} />}
                 </>}
                 {showStepErrors && step === 2 && !categoriesLoading && questionCatalogIssue(question, categoryCatalog.organizationId === organizationId ? categoryCatalog.items : [], organizationId, true) && <p role="alert" className="text-sm text-danger">{questionCatalogIssue(question, categoryCatalog.organizationId === organizationId ? categoryCatalog.items : [], organizationId, true)}</p>}
@@ -577,13 +634,13 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={question.isFilter ?? false} disabled={!question.isFilter && (!["control_radio", "control_dropdown", "control_yesno"].includes(question.controlType ?? "") || !question.options.length)} onChange={event => editQuestion({ ...question, isFilter: event.target.checked })} />Usar también como filtro</label>
                 {step === 2 && question.isFilter && <div className="space-y-2">
                   <p className="text-sm">Sus opciones se agregan automáticamente al filtro del instrumento. Puedes personalizar las etiquetas que se mostrarán.</p>
-                  {question.options.map((value, optionIndex) => <TextField key={value} id={`${target?.id}-${question.externalId}-filter-${optionIndex}`} label={`${t("surveySetup.filterLabel")}: ${value}`} value={question.optionLabels?.find((item) => item.value === value)?.label ?? value} maxLength={200} onChange={(event) => editQuestion({ ...question, optionLabels: [...(question.optionLabels ?? []).filter((item) => item.value !== value && question.options.includes(item.value)), ...(event.target.value.trim() ? [{ value, label: event.target.value }] : [])] })} />)}
+                  {question.options.map((value, optionIndex) => <TextField key={value} id={`${target?.id}-${question.externalId}-filter-${optionIndex}`} label={`${t("surveySetup.filterLabel")}: ${jotformDisplayText(value)}`} value={question.optionLabels?.find((item) => item.value === value)?.label ?? value} maxLength={200} onChange={(event) => editQuestion({ ...question, optionLabels: [...(question.optionLabels ?? []).filter((item) => item.value !== value && question.options.includes(item.value)), ...(event.target.value.trim() ? [{ value, label: event.target.value }] : [])] })} />)}
                 </div>}
                 </>}
                 {step === 2 && question.role === "MOMENT" && <div className={`space-y-2 ${incompleteQuestionMoment(question) ? "rounded border border-danger p-3" : ""}`}>
                   <p className="text-sm">Los nombres de abajo son respuestas originales del formulario. En cada lista eliges el momento del sistema: Pre o Post.</p>
                   <p className="text-sm">Las opciones sin asignar, como «Other», quedarán pendientes de revisión.</p>
-                  {question.options.map((option, optionIndex) => <Dropdown key={option} id={`${target?.id}-${question.externalId}-moment-${optionIndex}`} label={option} value={question.momentMappings?.find((mapping) => mapping.value === option)?.moment ?? ""} options={[{ value: "", label: t("surveySetup.select") }, ...(["PRE", "POST"] as const).map((value) => ({ value, label: t(`surveySetup.moments.${value}`) }))]} onChange={(value) => editQuestion({ ...question, role: "MOMENT", momentMappings: [...(question.momentMappings ?? []).filter((mapping) => mapping.value !== option && question.options.includes(mapping.value)), ...(value ? [{ value: option, moment: value as "PRE" | "POST" | "POST_POST" }] : [])] })} />)}
+                  {question.options.map((option, optionIndex) => <Dropdown key={option} id={`${target?.id}-${question.externalId}-moment-${optionIndex}`} label={jotformDisplayText(option)} value={question.momentMappings?.find((mapping) => mapping.value === option)?.moment ?? ""} options={[{ value: "", label: t("surveySetup.select") }, ...(["PRE", "POST"] as const).map((value) => ({ value, label: t(`surveySetup.moments.${value}`) }))]} onChange={(value) => editQuestion({ ...question, role: "MOMENT", momentMappings: [...(question.momentMappings ?? []).filter((mapping) => mapping.value !== option && question.options.includes(mapping.value)), ...(value ? [{ value: option, moment: value as "PRE" | "POST" | "POST_POST" }] : [])] })} />)}
                 </div>}
                 </>}
                     </div>
@@ -597,9 +654,9 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
                     <div className="flex items-center gap-3 px-3">
                       <button type="button" className="flex min-w-0 flex-1 items-start gap-2 py-3 text-left" aria-expanded={expanded} aria-controls={panelId} onClick={() => setOpenQuestionIds(current => current.includes(key) ? [] : [key])}>
                         <span aria-hidden="true" className="shrink-0">{expanded ? "▾" : "▸"}</span>
-                        <span className="min-w-0 break-words"><span className="flex flex-wrap items-center gap-2"><span className="text-xs">Sección: Sin sección reconocida</span><Badge color="yellow">Pendiente</Badge></span><span className="block text-sm font-medium">{question.text || "Pregunta sin texto"}</span></span>
+                        <span className="min-w-0 break-words"><span className="flex flex-wrap items-center gap-2"><span className="text-xs">Sección: Sin sección reconocida</span><Badge color="yellow">Pendiente</Badge></span><span className="block text-sm font-medium">{jotformDisplayText(question.text || "Pregunta sin texto")}</span></span>
                       </button>
-                      <input type="checkbox" role="switch" aria-label={`Revisada: ${question.text || "Pregunta sin texto"}`} checked={false} disabled />
+                      <input type="checkbox" role="switch" aria-label={`Revisada: ${jotformDisplayText(question.text || "Pregunta sin texto")}`} checked={false} disabled />
                     </div>
                     <div id={panelId} tabIndex={-1} hidden={!expanded} className="space-y-2 border-t p-3">
                       {expanded && <>{question.visibility && <QuestionVisibilityRules visibility={question.visibility} questions={configuredQuestions} />}<p className="text-sm text-amber-700">{question.reason}. Control de origen: {question.type}. Se conserva sin activar puntuaciones; es necesario revisar su estructura para reconocerlo.</p></>}
@@ -611,7 +668,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
 
               {step === 2 && !!preview.conditionWarnings?.length && <div role="alert" className="rounded border border-amber-300 p-3 text-sm"><p>Hay condiciones de Jotform pendientes de revisión:</p><ul>{preview.conditionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div>}
               {invalidFilter && <p role="alert" className="text-sm text-danger">{t("surveySetup.filterInvalid")}</p>}
-              {step >= 3 && !catalogQuestionsReady && <p role="alert" className="text-sm text-danger">Revisa las categorías/subcategorías en Preguntas: deben pertenecer al catálogo activo de la organización.</p>}
+              {step >= 3 && instrumentKind !== "CQS" && !catalogQuestionsReady && <p role="alert" className="text-sm text-danger">Revisa las categorías/subcategorías en Preguntas: deben pertenecer al catálogo activo de la organización.</p>}
               {showStepErrors && step === 3 && !weightsReady && <p role="alert" className="text-sm text-danger">Completa los porcentajes de subcategorías y categorías. Puedes guardar el borrador incompleto.</p>}
               {showStepErrors && step === 4 && !scoringReady && <p role="alert" className="text-sm text-danger">Completa la puntuación y revisa las opciones de cada pregunta. Puedes guardar el borrador incompleto.</p>}
               {showStepErrors && step === 2 && contextIssues.map(issue => <p key={issue} role="alert" className="text-sm text-danger">{issue}</p>)}
@@ -644,32 +701,32 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
               {currentDraft && <InstrumentConfigDownload draft={{ ...currentDraft, questions: configuredQuestions, analysisWeights, matrixDefaults: [] }} questions={configuredQuestions} categories={currentCatalog} siteName={selectedSite?.name ?? "sitio"} disabled={saving || categoriesLoading || !!categoryError} />}
               {preview.catalogMatches.length > 0 && <div>
                 <Label>{t("jotformCatalog.previewCatalog")}</Label>
-                <ul className="list-inside list-disc text-sm">{preview.catalogMatches.map((field) => <li key={field.key}>{field.label}: {field.options.join(", ") || "—"}</li>)}</ul>
+                <ul className="list-inside list-disc text-sm">{preview.catalogMatches.map((field) => <li key={field.key}>{jotformDisplayText(field.label)}: {field.options.map(jotformDisplayText).join(", ") || "—"}</li>)}</ul>
               </div>}
               {preview.skipped.length > 0 && <div className="rounded border border-amber-300 p-3 text-sm">
                 <p>{t("jotformCatalog.skippedWarning")}</p>
-                <ul className="list-inside list-disc">{preview.skipped.map((question, index) => <li key={`${question.externalId}:${index}`}>{question.text || question.externalId} ({question.type}){question.reason ? ` — ${question.reason}` : ""}</li>)}</ul>
+                <ul className="list-inside list-disc">{preview.skipped.map((question, index) => <li key={`${question.externalId}:${index}`}>{jotformDisplayText(question.text || question.externalId)} ({question.type}){question.reason ? ` — ${question.reason}` : ""}</li>)}</ul>
               </div>}
             </>}
           </>}
-          {!preview && !previewError && <p role="status">{t("table.loading")}</p>}
+          {!preview && !previewError && <Skeleton />}
           {previewError && <div role="alert" className="text-sm text-danger"><p>{previewError}</p>
             <Button variant="secondary" size="sm" onClick={() => setPreviewRevision((value) => value + 1)}>{t("jotformCatalog.retry")}</Button></div>}
         </div></Card>
       <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 rounded border bg-white p-3 shadow-lg">
           {step > 1 && <Button variant="ghost" disabled={saving} onClick={closeModal}>Cerrar asistente</Button>}
-          {step > 1 && <Button variant="secondary" disabled={saving} onClick={() => setStep((step - 1) as SetupStep)}>← Atrás</Button>}
+          {step > 1 && <Button variant="secondary" disabled={saving} onClick={() => setStep((instrumentKind === "CQS" ? step === 5 ? 3 : 1 : step - 1) as SetupStep)}>← Atrás</Button>}
           {step < 5 ? <>
-            <Button variant="secondary" disabled={!setup || saving || invalidQuestions || !dirty} onClick={() => void saveDraft()}>{t("surveySetup.saveDraft")}</Button>
-            <Button loading={saving} disabled={!setup} onClick={() => { if (!canContinue) { setShowStepErrors(true); return; } setShowStepErrors(false); setStep((step + 1) as SetupStep); }}>{t(step === 4 ? "jotformCatalog.review" : "surveySetup.continue")}</Button>
+            <Button variant="secondary" disabled={!setup || !preview || saving || invalidQuestions || !dirty} onClick={() => void saveDraft()}>{t("surveySetup.saveDraft")}</Button>
+            <Button loading={saving} disabled={!setup || !preview || saving} onClick={() => void saveAndContinue()}>{t(step === 4 || instrumentKind === "CQS" && step === 3 ? "jotformCatalog.review" : "surveySetup.continue")}</Button>
           </> : <Button disabled={!canContinue} loading={saving} onClick={() => void associate()}>{setup?.activeVersion ? `Activar versión ${setup.activeVersion.version + 1}` : t("unregistered.associate")}</Button>}
       </div>
     </section>}
-      <Modal open={bulkEditor} title="Editar preguntas seleccionadas" onClose={() => setBulkEditor(false)} width="60rem" footer={<><Button variant="secondary" onClick={() => setBulkEditor(false)}>Cancelar</Button><Button disabled={(!bulkRole && !bulkCategory && !bulkReview) || !!bulkResult.error || !bulkResult.changed.length} onClick={() => setBulkConfirm(true)}>Revisar cambios</Button></>}>
+      <Modal open={bulkEditor} title="Editar preguntas seleccionadas" onClose={() => setBulkEditor(false)} width="60rem" footer={<><Button variant="secondary" onClick={() => setBulkEditor(false)}>Cancelar</Button><Button disabled={(!bulkType && !bulkRole && !bulkCategory && !bulkReview) || !!bulkResult.error || !bulkResult.changed.length} onClick={() => setBulkConfirm(true)}>Revisar cambios</Button></>}>
         <p className="mb-3">Seleccionadas: {selectedQuestions.length}. Deja vacío cualquier campo que no quieras cambiar.</p>
-        <div className="space-y-3"><Dropdown label="Nuevo rol" value={bulkRole} options={[{ value: "", label: "Conservar rol" }, ...QUESTION_ROLES.filter(value => value !== "FILTER").map(value => ({ value, label: t(`surveySetup.roles.${value}`) }))]} onChange={setBulkRole} /><Dropdown label="Nueva categoría / subcategoría" value={bulkCategory} options={[{ value: "", label: "Conservar categoría" }, ...subcategories.map(item => ({ value: item.value, label: `${item.category} / ${item.subcategory}` }))]} onChange={setBulkCategory} /><Dropdown label="Estado de revisión" value={bulkReview} options={[{ value: "", label: "Revisar automáticamente al cambiar" }, { value: "reviewed", label: "Marcar revisadas si están completas" }, { value: "pending", label: "Marcar pendientes" }]} onChange={setBulkReview} /></div>
+        <div className="space-y-3"><Dropdown label="Tipo de respuesta" value={bulkType} options={[{ value: "", label: "Conservar tipo" }, ...QUESTION_TYPES.map(value => ({ value, label: t(`surveySetup.types.${value}`) }))]} onChange={setBulkType} /><Dropdown label="Nuevo rol" value={bulkRole} options={[{ value: "", label: "Conservar rol" }, ...QUESTION_ROLES.filter(value => value !== "FILTER").map(value => ({ value, label: t(`surveySetup.roles.${value}`) }))]} onChange={setBulkRole} /><Dropdown label="Nueva categoría / subcategoría" value={bulkCategory} options={[{ value: "", label: "Conservar categoría" }, ...subcategories.map(item => ({ value: item.value, label: `${item.category} / ${item.subcategory}` }))]} onChange={setBulkCategory} /><Dropdown label="Estado de revisión" value={bulkReview} options={[{ value: "", label: "Revisar automáticamente al cambiar" }, { value: "reviewed", label: "Marcar revisadas si están completas" }, { value: "pending", label: "Marcar pendientes" }]} onChange={setBulkReview} /></div>
         {bulkResult.error && <p role="alert" className="mt-3 text-danger">{bulkResult.error}</p>}
-        <p className="mt-3 text-sm">{bulkResult.changed.length} compatibles · {bulkResult.pending} quedarán pendientes · {bulkResult.skipped} incompatibles sin cambios.</p><ul className="mt-3 max-h-48 list-disc overflow-y-auto pl-5 text-sm">{configuredQuestions.filter(question => selectedQuestions.includes(question.externalId)).map(question => <li key={question.externalId}>{question.text.replace(/<\/?strong\b[^>]*>/gi, "")}</li>)}</ul>
+        <p className="mt-3 text-sm">{bulkResult.changed.length} compatibles · {bulkResult.pending} quedarán pendientes · {bulkResult.skipped} incompatibles sin cambios.</p><ul className="mt-3 max-h-48 list-disc overflow-y-auto pl-5 text-sm">{configuredQuestions.filter(question => selectedQuestions.includes(question.externalId)).map(question => <li key={question.externalId}>{jotformDisplayText(question.text)}</li>)}</ul>
       </Modal>
       <Modal open={bulkConfirm} title="Confirmar cambios masivos" onClose={() => setBulkConfirm(false)} footer={<><Button variant="secondary" onClick={() => setBulkConfirm(false)}>Volver</Button><Button onClick={applySelectedChanges}>Confirmar cambios</Button></>}><p>Se modificarán {bulkResult.changed.length} preguntas. Las incompatibles no cambiarán y las incompletas seguirán pendientes. Los cambios solo se guardan al guardar el borrador.</p></Modal>
       <Modal open={progressForm !== null} title="Actualización de versiones anteriores" onClose={() => setProgressForm(null)}>

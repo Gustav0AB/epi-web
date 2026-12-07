@@ -1,9 +1,10 @@
+import { formatDisplayNumber } from "../../shared/format-number";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { CourseComplementResultsDto, CourseEditionsPage, CourseEditionDetailDto, CourseResponseDto, CourseResponsePage } from "@epi/shared";
 import { Button, Card, Dropdown, Label, Modal, Pagination, Table } from "@epi/ui";
 import { surveyApi } from "./api";
-const number=(value:number|null)=>value===null ? "Sin datos" : new Intl.NumberFormat("es",{maximumFractionDigits:4}).format(value);
+const number=(value:number|null)=>value===null ? "Sin datos" : formatDisplayNumber(value);
 export function ComplementResultsView({result}:{result:CourseComplementResultsDto}){
  const [category,setCategory]=useState("");const [level,setLevel]=useState("all");const [showPre,setShowPre]=useState(true);const [showPost,setShowPost]=useState(true);const [showFollow,setShowFollow]=useState(true);const [showAnswers,setShowAnswers]=useState(true);
  const categories=[...new Set([...result.comparison.map(row=>row.category),...result.distributions.flatMap(row=>row.category ? [row.category] : [])])];

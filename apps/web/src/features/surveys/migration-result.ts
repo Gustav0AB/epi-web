@@ -16,5 +16,6 @@ export function migrationProgress(progress: AssistantMigrationProgress) {
     : progress.status === "FINISHED" ? migrationResult(progress).message
     : progress.status === "INTERRUPTED" ? `La migración se interrumpió. Puedes retomarla conservando las respuestas ya actualizadas.${(progress.autoAttempts ?? 0) >= 5 ? " Se agotaron los cinco reintentos automáticos; reintenta manualmente cuando se haya corregido el problema." : ""}`
     : "Puedes migrar las respuestas de este instrumento sin volver a asociarlo.";
-  return { definitionId: progress.definitionId, running, retry: !running, message };
+  const review = progress.unlinkedCqs !== undefined && !running ? ` Respuestas de calidad sin curso: ${progress.unlinkedCqs}; revisa las coincidencias pendientes en Cursos.` : "";
+  return { definitionId: progress.definitionId, running, retry: !running, message: message + review };
 }

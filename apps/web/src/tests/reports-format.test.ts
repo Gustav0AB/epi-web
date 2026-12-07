@@ -12,3 +12,10 @@ describe("formatValue", () => {
     expect(formatValue(1500, "currency", "es-MX")).toBe("$1,500");
   });
 });
+
+
+it("rounds displayed values upward to at most two decimal places", () => {
+ expect(formatValue(12.341, "percent", "en-US")).toBe("12.35%");
+ expect(formatValue(-12.349, "number", "en-US")).toBe("-12.34");
+ expect(formatValue(1.23, "number", "en-US")).toBe("1.23");
+});

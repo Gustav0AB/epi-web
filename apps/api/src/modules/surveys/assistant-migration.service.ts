@@ -4,6 +4,8 @@ import { prisma } from "../../db/prisma.js";
 import { z } from "zod";
 import { AnswerJsonSchema } from "./surveys.schema.js";
 import { JotformSubmissionSchema, jotformClient } from "./jotform-client.js";
+import { groupMigratedCqsInstructors } from "./cqs-auto-instructors.js";
+import { groupMigratedCqsResponse } from "./cqs-auto-link.js";
 import { groupMigratedCourseResponse } from "./course-editions.service.js";
 import { surveysService } from "./surveys.service.js";
 
@@ -29,10 +31,11 @@ function dueImports(now: Date): Prisma.AssistantImportWhereInput {
 const busy = () => Object.assign(new Error("La migración sigue en curso; consulta su avance"), { statusCode: 409 });
 
 export async function assistantMigrationStatus(formId: string) {
-  const definition = await prisma.surveyDefinition.findFirst({ where: { jotformFormId: formId }, orderBy: { version: "desc" }, select: { id: true } });
+  const definition = await prisma.surveyDefinition.findFirst({ where: { jotformFormId: formId }, orderBy: { version: "desc" }, select: { id: true, instrumentKind: true } });
   if (!definition) throw Object.assign(new Error("Instrumento no encontrado"), { statusCode: 404 });
+  const unlinkedCqs = definition.instrumentKind === "CQS" ? await prisma.submission.count({ where: { surveyDefinitionId: definition.id, surveyMoment: "CQS", reviewExcluded: false, courseMembership: null } }) : undefined;
   const job = await prisma.assistantImport.findUnique({ where: { definitionId: definition.id }, select: { status: true, autoSync: true, autoAttempts: true, nextAttemptAt: true, leaseUntil: true, downloadComplete: true, total: true, updated: true, pending: true, errors: true, skipped: true } });
-  return { definitionId: definition.id, autoSync: job?.autoSync ?? false, autoAttempts: job?.autoAttempts ?? 0, nextAttemptAt: job?.nextAttemptAt && (job.status === "FINISHED" ? job.autoSync : job.autoAttempts < 5) ? job.nextAttemptAt.toISOString() : null, phase: job?.downloadComplete ? "PROCESSING" : "DOWNLOADING", status: job?.status === "RUNNING" && (!job.leaseUntil || job.leaseUntil < new Date()) ? "INTERRUPTED" : job?.status ?? "IDLE", total: job?.total ?? 0, updated: job?.updated ?? 0, pending: job?.pending ?? 0, errors: job?.errors ?? 0, skipped: job?.skipped ?? 0 };
+  return { definitionId: definition.id, ...(unlinkedCqs !== undefined ? { unlinkedCqs } : {}), autoSync: job?.autoSync ?? false, autoAttempts: job?.autoAttempts ?? 0, nextAttemptAt: job?.nextAttemptAt && (job.status === "FINISHED" ? job.autoSync : job.autoAttempts < 5) ? job.nextAttemptAt.toISOString() : null, phase: job?.downloadComplete ? "PROCESSING" : "DOWNLOADING", status: job?.status === "RUNNING" && (!job.leaseUntil || job.leaseUntil < new Date()) ? "INTERRUPTED" : job?.status ?? "IDLE", total: job?.total ?? 0, updated: job?.updated ?? 0, pending: job?.pending ?? 0, errors: job?.errors ?? 0, skipped: job?.skipped ?? 0 };
 }
 
 async function currentDefinition(definitionId: string) {
@@ -147,9 +150,12 @@ export async function migrateAssistantResponses(definitionId: string, automatic 
         await prisma.$transaction(async tx => {
           const owned = await tx.assistantImport.updateMany({ where: { definitionId, owner }, data: { ...result, leaseUntil: new Date(Date.now() + leaseMs) } });
           if (!owned.count) throw busy();
-          if (definition.instrumentKind === "LEARNING" && (outcome === "updated" || outcome === "pending")) await groupMigratedCourseResponse(tx, definitionId, row.id);
+          if (outcome === "updated" || outcome === "pending") {
+            if (definition.instrumentKind === "LEARNING") await groupMigratedCourseResponse(tx, definitionId, row.id);
+            if (definition.instrumentKind === "CQS") { await groupMigratedCqsResponse(tx, definitionId, row.id); await groupMigratedCqsInstructors(tx, row.id); }
+          }
           await tx.assistantImportItem.upsert({ where: { definitionId_submissionId: key }, create: { ...key, fingerprint, outcome }, update: { fingerprint, outcome } });
-        });
+        }, definition.instrumentKind === "CQS" ? { isolationLevel: "Serializable" } : undefined);
       }
       after = batch[batch.length - 1]!.submissionId;
     }

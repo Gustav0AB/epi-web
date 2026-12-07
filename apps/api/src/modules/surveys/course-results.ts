@@ -17,19 +17,24 @@ export function courseResultsAnswers(raw: unknown, definition: ResultsDefinition
 export function courseResultBases(receipts: ResultsReceipt[], definitions: ResultsDefinition[] = []) {
   const questions = new Map<string, { output: PrePostQuestionBase; question: PrePostQuestion | null }>();
   const groups = new Map<string, CourseResultsDto["groups"][number]>();
+  const observations = new Map<string, NonNullable<CourseResultsDto["questionObservations"]>[number]>();
   const demographics: CourseDemographics = { pre: { men: 0, women: 0, other: 0, unknown: 0 }, post: { men: 0, women: 0, other: 0, unknown: 0 } };
   const counts = { preReceipts: 0, postReceipts: 0, excludedReceipts: 0, contextPendingReceipts: 0, sourcePendingReceipts: 0, complementaryReceipts: 0, unsupportedVersionReceipts: 0 };
   // Rules are frozen in each definition; never match questions across versions by text.
   for (const definition of new Map([...definitions, ...receipts.map(receipt => receipt.definition)].map(definition => [definition.id, definition])).values()) {
     if (definition.instrumentKind !== "LEARNING" || definition.configurationVersion !== 4) continue;
     for (const source of definition.questions) {
+      const classification = source.classification && typeof source.classification === "object" ? source.classification as { category?: unknown } : null;
+      if (source.role === "SCORED" || source.role === "INFORMATIONAL" || source.role !== "EXCLUDED" && typeof classification?.category === "string" && classification.category.trim().toLowerCase() === "other") {
+        observations.set(source.id, { id: source.id, definitionId: definition.id, text: source.text, type: source.type, role: source.role, category: typeof classification?.category === "string" ? classification.category : null, pre: 0, post: 0 });
+      }
       if (source.role !== "SCORED" || source.type === "OPEN_TEXT") continue;
       const parsed = SurveySetupQuestionSchema.safeParse({ ...source, weight: undefined });
       const question = parsed.success ? { ...parsed.data, options: source.options } : null;
       if (question && question.analysisParticipation && !configuredForAnalysis(question, "pre_post")) continue;
       const ready = !!question && !!question.analysisParticipation && assistantScoringReady([question], "pre_post") && !!question.classification?.category && !!question.classification.subcategory;
       const rule = question?.analysisScoring?.find(item => item.analysisType === "pre_post");
-      const output: PrePostQuestionBase = { id: source.id, definitionId: definition.id, instrument: definition.instrumentName || "Instrumento", version: definition.version, text: source.text, category: question?.classification?.category || null, subcategory: question?.classification?.subcategory || null, factor: source.weight?.factor ?? 1, maximum: ready ? rule!.maxScore : null, configurationReady: ready, rule: !ready ? "Configuración pendiente" : rule!.scoringMode === "ordered_scale" ? rule!.inverse ? "Escala inversa" : "Escala descendente" : "Respuesta correcta", options: ready ? prePostOptionPoints(question!) : [], pre: emptyBase(), post: emptyBase() };
+      const output: PrePostQuestionBase = { id: source.id, definitionId: definition.id, instrument: definition.instrumentName || "Instrumento", version: definition.version, text: source.text, category: question?.classification?.category || null, subcategory: question?.classification?.subcategory || null, factor: 1, maximum: ready ? rule!.maxScore : null, configurationReady: ready, rule: !ready ? "Configuración pendiente" : rule!.scoringMode === "ordered_scale" ? rule!.inverse ? "Escala inversa" : "Escala descendente" : "Respuesta correcta", options: ready ? prePostOptionPoints(question!) : [], pre: emptyBase(), post: emptyBase() };
       questions.set(source.id, { output, question });
       const key = JSON.stringify([definition.id, output.category, output.subcategory]);
       if (!groups.has(key)) groups.set(key, { definitionId: definition.id, instrument: output.instrument, version: definition.version, category: output.category, subcategory: output.subcategory, pre: emptyGroup(), post: emptyGroup() });
@@ -48,6 +53,11 @@ export function courseResultBases(receipts: ResultsReceipt[], definitions: Resul
     const gender = receipt.gender?.trim().toLowerCase();
     const group = ["hombre", "masculino", "male", "man"].includes(gender ?? "") ? "men" : ["mujer", "femenino", "female", "woman"].includes(gender ?? "") ? "women" : !gender || ["prefiero no responder", "prefiero no decir", "prefer not to say"].includes(gender) ? "unknown" : "other";
     demographics[moment][group]++;
+    const hasValue = (value: unknown): boolean => value != null && (typeof value === "string" ? value.trim().length > 0 : Array.isArray(value) ? value.some(hasValue) : typeof value === "object" ? Object.values(value).some(hasValue) : true);
+    for (const source of receipt.definition.questions) {
+      const observation = observations.get(source.id);
+      if (observation && (answers.get(source.externalId) ?? []).some(hasValue)) observation[moment]++;
+    }
     const groupStats = new Map<string, { total: number; valid: number }>();
     for (const source of receipt.definition.questions) {
       const entry = questions.get(source.id); if (!entry) continue;
@@ -63,5 +73,5 @@ export function courseResultBases(receipts: ResultsReceipt[], definitions: Resul
     for (const [key, stats] of groupStats) { const group = groups.get(key)![moment]; group.receipts++; group.validAnswers += stats.valid; if (stats.valid === stats.total) group.complete++; else if (stats.valid) group.incomplete++; else group.withoutData++; }
   }
   for (const { output } of questions.values()) for (const moment of ["pre", "post"] as const) if (!output[moment].valid) { output[moment].points = null; output[moment].applicableMaximum = null; }
-  return { ...counts, demographics, questions: [...questions.values()].map(item => item.output), groups: [...groups.values()] };
+  return { ...counts, demographics, questionObservations: [...observations.values()], questions: [...questions.values()].map(item => item.output), groups: [...groups.values()] };
 }

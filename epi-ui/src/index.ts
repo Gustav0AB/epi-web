@@ -13,3 +13,5 @@ export * from "./Table.js";
 export * from "./TextField.js";
 export { UiProvider } from "./i18n.js";
 export type { UiTextKey } from "./i18n.js";
+
+export * from "./Skeleton.js";

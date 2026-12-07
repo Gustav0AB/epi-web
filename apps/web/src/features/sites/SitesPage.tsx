@@ -201,8 +201,8 @@ export function SitesPage() {
             placeholder="Baja California Sur"
           />
           <TextField label="Programas (separados por coma; incluir Otro)" value={programs} onChange={event => setPrograms(event.target.value)} />
-          <TextField label="Actividades (separadas por coma)" value={activities} onChange={event => setActivities(event.target.value)} />
           <TextField label="Tipos de actividad (separados por coma)" value={activityTypes} onChange={event => setActivityTypes(event.target.value)} />
+          <TextField label="Actividades (separadas por coma)" value={activities} onChange={event => setActivities(event.target.value)} />
           <p className="text-sm text-gray-500">Estas opciones estarán disponibles únicamente en este sitio. Cambiar el catálogo no modifica instrumentos ya registrados.</p>
           {isSystemAdmin && (
             <Dropdown

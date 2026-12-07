@@ -5,7 +5,7 @@ type Weighted = { key: string; weight: number; value: number | null };
 function completeWeights(keys: string[], settings: { key: string; weight: number | null }[]) {
   return keys.length > 0 && settings.length === keys.length && keys.every(key => settings.some(item => item.key === key && item.weight !== null && Number.isFinite(item.weight) && item.weight >= 0)) && Math.abs(settings.reduce((sum, item) => sum + (item.weight ?? 0), 0) - 100) < 1e-6;
 }
-export function aggregateCourseQuestions(questions: PrePostQuestionBase[], definitions: ResultsDefinition[]): CourseAggregate[] {
+export function aggregateCourseQuestions(questions: PrePostQuestionBase[], definitions: ResultsDefinition[], useStoredFactors = false): CourseAggregate[] {
   const rows: CourseAggregate[] = [];
   for (const definition of definitions) {
     if (definition.instrumentKind !== "LEARNING" || definition.configurationVersion !== 4) continue;
@@ -22,8 +22,8 @@ export function aggregateCourseQuestions(questions: PrePostQuestionBase[], defin
       const subs = [...new Set(source.filter(question => question.category === category).flatMap(question => question.subcategory ? [question.subcategory] : []))];
       const subRows = subs.map(subcategory => {
         const qs = source.filter(question => question.category === category && question.subcategory === subcategory);
-        const values = (moment: "pre" | "post") => qs.map(question => { const base = question[moment]; return { key: question.id, weight: question.factor, value: base.points === null || base.applicableMaximum === null || base.applicableMaximum <= 0 ? null : base.points / base.applicableMaximum * 100 }; });
-        return append("subcategory", category, subcategory, values("pre"), values("post"), qs.some(question => !question.configurationReady || !Number.isFinite(question.factor) || question.factor <= 0) ? "Revisar configuración de preguntas o pesos" : null);
+        const values = (moment: "pre" | "post") => qs.map(question => { const base = question[moment]; return { key: question.id, weight: useStoredFactors ? question.factor : 1, value: base.points === null || base.applicableMaximum === null || base.applicableMaximum <= 0 ? null : base.points / base.applicableMaximum * 100 }; });
+        return append("subcategory", category, subcategory, values("pre"), values("post"), qs.some(question => !question.configurationReady || (useStoredFactors && (!Number.isFinite(question.factor) || question.factor <= 0))) ? "Revisar configuración de preguntas o pesos" : null);
       });
       const weights = (configured?.subcategoryWeights ?? []).filter(item => item.category === category).map(item => ({ key: item.subcategory, weight: item.weight }));
       const issue = !completeWeights(subs, weights) ? "Distribución de subcategorías incompleta: debe sumar 100%" : subRows.some(row => row.issue) ? "Revisar subcategorías" : null;

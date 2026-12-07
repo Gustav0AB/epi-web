@@ -11,8 +11,9 @@ export function JotformAccountsPage() {
   const [name, setName] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [labels, setLabels] = useState<JotformLabelDto[] | null>(null);
-  const [excluded, setExcluded] = useState<string[]>([]);
+  const [included, setIncluded] = useState<string[]>([]);
   const [editing, setEditing] = useState<JotformAccountDto | null>(null);
+  const [legacyLabels, setLegacyLabels] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,25 +36,25 @@ export function JotformAccountsPage() {
 
   async function previewLabels() {
     if (!apiKey.trim()) return;
-    setSaving(true); setError(null); setLabels(null); setExcluded([]);
+    setSaving(true); setError(null); setLabels(null); setIncluded([]);
     try { setLabels(await apiClient.post<JotformLabelDto[]>("/api/surveys/jotform/accounts/labels-preview", { apiKey: apiKey.trim() })); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.genericError")); }
     finally { setSaving(false); }
   }
   async function editLabels(account: JotformAccountDto) {
     setSaving(true); setError(null); setLabels(null); setEditing(account);
-    try { const data = await apiClient.get<{ labels: JotformLabelDto[]; excludedLabelIds: string[] }>(`/api/surveys/jotform/accounts/${encodeURIComponent(account.id)}/labels`); setLabels(data.labels); setExcluded(data.excludedLabelIds); }
+    try { const data = await apiClient.get<{ labels: JotformLabelDto[]; includedLabelIds: string[]; legacy: boolean }>(`/api/surveys/jotform/accounts/${encodeURIComponent(account.id)}/labels`); setLabels(data.labels); setIncluded(data.includedLabelIds); setLegacyLabels(data.legacy); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.genericError")); setEditing(null); }
     finally { setSaving(false); }
   }
   async function saveLabels() {
     if (!editing) return;
     setSaving(true); setError(null);
-    try { await apiClient.put(`/api/surveys/jotform/accounts/${encodeURIComponent(editing.id)}/labels`, { excludedLabelIds: excluded }); setEditing(null); setLabels(null); await load(); }
+    try { await apiClient.put(`/api/surveys/jotform/accounts/${encodeURIComponent(editing.id)}/labels`, { includedLabelIds: included }); setEditing(null); setLabels(null); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.genericError")); }
     finally { setSaving(false); }
   }
-  const labelChoices = labels && <div className="space-y-2"><p className="text-sm">Selecciona las etiquetas que quieres excluir. Un formulario se excluye si tiene cualquiera de ellas.</p>{labels.length ? labels.map(label => <label key={label.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={excluded.includes(label.id)} onChange={event => setExcluded(current => event.target.checked ? [...current, label.id] : current.filter(id => id !== label.id))} />{label.name}</label>) : <p>No se encontraron etiquetas.</p>}</div>;
+  const labelChoices = labels && <div className="space-y-2"><p className="text-sm">Selecciona las etiquetas que quieres incluir. Solo se mostrarán formularios con al menos una etiqueta seleccionada; los formularios sin etiqueta no se incluyen.</p>{labels.length ? labels.map(label => <label key={label.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={included.includes(label.id)} onChange={event => setIncluded(current => event.target.checked ? [...current, label.id] : current.filter(id => id !== label.id))} />{label.name}</label>) : <p>No se encontraron etiquetas.</p>}</div>;
 
   async function save() {
     if (!name.trim() || !apiKey.trim() || !labels) return;
@@ -61,9 +62,9 @@ export function JotformAccountsPage() {
     setError(null);
     setSuccess(null);
     try {
-      await apiClient.post("/api/surveys/jotform/accounts", { name: name.trim(), apiKey: apiKey.trim(), excludedLabelIds: excluded });
+      await apiClient.post("/api/surveys/jotform/accounts", { name: name.trim(), apiKey: apiKey.trim(), includedLabelIds: included });
       setName("");
-      setApiKey(""); setLabels(null); setExcluded([]);
+      setApiKey(""); setLabels(null); setIncluded([]);
       setSuccess(t("jotformAccounts.connected"));
       await load();
     } catch (e) {
@@ -97,7 +98,7 @@ export function JotformAccountsPage() {
       header: "",
       align: "right",
       render: (account) => (
-        <><Button variant="secondary" size="sm" onClick={() => void editLabels(account)}>Etiquetas excluidas</Button><Button variant="ghost" size="sm" onClick={() => void disconnect(account)}>
+        <><Button variant="secondary" size="sm" onClick={() => void editLabels(account)}>Etiquetas incluidas</Button><Button variant="ghost" size="sm" onClick={() => void disconnect(account)}>
           {t("jotformAccounts.disconnect")}
         </Button></>
       ),
@@ -118,12 +119,13 @@ export function JotformAccountsPage() {
 
       <Card>
         <div className="flex flex-wrap items-end gap-2">
-          <TextField label={t("users.table.name")} value={name} onChange={(e) => setName(e.target.value)} />
+          <TextField label={t("users.table.name")} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
           <TextField
             label={t("jotformAccounts.apiKey")}
             type="password"
+            autoComplete="new-password"
             value={apiKey}
-            onChange={(e) => { setApiKey(e.target.value); setLabels(null); setExcluded([]); }}
+            onChange={(e) => { setApiKey(e.target.value); setLabels(null); setIncluded([]); }}
           />
           <Button variant="secondary" disabled={!apiKey.trim()} loading={saving} onClick={() => void previewLabels()}>Consultar etiquetas</Button>
           <Button loading={saving} disabled={!labels} onClick={save}>
@@ -132,7 +134,7 @@ export function JotformAccountsPage() {
         </div>
         {!editing && labelChoices}
       </Card>
-      <Modal open={!!editing} title="Etiquetas excluidas" onClose={() => { if (!saving) { setEditing(null); setLabels(null); } }} footer={<Button loading={saving} disabled={!labels} onClick={() => void saveLabels()}>Guardar exclusiones</Button>} >{labelChoices}</Modal>
+      <Modal open={!!editing} title="Etiquetas incluidas" onClose={() => { if (!saving) { setEditing(null); setLabels(null); } }} footer={<Button loading={saving} disabled={!labels} onClick={() => void saveLabels()}>Guardar selección</Button>} >{legacyLabels && <p className="mb-3 text-sm">Esta cuenta usa exclusiones. Al guardar, se aplicará la selección de etiquetas y dejarán de mostrarse los formularios sin etiqueta.</p>}{labelChoices}</Modal>
 
       <Table
         columns={columns}
