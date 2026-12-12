@@ -27,11 +27,24 @@ describe("avisos de revisión de respuestas", () => {
     const warnings = courseReviewWarnings([row("a", null, "PRE", early), row("b", null, "POST", early), row("c", null, "PRE", later), row("d", null, "POST", "2025-12-31T12:00:00Z")]);
     expect(warnings.get("c")?.[0]).toContain("último Post");
     expect(warnings.get("d")?.[0]).toContain("primer Pre");
-    expect(warnings.has("a")).toBe(false);
-    expect(warnings.has("b")).toBe(false);
+    expect(warnings.get("a")?.some(message => message.includes("igualmente frecuentes"))).toBe(true);
+    expect(warnings.get("b")?.some(message => message.includes("igualmente frecuentes"))).toBe(true);
+  });
+  it("compara Pre y Post por separado con su día más frecuente", () => {
+    const rows = [row("pre1", null, "PRE", early), row("pre2", null, "PRE", early), row("pre3", null, "PRE", later), row("post1", null, "POST", later), row("post2", null, "POST", later), row("post3", null, "POST", "2026-01-03T12:00:00Z")];
+    const before = JSON.stringify(rows); const warnings = courseReviewWarnings(rows);
+    expect(warnings.get("pre3")?.some(message => message.includes("01/01/2026"))).toBe(true);
+    expect(warnings.get("post3")?.some(message => message.includes("02/01/2026"))).toBe(true);
+    expect(warnings.has("pre1")).toBe(false); expect(warnings.has("post1")).toBe(false);
+    expect(JSON.stringify(rows)).toBe(before);
+  });
+  it("marca todas las respuestas del momento si hay empate entre fechas", () => {
+    const warnings = courseReviewWarnings([row("a", null, "PRE", early), row("b", null, "PRE", later)]);
+    expect(warnings.get("a")?.some(message => message.includes("igualmente frecuentes"))).toBe(true);
+    expect(warnings.get("b")?.some(message => message.includes("igualmente frecuentes"))).toBe(true);
   });
   it("respeta exclusiones, fechas inválidas e indicadores existentes", () => {
-    const warnings = courseReviewWarnings([row("a", "p1", "PRE", later), row("b", "p1", "PRE", early, { reviewExcluded: true }), row("c", "p1", "POST", "inválida"), row("d", null, "PRE", early, { isDuplicate: true })]);
+    const warnings = courseReviewWarnings([row("a", "p1", "PRE", later), row("b", "p1", "PRE", early, { reviewExcluded: true }), row("c", "p1", "POST", "inválida"), row("d", null, "PRE", later, { isDuplicate: true })]);
     expect([...warnings.keys()]).toEqual(["d"]);
     expect(warnings.get("d")?.[0]).toContain("duplicado detectado");
   });

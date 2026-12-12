@@ -42,5 +42,21 @@ export function courseReviewWarnings(rows: ReviewRow[]): Map<string, string[]> {
       [...pre, ...post].forEach(row => add(row.id, "Posible orden invertido: el envío Pre es posterior al Post."));
     }
   }
+  for (const moment of ["PRE", "POST"] as const) {
+    const entries = dated.filter(item => item.row.surveyMoment === moment);
+    const counts = new Map<string, number>();
+    for (const item of entries) counts.set(item.day, (counts.get(item.day) ?? 0) + 1);
+    if (counts.size < 2) continue;
+    const highest = Math.max(...counts.values());
+    const frequent = [...counts].filter(([, count]) => count === highest).map(([day]) => day);
+    const label = moment === "PRE" ? "Pre" : "Post";
+    if (frequent.length > 1) {
+      for (const item of entries) add(item.row.id, `${label}: hay varias fechas de envío igualmente frecuentes; revisa el día correspondiente.`);
+    } else {
+      const reference = frequent[0]!;
+      const [year, month, day] = reference.split("-");
+      for (const item of entries) if (item.day !== reference) add(item.row.id, `${label}: fecha diferente al día de envío más frecuente (${day}/${month}/${year}); revisa si corresponde al grupo.`);
+    }
+  }
   return warnings;
 }
