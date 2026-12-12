@@ -1,3 +1,4 @@
+import { cqsProvisional } from "./cqs-provisional.js";
 import { CqsMappingSchema, relativeChange, SurveySetupQuestionSchema, type CourseComplementResultsDto, type CourseResultsDto, type ComplementDistribution } from "@epi/shared";
 import { courseResultBases, courseResultsAnswers, type ResultsDefinition, type ResultsReceipt } from "./course-results.js";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
@@ -5,10 +6,10 @@ export function complementaryResults(primary: CourseResultsDto, definition: Resu
  const adapted = {...definition,instrumentKind:"LEARNING"};
  const bases = courseResultBases(receipts.map(receipt=>({...receipt,definition:adapted,moment:"POST"})),[adapted]);
  const mapping = definition.instrumentKind === "CQS" ? CqsMappingSchema.safeParse((definition as ResultsDefinition & { cqsMapping?: unknown }).cqsMapping) : null;
- const generalIds = mapping?.success ? new Set(mapping.data.courseQuestions) : null;
+ const generalIds = mapping?.success ? new Set([...mapping.data.courseQuestions, ...(mapping.data.professionalDevelopmentQuestions ?? [])]) : null;
  const distributions: ComplementDistribution[] = definition.questions.filter(question=>(definition.instrumentKind === "CQS" ? generalIds?.has(question.externalId) : question.role==="SCORED") && question.type!=="OPEN_TEXT").map(question=>{
   const parsed=SurveySetupQuestionSchema.safeParse({...question,weight:undefined});
-  return {id:question.id,text:question.text,category:parsed.success ? parsed.data.classification?.category ?? null : null,subcategory:parsed.success ? parsed.data.classification?.subcategory ?? null : null,answered:0,blank:0,invalid:0,options:question.options.map(value=>({value,count:0}))};
+  return {...(definition.instrumentKind === "CQS" && mapping?.success ? { cqsRole: mapping.data.professionalDevelopmentQuestions?.includes(question.externalId) ? "professionalDevelopment" as const : "course" as const } : {}),id:question.id,text:question.text,category:parsed.success ? parsed.data.classification?.category ?? null : null,subcategory:parsed.success ? parsed.data.classification?.subcategory ?? null : null,answered:0,blank:0,invalid:0,options:question.options.map(value=>({value,count:0}))};
  });
  for(const receipt of receipts){
   if(receipt.excluded || receipt.contextPending)continue;
@@ -20,6 +21,11 @@ export function complementaryResults(primary: CourseResultsDto, definition: Resu
    const option=value===null ? null : row.options.find(option=>option.value===value);
    if(option){option.count++;row.answered++;}else row.invalid++;
   }
+ }
+ if (definition.instrumentKind === "CQS" && mapping?.success) for (const row of distributions) {
+  const source = definition.questions.find(question => question.id === row.id)!;
+  const use = mapping.data.reportUses?.find(item => item.questionId === source.externalId)?.use;
+  if (use) { row.reportUse = use; row.proposal = cqsProvisional(use, row.options); }
  }
  const main=primary.aggregates.filter(row=>row.definitionId===primary.primaryDefinitionId && row.level!=="index");
  const follow=definition.instrumentKind==="FOLLOW_UP" ? aggregateCourseQuestions(bases.questions,[adapted]).filter(row=>row.level!=="index") : [];

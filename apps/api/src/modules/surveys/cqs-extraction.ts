@@ -7,6 +7,7 @@ export type CqsObservation = {
   group: string;
   participantType: string;
   courseAnswers: { questionId: string; values: unknown[] }[];
+  professionalDevelopmentAnswers: { questionId: string; values: unknown[] }[];
   instructors: { slot: number; name: string; answers: { questionId: string; values: unknown[] }[] }[];
 };
 
@@ -32,7 +33,7 @@ export function extractCqsObservations(definition: ResultsDefinition, receipts: 
     const answers = courseResultsAnswers(receipt.rawJsonData, definition);
     if (!answers) { review.invalidSource++; continue; }
     const group = singleText(answers.get(mapping.groupQuestion) ?? []);
-    const participantType = singleText(answers.get(mapping.participantTypeQuestion) ?? []);
+    const participantType = mapping.participantTypeQuestion ? singleText(answers.get(mapping.participantTypeQuestion) ?? []) : "Sin especificar";
     if (!group || !participantType) { review.missingIdentifiers++; continue; }
     const instructors: CqsObservation["instructors"] = [];
     let ambiguous = false;
@@ -49,7 +50,7 @@ export function extractCqsObservations(definition: ResultsDefinition, receipts: 
     }
     if (new Set(instructors.map(item => instructorKey(item.name))).size !== instructors.length) ambiguous = true;
     if (ambiguous) { review.ambiguousInstructor++; continue; }
-    observations.push({ group, participantType, courseAnswers: mapping.courseQuestions.map(questionId => ({ questionId, values: answers.get(questionId) ?? [] })), instructors });
+    observations.push({ group, participantType, courseAnswers: mapping.courseQuestions.map(questionId => ({ questionId, values: answers.get(questionId) ?? [] })), professionalDevelopmentAnswers: (mapping.professionalDevelopmentQuestions ?? []).map(questionId => ({ questionId, values: answers.get(questionId) ?? [] })), instructors });
   }
   return { observations, review };
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { followupCohort } from "./followup-cohort.js";
 import { JotformAccountLabelsSchema } from "@epi/shared";
 import { jotformClient } from "./jotform-client.js";
 import { jotformAccountLabels, updateJotformAccountLabels } from "./surveys.service.js";
@@ -35,6 +36,7 @@ webhooksRouter.post("/jotform", multer().none(), surveysController.webhook);
 // featureKey "surveys"/"scoring" asignado. Los resultados ya vienen acotados
 // por organización/sitio desde el service (ver site-scope.ts).
 export const surveysRouter = Router();
+surveysRouter.post("/followup-cohort", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await followupCohort(req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/home-summary", requireAuth, requireFunctionality("home"), async (req, res, next) => { try { res.json(apiSuccess(await homeSummary(req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/published-courses", requireAuth, async (req,res,next) => { try { res.json(apiSuccess(await listPublishedCourseReports(req.query,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.get("/published-report-aggregate", requireAuth, async (req, res, next) => {

@@ -18,6 +18,10 @@ describe("edición masiva de preguntas", () => {
     expect(applyBulkEdits(input, ["a"], { review: "reviewed" }, issue).changed[0]?.setupReviewed).toBe(false);
     expect(applyBulkEdits(input, ["c"], { review: "pending" }, issue).changed[0]?.setupReviewed).toBe(false);
   });
+  it("no marca revisada una pregunta solo por completar sus campos", () => {
+    const result = applyBulkEdits(input, ["a"], { classification: { category: "A", subcategory: "B" } }, issue);
+    expect(result.changed[0]?.setupReviewed).toBe(false);
+  });
   it("aplica tipos compatibles y conserva controles de texto de origen", () => {
     const result = applyBulkEdits(input, ["a", "b"], { type: "LIKERT" }, issue, q => q.externalId === "b");
     expect(result.changed).toHaveLength(1);

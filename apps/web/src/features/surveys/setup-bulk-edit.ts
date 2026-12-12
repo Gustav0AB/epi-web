@@ -24,7 +24,7 @@ export function applyBulkEdits(questions: Question[], ids: string[], changes: Ch
     return [{ ...question, ...(changes.type ? { type: changes.type, ...(changes.type === "OPEN_TEXT" ? { weight: null, role: (question.role ?? "SCORED") === "SCORED" ? "INFORMATIONAL" as const : question.role } : {}) } : {}), ...(changes.role && changes.role !== "SCORED" ? { weight: null } : {}), ...(changes.classification ? { classification: changes.classification } : {}) }];
   });
   const all = questions.map(question => candidates.find(item => item.externalId === question.externalId) ?? question);
-  const changed = candidates.map(question => ({ ...question, setupReviewed: changes.review === "pending" ? false : !issue(question, all) }));
+  const changed = candidates.map(question => ({ ...question, setupReviewed: changes.review === "reviewed" ? !issue(question, all) : changes.review === "pending" ? false : !!question.setupReviewed && !issue(question, all) }));
   const pending = changed.filter(question => !question.setupReviewed).length;
   return { changed, skipped, pending, error: null };
 }

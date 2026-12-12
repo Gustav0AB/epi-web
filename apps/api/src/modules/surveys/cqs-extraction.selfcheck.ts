@@ -19,4 +19,15 @@ assert.equal(extractCqsObservations(definition,[receipt(same)],mapping).review.a
 assert.equal(extractCqsObservations(definition,[receipt(values,{excluded:true}),receipt(values,{contextPending:true}),receipt(values,{moment:"PRE"})],mapping).observations.length,0);
 assert.throws(() => extractCqsObservations(definition, [], { ...mapping, courseQuestions: ["q1"] }));
 assert.throws(() => extractCqsObservations(definition, [], { ...mapping, groupQuestion: "missing" }));
+const teacherMapping = { ...mapping, participantTypeQuestion: "", courseQuestions: [], professionalDevelopmentQuestions: ["general"] };
+const teacher = extractCqsObservations(definition, [receipt(values)], teacherMapping);
+assert.equal(teacher.observations[0]!.participantType, "Sin especificar");
+assert.deepEqual(teacher.observations[0]!.professionalDevelopmentAnswers, [{ questionId: "general", values: ["5"] }]);
 console.log("CQS extraction: IDs, instructor slots, ambiguity and exclusions verified");
+
+const { complementaryResults } = await import("./complementary-results.js");
+const qualityDefinition = { ...definition, cqsMapping: { ...teacherMapping, courseQuestions: ["q1"], instructors: [{ nameQuestion: "instructor1", questionIds: [] }] }, questions: definition.questions.map(q => ({ ...q, options: ["Excellent", "5"] })) };
+const primary = { courseId: "course", name: "Curso", primaryDefinitionId: "learning", aggregates: [] } as unknown as import("@epi/shared").CourseResultsDto;
+const quality = complementaryResults(primary, qualityDefinition, [receipt(values)]);
+assert.deepEqual(quality.distributions.map(q => [q.text, q.cqsRole]), [["q1", "course"], ["general", "professionalDevelopment"]]);
+assert.equal(quality.distributions.find(q => q.text === "general")!.answered, 1);

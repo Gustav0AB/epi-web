@@ -13,11 +13,16 @@ describe("CQS mapping", () => {
     expect(cqsMappingIssues(emptyCqsMapping(), questions.map(q => q.externalId))).not.toEqual([]);
     expect(cqsMappingIssues({ ...mapping, courseQuestions: ["q1"] }, questions.map(q => q.externalId))).not.toEqual([]);
     expect(cqsMappingIssues(mapping, ["group"])).not.toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, reportUses: [{ questionId: "general", use: "overall_satisfaction" }] }, questions.map(q => q.externalId))).toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, reportUses: [{ questionId: "q1", use: "overall_satisfaction" }] }, questions.map(q => q.externalId))).not.toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, reportUses: [{ questionId: "general", use: "testimonial" }, { questionId: "general", use: "recommendation" }] }, questions.map(q => q.externalId))).not.toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, participantTypeQuestion: "", professionalDevelopmentQuestions: ["general"] }, questions.map(q => q.externalId))).not.toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, participantTypeQuestion: "", courseQuestions: [], professionalDevelopmentQuestions: ["general"] }, questions.map(q => q.externalId))).toEqual([]);
     expect(cqsMappingIssues({ ...mapping, instructors: [mapping.instructors[0]!, { nameQuestion: "", questionIds: ["q2"] }] }, questions.map(q => q.externalId))).not.toEqual([]);
   });
   it("renders the identification fields and detects unsaved mapping edits", () => {
     const html = renderToStaticMarkup(<CqsMappingEditor value={mapping} questions={questions} onChange={() => {}} />);
-    expect(html).toContain("Grupo o curso"); expect(html).toContain("Tipo de participante"); expect(html).toContain("Instructor 2"); expect(html).toContain("Curso general");
+    expect(html).toContain("Grupo o curso"); expect(html).not.toContain("Tipo de participante"); expect(html).toContain("Identificación del instructor 2"); expect(html).toContain("Evaluación del curso"); expect(html).toContain("Professional Development"); expect(html).toContain("Usar en el reporte como"); expect(html).toContain("Satisfacción general");
     const draft = { siteId: null, type: "LOCAL" as const, instrumentName: "CQS", activityName: "Curso", instrumentKind: "CQS" as const };
     expect(editableDraft({ ...draft, cqsMapping: mapping })).not.toEqual(editableDraft({ ...draft, cqsMapping: emptyCqsMapping() }));
   });

@@ -30,6 +30,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { to: "/home", label: "nav.home", kind: "functionality", featureKey: FEATURE_KEYS.HOME, icon: <HomeOutlinedIcon className="shrink-0" /> },
   { to: "/courses", label: "nav.courses", kind: "functionality_any", featureKeys: [FEATURE_KEYS.SURVEYS, FEATURE_KEYS.OPEN_QUESTIONS], icon: <PollOutlinedIcon className="shrink-0" /> },
+  { to: "/followup", label: "nav.followup", kind: "functionality", featureKey: FEATURE_KEYS.SURVEYS, icon: <PollOutlinedIcon className="shrink-0" /> },
   { to: "/instructors", label: "nav.instructors", kind: "functionality", featureKey: FEATURE_KEYS.SURVEYS, icon: <PollOutlinedIcon className="shrink-0" /> },
   { to: "/instruments", label: "nav.instruments", kind: "admin_tier", icon: <TuneOutlinedIcon className="shrink-0" /> },
   { to: "/reports", label: "nav.reports", kind: "published", icon: <AssessmentOutlinedIcon className="shrink-0" /> },

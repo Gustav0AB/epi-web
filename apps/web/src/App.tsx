@@ -1,3 +1,4 @@
+import { FollowupPage } from "./features/followup/FollowupPage";
 import { InstructorsPage } from "./features/instructors/InstructorsPage";
 import { TabNavigation } from "./shared/components/TabNavigation";
 import { ReferenceInstrumentsPage } from "./features/surveys/ReferenceInstrumentsPage";
@@ -106,7 +107,7 @@ export default function App() {
           </Route>
         </Route>
         <Route element={<RoleGate allow="functionality" featureKey="surveys" />}>
-          <Route element={<AppLayout />}><Route path="/instructors" element={<InstructorsPage />} /><Route path="/reports/prepare/:id" element={<CourseReportPage />} /><Route path="/reports/internal" element={<InternalCourseReportPage />} /></Route>
+          <Route element={<AppLayout />}><Route path="/instructors" element={<InstructorsPage />} /><Route path="/followup" element={<FollowupPage />} /><Route path="/reports/prepare/:id" element={<CourseReportPage />} /><Route path="/reports/internal" element={<InternalCourseReportPage />} /></Route>
         </Route>
         <Route path="/published-courses" element={<PublishedReportRedirect />} />
         <Route path="/published-courses/:publicationId" element={<PublishedReportRedirect />} />

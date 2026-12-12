@@ -125,22 +125,33 @@ export type AnalysisWeights = z.infer<typeof AnalysisWeightsSchema>;
 export const INSTRUMENT_KINDS = ["LEARNING", "FOLLOW_UP", "CQS"] as const;
 export const MatrixDefaultsSchema = z.array(SurveySetupQuestionSchema.pick({ externalId: true, role: true, classification: true, analysisParticipation: true, analysisScoring: true })).max(100).refine(items => items.every(item => item.role === undefined || ["SCORED", "INFORMATIONAL", "EXCLUDED"].includes(item.role)), "Matrix defaults support evaluable, informational or excluded roles").refine(items => new Set(items.map(item => item.externalId)).size === items.length, "Duplicate matrix defaults");
 export type MatrixDefaults = z.infer<typeof MatrixDefaultsSchema>;
+export const CQS_REPORT_USES = ["overall_satisfaction", "activity_satisfaction", "recommendation", "testimonial", "instructor_satisfaction", "professional_development"] as const;
 export const CqsMappingSchema = z.object({
   groupQuestion: z.string().max(200), participantTypeQuestion: z.string().max(200),
   instructors: z.array(z.object({ nameQuestion: z.string().max(200), questionIds: z.array(z.string().min(1).max(200)).max(500) })).min(1).max(2),
   courseQuestions: z.array(z.string().min(1).max(200)).max(500),
+  professionalDevelopmentQuestions: z.array(z.string().min(1).max(200)).max(500).optional(),
+  reportUses: z.array(z.object({ questionId: z.string().min(1).max(200), use: z.enum(CQS_REPORT_USES) }).strict()).max(500).optional(),
 }).strict();
 export type CqsMapping = z.infer<typeof CqsMappingSchema>;
 
 export function cqsMappingIssues(mapping: CqsMapping | undefined, questionIds: readonly string[]): string[] {
   if (!mapping) return ["Configura los identificadores y bloques de calidad."];
   const issues: string[] = [];
-  if (!mapping.groupQuestion || !mapping.participantTypeQuestion || !mapping.instructors[0]?.nameQuestion) issues.push("Selecciona grupo, tipo de participante e instructor 1.");
-  if (!mapping.instructors.some(item => item.questionIds.length)) issues.push("Asigna al menos una pregunta a un instructor.");
+  if (!mapping.groupQuestion) issues.push("Selecciona la pregunta de identificación del grupo.");
+  if (!mapping.courseQuestions.length && !(mapping.professionalDevelopmentQuestions?.length) && !mapping.instructors.some(item => item.questionIds.length)) issues.push("Asigna al menos una pregunta de evaluación.");
   if (mapping.instructors.some(item => !item.nameQuestion && item.questionIds.length)) issues.push("Selecciona el identificador del instructor antes de asignar sus preguntas.");
-  const ids = [mapping.groupQuestion, mapping.participantTypeQuestion, ...mapping.instructors.flatMap(item => [item.nameQuestion, ...item.questionIds]), ...mapping.courseQuestions].filter(Boolean);
+  const ids = [mapping.groupQuestion, mapping.participantTypeQuestion, ...mapping.instructors.flatMap(item => [item.nameQuestion, ...item.questionIds]), ...mapping.courseQuestions, ...(mapping.professionalDevelopmentQuestions ?? [])].filter(Boolean);
   if (new Set(ids).size !== ids.length) issues.push("Cada pregunta debe tener una sola función en CQS.");
   if (ids.some(id => !questionIds.includes(id))) issues.push("Hay preguntas de CQS que ya no existen en esta versión.");
+  const reportUses = mapping.reportUses ?? [];
+  if (new Set(reportUses.map(item => item.questionId)).size !== reportUses.length) issues.push("Cada pregunta puede tener un solo uso en el reporte.");
+  const uniqueUses = ["overall_satisfaction", "recommendation"];
+  if (uniqueUses.some(use => reportUses.filter(item => item.use === use).length > 1)) issues.push("Satisfacción general y recomendación solo pueden asignarse a una pregunta cada una.");
+  for (const item of reportUses) {
+    const compatible = item.use === "instructor_satisfaction" ? mapping.instructors.some(instructor => instructor.questionIds.includes(item.questionId)) : item.use === "professional_development" ? (mapping.professionalDevelopmentQuestions ?? []).includes(item.questionId) : mapping.courseQuestions.includes(item.questionId);
+    if (!compatible || !questionIds.includes(item.questionId)) issues.push("Hay usos del reporte que no corresponden al rol de la pregunta.");
+  }
   return issues;
 }
 

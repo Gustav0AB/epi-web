@@ -52,6 +52,6 @@ describe("complete instrument CSV",()=>{
   expect(csv).toContain("requiere_revision");expect(previewInstrumentConfigCsv(csv,"form",draft,[legacy],categories,sites).draft).toBeNull();
  });
  it("exposes CSV configuration on step one without calling onApply during rendering",()=>{
-  let applied=false;const html=renderToStaticMarkup(<InstrumentConfigCsv formId="form" draft={draft} questions={[question]} sourceQuestions={[question]} categories={categories} sites={sites} onApply={()=>{applied=true;}} />);expect(html).toContain("Configurar por CSV");expect(applied).toBe(false);
+  let applied=false;const html=renderToStaticMarkup(<InstrumentConfigCsv formId="form" draft={draft} questions={[question]} sourceQuestions={[question]} categories={categories} sites={sites} importedFileName={null} onFileLoaded={()=>{}} onApply={()=>{applied=true;}} />);expect(html).toContain("Configurar por CSV");expect(applied).toBe(false);
  });
 });

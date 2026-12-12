@@ -50,8 +50,8 @@ export function CourseReportPage() {
   }
   function editImage(key: string, file: File) {
     setError(null);
-    if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 1024 * 1024) {
-      setError("Selecciona una imagen JPG o PNG de hasta 1 MB."); return;
+    if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError("Selecciona una imagen JPG o PNG de hasta 5 MB."); return;
     }
     const reader = new FileReader();
     reader.onload = () => { if (typeof reader.result === "string" && CourseReportContentSchema.safeParse({ [key]: reader.result }).success) editContent(key, reader.result); else setError("El archivo no es una imagen JPG o PNG válida."); };

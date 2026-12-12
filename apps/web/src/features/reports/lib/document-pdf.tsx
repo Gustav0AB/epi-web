@@ -105,14 +105,15 @@ function ChartSection({ block, rows }: { block: Extract<ReportTemplate["blocks"]
         <View key={String(r[block.xKey] ?? i)} style={styles.barRow}>
           <Text style={styles.barLabel}>{String(r[block.xKey] ?? "")}</Text>
           {block.series.map((s) => {
-            const value = Number(r[s.key]) || 0;
+            const raw = r[s.key];
+            const value = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
             return (
               <View key={s.key} style={styles.barTrack}>
                 <Text style={styles.barSeriesLabel}>{s.label}</Text>
                 <View style={styles.barBg}>
-                  <View style={[styles.barFill, { width: `${Math.min(100, (value / max) * 100)}%`, backgroundColor: s.color }]} />
+                  <View style={[styles.barFill, { width: `${value === null ? 0 : Math.min(100, (value / max) * 100)}%`, backgroundColor: s.color }]} />
                 </View>
-                <Text style={styles.barValue}>{value}</Text>
+                <Text style={styles.barValue}>{value === null ? "—" : value}</Text>
               </View>
             );
           })}

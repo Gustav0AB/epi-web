@@ -5,7 +5,7 @@ import { parseAssessmentCsv } from "./assessment-csv";
 import { previewAssessmentImport } from "./assessment-import";
 import type { ConfigQuestion } from "./instrument-config-table";
 
-export function AssessmentLegacyImport({ draft, questions, categories, disabled, onApply, open, onToggle }: { open: boolean; onToggle: () => void; draft: SurveySetupDraft; questions: ConfigQuestion[]; categories: CategoryDto[]; disabled: boolean; onApply: (draft: SurveySetupDraft) => void }) {
+export function AssessmentLegacyImport({ draft, questions, categories, disabled, onApply, open, onToggle, onFileLoaded }: { open: boolean; onToggle: () => void; draft: SurveySetupDraft; questions: ConfigQuestion[]; categories: CategoryDto[]; disabled: boolean; onApply: (draft: SurveySetupDraft) => void; onFileLoaded: (name: string | null) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ count: number; omitted: number; warnings: string[]; reviewRows: { id: number; question: string; matchedQuestion: string | null }[]; omittedRows: { id: number; question: string; status: string; subcategory: string | null }[] } | null>(null);
   const sequence = useRef(0);
@@ -19,7 +19,7 @@ export function AssessmentLegacyImport({ draft, questions, categories, disabled,
       if (sequence.current !== current) return;
       const preview = previewAssessmentImport(parsed, { ...draft, questions: [], matrixDefaults: [] }, questions, categories, []);
       const count = preview.draft ? preview.count : 0;
-      if (preview.draft) onApply(preview.draft);
+      if (preview.draft) { onApply(preview.draft); onFileLoaded(value.name); }
       setResult({ count, omitted: parsed.columns.length - count, reviewRows: preview.rows.filter(row => row.status === "Lista para cargar; revisar texto diferente"), omittedRows: preview.rows.filter(row => !row.status.startsWith("Lista para cargar") && row.status !== "Configuración coincidente; marcar revisada"), warnings: [...parsed.warnings.map(item => `Columna ${item.column}: ${item.message}`), ...preview.errors.map(item => item.message)] });
     } catch (reason) { if (sequence.current === current) setError(reason instanceof Error ? reason.message : "No se pudo leer el archivo."); }
   }
