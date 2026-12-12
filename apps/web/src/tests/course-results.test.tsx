@@ -1,9 +1,10 @@
+import { comparableCourseResults } from "../features/surveys/course-other-questions";
 import { CourseCalculationWarnings } from "../features/surveys/CourseCalculationWarnings";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
-import { selectCourseResultCategories, buildCourseReportPreview, courseResponseCoverage, mostImprovedKnowledge, CourseExpectationUpdateSchema, CourseResultsQuerySchema, scorePrePostAnswer, type CourseResultsDto, type PrePostQuestion } from "@epi/shared";
-import { CourseComparison, indexWeightsDiffer, categoryIndexContributions, radarLabelLayout, wrapChartLabel, courseChartRows, courseIndexDonutCategories, instrumentIndicatorCategory, orderCourseQuestions, rankedCourseQuestions } from "../features/surveys/CourseComparison";
+import { selectCourseResultCategories, courseComparableImprovement, buildCourseReportPreview, courseResponseCoverage, mostImprovedKnowledge, CourseExpectationUpdateSchema, CourseResultsQuerySchema, scorePrePostAnswer, type CourseResultsDto, type PrePostQuestion } from "@epi/shared";
+import { CourseComparison, indexWeightsDiffer, categoryIndexContributions, radarLabelLayout, wrapChartLabel, courseChartRows, subcategoryChartRows, courseIndexDonutCategories, instrumentIndicatorCategory, orderCourseQuestions, rankedCourseQuestions } from "../features/surveys/CourseComparison";
 import { CourseResultsPage, CourseResultsView } from "../features/surveys/CourseResultsPage";
 import { surveyApi } from "../features/surveys/api";
 const base = { valid: 0, blank: 0, nonScorable: 0, invalid: 0, configurationPending: 0, zeroMaximum: 0, points: null, applicableMaximum: null };
@@ -187,6 +188,9 @@ it("charts category and subcategory levels without merging repeated names", () =
  expect(courseChartRows(rows, "category").map(item => item.name)).toEqual(["A"]);
  expect(courseChartRows(rows, "subcategory").map(item => item.name)).toEqual(["General", "General"]);
  expect(courseChartRows(rows, "subcategory")[0]).toMatchObject({ pre: 40, post: 60 });
+ expect(subcategoryChartRows(rows, "")).toHaveLength(2);
+ expect(subcategoryChartRows(rows, "A").map(item => item.category)).toEqual(["A"]);
+ expect(subcategoryChartRows(rows, "B").map(item => item.category)).toEqual(["B"]);
 });
 
 
@@ -233,4 +237,34 @@ it("warns when effective category weights change between moments", () => {
  expect(indexWeightsDiffer(index)).toBe(false);
  expect(indexWeightsDiffer({...index, postEffectiveWeights:[{key:"A",weight:100}]})).toBe(true);
  expect(indexWeightsDiffer({...index, post:null})).toBe(false);
+});
+
+it("recalculates the visible index when a category has only one moment", () => {
+ const row = (level: "category" | "index", category: string | null, pre: number | null, post: number | null) => ({ definitionId: "v1", instrument: "Aprendizaje", version: 1, level, category, subcategory: null, pre, post, change: null, preEffectiveWeights: [], postEffectiveWeights: [], issue: null });
+ const source: CourseResultsDto = { ...result, aggregates: [row("category", "Learning", 40, 60), row("category", "Other", 50, null), row("index", null, 45, 60)], distributions: [{...result.distributions[0]!, categoryWeights: [{category:"Learning",weight:50},{category:"Other",weight:50}]}] };
+ const visible = comparableCourseResults(source, new Set(["Other"]));
+ expect(visible?.aggregates.find(item => item.level === "index")).toMatchObject({pre:40,post:60,change:50});
+ expect(visible?.aggregates.some(item => item.category === "Other")).toBe(false);
+ expect(comparableCourseResults(source, new Set(["Learning", "Other"]))).toBeNull();
+});
+
+it("calculates overall improvement from the same categories in both moments", () => {
+ const row = (category: string, pre: number | null, post: number | null) => ({ definitionId: "v1", instrument: "Aprendizaje", version: 1, level: "category" as const, category, subcategory: null, pre, post, change: null, preEffectiveWeights: [], postEffectiveWeights: [], issue: null });
+ const source: CourseResultsDto = { ...result, aggregates: [row("Learning", 40, 60), row("Other", 80, null)], distributions: [{...result.distributions[0]!, categoryWeights: [{category:"Learning",weight:50},{category:"Other",weight:50}]}] };
+ expect(courseComparableImprovement(source)).toMatchObject({ pre: 40, post: 60, change: 50, included: ["Learning"], excluded: ["Other"] });
+ expect(buildCourseReportPreview(source, {templateKey:"course-impacts-general",textContent:{}}).data.kpis.overallImprovement).toBe(50);
+ const both = { ...source, aggregates: [row("Learning",40,60),row("Other",80,100)] };
+ expect(courseComparableImprovement(both).pre).toBe(60);
+ expect(courseComparableImprovement(both).post).toBe(80);
+ expect(courseComparableImprovement(both).change).toBeCloseTo(33.333333, 5);
+ const selected = selectCourseResultCategories(both, ["Learning"]);
+ expect(courseComparableImprovement(selected)).toMatchObject({ pre: 40, post: 60, change: 50, included: ["Learning"] });
+ expect(buildCourseReportPreview(both, {templateKey:"course-impacts-general",textContent:{},categories:["Learning"]}).data.kpis.overallImprovement).toBe(50);
+ expect(courseComparableImprovement(selectCourseResultCategories(both, ["Other"])).change).toBeCloseTo(25);
+ const noComparable = { ...source, aggregates: [row("Learning",40,null), row("Other",null,70)] };
+ expect(courseComparableImprovement(noComparable).change).toBeNull();
+ const zero = { ...source, aggregates: [row("Learning",0,60)] };
+ expect(courseComparableImprovement(zero).change).toBeNull();
+ const missingWeight = { ...source, distributions: [{...source.distributions[0]!, categoryWeights: [{category:"Learning",weight:null}]}] };
+ expect(courseComparableImprovement(missingWeight).change).toBeNull();
 });

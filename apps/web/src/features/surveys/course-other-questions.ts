@@ -1,4 +1,4 @@
-import type { CourseQuestionObservation } from "@epi/shared";
+import { courseResultCategories, selectCourseResultCategories, type CourseQuestionObservation, type CourseResultsDto } from "@epi/shared";
 
 export function classifyCourseQuestions(observations: CourseQuestionObservation[]) {
   const categoryMoments = new Map<string, { pre: number; post: number }>();
@@ -10,4 +10,10 @@ export function classifyCourseQuestions(observations: CourseQuestionObservation[
   const hiddenCategories = new Set([...categoryMoments].filter(([category, counts]) => category.trim().toLowerCase() === "other" || (counts.pre > 0) !== (counts.post > 0)).map(([category]) => category));
   const otherQuestions = observations.filter(item => item.role === "INFORMATIONAL" || item.type === "OPEN_TEXT" || item.category?.trim().toLowerCase() === "other" || hiddenCategories.has(item.category ?? "") || (item.pre > 0) !== (item.post > 0));
   return { hiddenCategories, otherQuestions };
+}
+
+export function comparableCourseResults(result: CourseResultsDto, hiddenCategories: Set<string>) {
+  const comparable = courseResultCategories(result).filter(category => !hiddenCategories.has(category));
+  if (!comparable.length) return null;
+  return selectCourseResultCategories(result, comparable);
 }

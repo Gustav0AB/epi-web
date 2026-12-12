@@ -47,3 +47,19 @@ export function selectCourseResultCategories(result: CourseResultsDto, selection
     groups: result.groups.filter(row => row.category !== null && selection.includes(row.category)),
   };
 }
+
+/** Compare the same categories and weights in both moments. */
+export function courseComparableImprovement(result: CourseResultsDto) {
+  const categories = result.aggregates.filter(row => row.definitionId === result.primaryDefinitionId && row.level === "category" && row.category !== null);
+  const comparable = categories.filter(row => row.pre !== null && Number.isFinite(row.pre) && row.post !== null && Number.isFinite(row.post));
+  const excluded = categories.filter(row => !comparable.includes(row)).map(row => row.category!);
+  const distribution = result.distributions.find(item => item.definitionId === result.primaryDefinitionId);
+  const weights = distribution?.categoryWeights ?? [];
+  const missingWeight = comparable.some(row => { const weight = weights.find(item => item.category === row.category)?.weight; return weight == null || !Number.isFinite(weight) || weight < 0; });
+  const included = comparable.map(row => row.category!);
+  if (!comparable.length || missingWeight || comparable.some(row => row.issue)) return { pre: null, post: null, change: null, included, excluded };
+  const items = (moment: "pre" | "post") => comparable.map(row => ({ key: row.category!, weight: weights.find(item => item.category === row.category)!.weight!, value: row[moment] }));
+  const pre = combineCourseWeights(items("pre")).value;
+  const post = combineCourseWeights(items("post")).value;
+  return { pre, post, change: relativeChange(pre, post), included, excluded };
+}

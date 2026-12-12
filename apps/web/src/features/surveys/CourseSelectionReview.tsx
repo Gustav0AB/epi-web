@@ -1,6 +1,6 @@
 import { Skeleton } from "@epi/ui";
 import { CourseQualityResults } from "./CourseQualityResults";
-import { classifyCourseQuestions } from "./course-other-questions";
+import { classifyCourseQuestions, comparableCourseResults } from "./course-other-questions";
 import { jotformDisplayText } from "./jotform-display";
 import { courseReviewWarnings, submittedDay } from "./review-warnings";
 import { tabClass } from "../../shared/components/TabNavigation";
@@ -74,6 +74,12 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     try { return selectCourseResultCategories(result, includedCategories); }
     catch { return null; }
   }, [result, includedCategories, completed]);
+
+  const comparablePreview = useMemo(() => {
+    if (!publicationPreview) return null;
+    try { return comparableCourseResults(publicationPreview, oneMomentCategories); }
+    catch { return null; }
+  }, [publicationPreview, result]);
 
   async function saveCategories() {
     if (!courseId || !result || !storedDraft || !publicationPreview) return;
@@ -183,11 +189,11 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
       {resultError && <div role="alert"><p className="text-danger">{resultError}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>Recargar resultados</Button></div>}
       {confirmed && !result && !resultError && <Skeleton />}
       {result && <>
-        {oneMomentCategories.size > 0 && <p className="text-sm">Las categorías con respuestas de un solo momento y Other aparecen en Otras preguntas. El índice completo no se muestra en esta vista cuando hay categorías ocultas.</p>}
+        {oneMomentCategories.size > 0 && <p className="text-sm">Las categorías con respuestas de un solo momento y Other aparecen en Otras preguntas. El índice de esta vista usa solo las categorías comparables y sus pesos proporcionales.</p>}
         <CourseCategorySelector available={availableCategories.filter(category => !oneMomentCategories.has(category))} included={includedCategories.filter(category => !oneMomentCategories.has(category))} onChange={categories => setIncludedCategories([...categories, ...includedCategories.filter(category => oneMomentCategories.has(category))])} disabled={saving || completed} />
         {!includedCategories.length && <p role="alert" className="text-danger">Selecciona al menos una categoría para guardar o publicar.</p>}
         {!completed && <Button variant="secondary" disabled={saving || !publicationPreview || !storedDraft} onClick={() => void saveCategories()}>Guardar categorías del curso</Button>}
-        {publicationPreview && <CourseResultsView result={{ ...publicationPreview, questions: publicationPreview.questions.filter(question => !oneMomentCategories.has(question.category ?? "") && !otherQuestions.some(item => item.id === question.id)), groups: publicationPreview.groups.filter(group => !oneMomentCategories.has(group.category ?? "")), aggregates: publicationPreview.aggregates.filter(row => row.level !== "index" || oneMomentCategories.size === 0).filter(row => !oneMomentCategories.has(row.category ?? "")) }} availableCategories={availableCategories.filter(category => !oneMomentCategories.has(category))} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
+        {comparablePreview && <CourseResultsView result={{ ...comparablePreview, questions: comparablePreview.questions.filter(question => !otherQuestions.some(item => item.id === question.id)) }} availableCategories={availableCategories.filter(category => !oneMomentCategories.has(category))} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
       </>}
     </> : tab === "other" && confirmed && !result && !resultError ? <Skeleton /> : tab === "other" ? <Card><h2 className="font-semibold">Otras preguntas</h2><p className="my-3 text-sm">Incluye preguntas informativas, Other y preguntas o categorías con respuestas en un solo momento. El momento refleja las respuestas recibidas, no necesariamente la configuración del formulario.</p><Table rows={otherQuestions} pageSize={10} keyExtractor={row => `${row.definitionId}-${row.id}`} emptyText="No hay preguntas en esta clasificación." columns={[{ key: "text", header: "Pregunta", render: row => jotformDisplayText(row.text) }, { key: "type", header: "Tipo", render: row => row.role === "INFORMATIONAL" || row.type === "OPEN_TEXT" ? "Informativa (sin puntaje)" : ({ LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta correcta", FREQUENCY: "Frecuencia" } as Record<string, string>)[row.type] ?? row.type }, { key: "count", header: "Respuestas recibidas", render: row => row.pre + row.post }, { key: "moment", header: "Momento", render: row => row.pre && row.post ? `Pre: ${row.pre} · Post: ${row.post}` : row.pre ? `Pre: ${row.pre}` : row.post ? `Post: ${row.post}` : "Sin respuestas" }]} /></Card> : tab === "quality" ? <CourseQualityResults courseId={courseId} /> : null}
     <Modal open={answerReview !== null} width="60rem" title={answerReview?.onlyBlanks ? "Preguntas sin contestar" : "Preguntas y respuestas del envío"} onClose={() => setAnswerReview(null)}>

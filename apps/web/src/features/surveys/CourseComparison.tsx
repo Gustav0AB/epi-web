@@ -5,7 +5,7 @@ import { buildDonutSegments, donutArcPath, type DonutCategory } from "../../shar
 import { exportChartAsPng, exportChartAsSvg } from "../reports/lib/chart-export";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { relativeChange, courseResultCategories, selectCourseResultCategories, mostImprovedKnowledge, type CourseResultsDto, type PrePostBase } from "@epi/shared";
+import { relativeChange, courseComparableImprovement, courseResultCategories, selectCourseResultCategories, mostImprovedKnowledge, type CourseResultsDto, type PrePostBase } from "@epi/shared";
 import { Button, Card, Dropdown, Table } from "@epi/ui";
 import type { Column } from "@epi/ui";
 
@@ -118,11 +118,15 @@ function CategoryIndexComparison({ rows, index, courseId }: { rows: IndexCategor
 }
 
 export function CourseCategorySelector({ available, included, onChange, disabled = false }: { available: string[]; included: string[]; onChange: (categories: string[]) => void; disabled?: boolean }) {
-  return <Card><h2 className="mb-3 font-semibold">Categorías incluidas</h2><div className="flex flex-wrap gap-4">{available.map((category, index) => <label key={category} className="flex items-center gap-2"><input type="checkbox" disabled={disabled} checked={included.includes(category)} onChange={() => onChange(included.includes(category) ? included.filter(item => item !== category) : available.filter(item => included.includes(item) || item === category))} /><span aria-hidden="true" className="h-3 w-3 rounded" style={{ backgroundColor: palette[index % palette.length] }} />{category}</label>)}</div><p className="mt-3 text-sm text-gray-500">Se mostrarán los resultados de las categorías incluidas. El índice utiliza sus pesos proporcionales.</p></Card>;
+  return <Card><h2 className="mb-3 font-semibold">Categorías incluidas</h2><div className="flex flex-wrap gap-4">{available.map((category, index) => <label key={category} className="flex items-center gap-2"><input type="checkbox" disabled={disabled} checked={included.includes(category)} onChange={() => onChange(included.includes(category) ? included.filter(item => item !== category) : available.filter(item => included.includes(item) || item === category))} /><span aria-hidden="true" className="h-3 w-3 rounded" style={{ backgroundColor: palette[index % palette.length] }} />{category}</label>)}</div><p className="mt-3 text-sm text-gray-500">El cambio general y el índice usan solo las categorías seleccionadas. Para el cambio general se consideran las que tienen Pre y Post, con pesos proporcionales.</p></Card>;
 }
 
 export function courseChartRows(rows: CourseResultsDto["aggregates"], level: "category" | "subcategory") {
   return rows.filter(row => row.level === level).map(row => ({ name: level === "subcategory" ? row.subcategory ?? "" : row.category ?? "", category: row.category, pre: row.pre, post: row.post }));
+}
+
+export function subcategoryChartRows(rows: CourseResultsDto["aggregates"], category: string) {
+  return courseChartRows(rows, "subcategory").filter(row => !category || row.category === category);
 }
 
 export function categoryIndexContributions(rows: CourseResultsDto["aggregates"], index: CourseResultsDto["aggregates"][number] | undefined) {
@@ -206,6 +210,7 @@ export function CourseComparison({ result: source, availableCategories, hideCate
   const contributionsRef = useRef<HTMLDivElement>(null);
   const [chartLevel, setChartLevel] = useState<"category" | "subcategory">("category");
   const [chartCategory, setChartCategory] = useState("");
+  const [barCategory, setBarCategory] = useState("");
   const [excluded, setExcluded] = useState<string[]>([]);
   const [order, setOrder] = useState("category-desc");
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
@@ -226,7 +231,8 @@ export function CourseComparison({ result: source, availableCategories, hideCate
   const allChartRows = courseChartRows(chartCategories, chartLevel);
   const chart = allChartRows.map(row => ({ ...row, axisLabel: row.name }));
   const index = aggregate.find(row => row.level === "index");
-  const subcategoryBars = courseChartRows(chartCategories, "subcategory");
+  const improvement = courseComparableImprovement(result);
+  const subcategoryBars = subcategoryChartRows(categories, chartLevel === "category" ? barCategory : chartCategory);
   const indexCategoryRows = categories.filter(row => row.level === "category" && row.category);
   const contributions = categoryIndexContributions(indexCategoryRows, index);
   const hasContributions = index?.pre != null || index?.post != null;
@@ -292,7 +298,7 @@ export function CourseComparison({ result: source, availableCategories, hideCate
 
   return <div className="space-y-4">
     <div className="grid gap-3 lg:grid-cols-3">
-      <Card><h2 className="font-semibold">Cambio general</h2><p>{change(index?.change ?? null)}</p></Card>
+      <Card><h2 className="font-semibold">Cambio general</h2><p>{change(improvement.change)}</p>{improvement.excluded.length > 0 && <p className="text-sm">Categorías con ambos momentos: {improvement.included.join(", ") || "ninguna"}. No comparables: {improvement.excluded.join(", ")}.</p>}</Card>
       <Card><h2 className="font-semibold">Mayor mejora en Knowledge</h2><p>{knowledge.map(row => `${row.subcategory}: ${change(row.change)}`).join(", ") || "Sin mejora positiva"}</p></Card>
       {competencyCategories.length > 0 && <Card><h2 className="font-semibold">Mayor mejora en competencias</h2><p>{competency ? `${competency.category}: ${change(competency.change)}` : competencyCategories.some(row => row.change !== null) ? "Sin mejora positiva" : "Sin datos comparables"}</p></Card>}
     </div>
@@ -307,6 +313,7 @@ export function CourseComparison({ result: source, availableCategories, hideCate
       {chartLevel === "subcategory" ? <SubcategoryRadar rows={chart} courseId={result.courseId} /> : <Card><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Perfil Pre/Post por categoría</h2><Button variant="secondary" size="sm" disabled={chart.length < 3 || !categoryDataAvailable} aria-label="Descargar Perfil Pre/Post por categoría en PNG" onClick={() => { if (radarRef.current) exportChartAsPng(radarRef.current, `curso-${result.courseId}-perfil-pre-post`, 2, momentLegend); }}>Descargar PNG</Button><Button variant="secondary" size="sm" disabled={chart.length < 3 || !categoryDataAvailable} aria-label="Descargar SVG para Canva" onClick={() => { if (radarRef.current) exportChartAsSvg(radarRef.current, `curso-${result.courseId}-perfil-pre-post`, momentLegend); }}>Descargar SVG para Canva</Button></div><div ref={radarRef}>{chart.length >= 3 ? <ResponsiveContainer width="100%" height={300}><RadarChart data={chart}><PolarGrid /><PolarAngleAxis dataKey="axisLabel" /><PolarRadiusAxis domain={[0, 100]} /><Radar name="Pre" dataKey="pre" stroke={brandColors.orange} fill={brandColors.orange} fillOpacity={0.15} /><Radar name="Post" dataKey="post" stroke={brandColors.blue} fill={brandColors.blue} fillOpacity={0.15} /><Legend itemSorter={item => item.value === "Pre" ? 0 : 1} verticalAlign="bottom" align="center" /><Tooltip formatter={value => typeof value === "number" ? percent(value) : value} /></RadarChart></ResponsiveContainer> : <p>Selecciona al menos tres elementos para el radar.</p>}</div></Card>}
       <Card>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Pre/Post por subcategoría</h2><Button variant="secondary" size="sm" disabled={!subcategoryBars.some(row => row.pre !== null || row.post !== null)} onClick={() => { if (subcategoryBarsRef.current) exportChartAsPng(subcategoryBarsRef.current, `curso-${result.courseId}-subcategorias-pre-post`, 2, momentLegend); }}>Descargar PNG</Button><Button variant="secondary" size="sm" disabled={!subcategoryBars.some(row => row.pre !== null || row.post !== null)} aria-label="Descargar SVG para Canva" onClick={() => { if (subcategoryBarsRef.current) exportChartAsSvg(subcategoryBarsRef.current, `curso-${result.courseId}-subcategorias-pre-post`, momentLegend); }}>Descargar SVG para Canva</Button></div>
+        {chartLevel === "category" && <Dropdown label="Filtrar subcategorías por categoría" value={barCategory} options={[{ value: "", label: "Todas las categorías" }, ...allCategories.map(value => ({ value, label: value }))]} onChange={setBarCategory} />}
         <div className="overflow-x-auto"><div ref={subcategoryBarsRef} style={{ minWidth: Math.max(800, subcategoryBars.length * 170) }}>{subcategoryBars.length ? <ResponsiveContainer width="100%" height={400}><BarChart data={subcategoryBars} margin={{ top: 20, right: 30, bottom: 65, left: 5 }}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" interval={0} tick={props => <ChartLabel x={Number(props.x)} y={Number(props.y)} payload={{ value: String(props.payload.value) }} textAnchor="middle" limit={16} />} tickMargin={25} /><YAxis domain={[0, 100]} tickFormatter={value => `${value}%`} /><Tooltip formatter={value => typeof value === "number" ? percent(value) : value} /><Legend verticalAlign="top" /><Bar dataKey="pre" name="Pre" fill={brandColors.orange} /><Bar dataKey="post" name="Post" fill={brandColors.blue} /></BarChart></ResponsiveContainer> : <p>Sin subcategorías disponibles.</p>}</div></div>
       </Card>
       <Card>
