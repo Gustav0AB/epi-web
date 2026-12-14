@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { cqsMappingIssues, CqsMappingSchema } from "@epi/shared";
-import { CqsMappingEditor, emptyCqsMapping } from "../features/surveys/CqsMappingEditor";
+import { CqsMappingEditor, emptyCqsMapping, detectCqsInstructors } from "../features/surveys/CqsMappingEditor";
 import { editableDraft } from "../features/surveys/JotformFormsCatalog";
 
 const questions = ["group", "role", "one", "two", "q1", "q2", "general"].map(externalId => ({ externalId, text: externalId }));
@@ -22,8 +22,29 @@ describe("CQS mapping", () => {
   });
   it("renders the identification fields and detects unsaved mapping edits", () => {
     const html = renderToStaticMarkup(<CqsMappingEditor value={mapping} questions={questions} onChange={() => {}} />);
-    expect(html).toContain("Grupo o curso"); expect(html).not.toContain("Tipo de participante"); expect(html).toContain("Identificación del instructor 2"); expect(html).toContain("Evaluación del curso"); expect(html).toContain("Professional Development"); expect(html).toContain("Usar en el reporte como"); expect(html).toContain("Satisfacción general");
+    expect(html).toContain("Grupo o curso"); expect(html).not.toContain("Tipo de participante"); expect(html).toContain("Identificación del instructor 2"); expect(html).toContain("Identificación del instructor 3"); expect(html).toContain("Evaluación del curso"); expect(html).toContain("Professional Development"); expect(html).toContain("Usar en el reporte como"); expect(html).toContain("Satisfacción general");
     const draft = { siteId: null, type: "LOCAL" as const, instrumentName: "CQS", activityName: "Curso", instrumentKind: "CQS" as const };
     expect(editableDraft({ ...draft, cqsMapping: mapping })).not.toEqual(editableDraft({ ...draft, cqsMapping: emptyCqsMapping() }));
   });
+});
+
+it("detects instructor placeholders in matrix headings without overriding manual decisions", () => {
+ const source = [{externalId:"group",text:"Group"},{externalId:"i2",text:"Instructor 2"},{externalId:"i3",text:"Instructor 3"},
+  {externalId:"q2",text:"Ability to communicate",sourceContext:{matrix:{text:"Rate <strong>{instructor2}</strong>"}}},
+  {externalId:"q3",text:"How was {instructor3}?"},{externalId:"ambiguous",text:"{instructor2} and {instructor3}"}];
+ const draft = {...emptyCqsMapping(),groupQuestion:"group",courseQuestions:["ambiguous"]};
+ const detected = detectCqsInstructors(draft,source);
+ expect(detected.instructors[1]).toEqual({nameQuestion:"i2",questionIds:["q2"]});
+ expect(detected.instructors[2]).toEqual({nameQuestion:"i3",questionIds:["q3"]});
+ expect(detected.courseQuestions).toEqual(["ambiguous"]);
+ expect(detectCqsInstructors(detected,source)).toBe(detected);
+ const removed = {...detected,instructors:detected.instructors.map((item,index) => index===1 ? {...item,questionIds:[]} : item)};
+ expect(detectCqsInstructors(removed,source)).toBe(removed);
+ const noIdentity = detectCqsInstructors({...emptyCqsMapping(),groupQuestion:"group",courseQuestions:["ambiguous"]},source.filter(question => question.externalId !== "i2"));
+ expect(noIdentity.instructors[1]?.questionIds).toEqual([]);
+});
+it("accepts a course quality survey without instructors", () => {
+ const noInstructors = {...emptyCqsMapping(),groupQuestion:"group",courseQuestions:["general"],instructors:[]};
+ expect(CqsMappingSchema.safeParse(noInstructors).success).toBe(true);
+ expect(cqsMappingIssues(noInstructors,questions.map(q => q.externalId))).toEqual([]);
 });

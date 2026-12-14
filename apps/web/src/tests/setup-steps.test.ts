@@ -116,3 +116,9 @@ it("sets a valid question factor without losing its scoring and classification",
   expect(setSetupQuestionFactor(question, 11)).toBe(question);
   expect(setSetupQuestionFactor<SurveySetupQuestion>({ ...question, analysisScoring: [] }, 3).weight).toBeUndefined();
 });
+
+it("shows three consecutive step numbers for CQS without changing learning steps", async () => {
+  const { setupStepNumber } = await import("../features/surveys/setup-steps");
+  expect([1, 3, 5].map(step => setupStepNumber(step as 1 | 3 | 5, "CQS"))).toEqual([1, 2, 3]);
+  expect([1, 2, 3, 4, 5].map(step => setupStepNumber(step as 1 | 2 | 3 | 4 | 5, "LEARNING"))).toEqual([1, 2, 3, 4, 5]);
+});

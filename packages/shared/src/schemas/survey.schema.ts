@@ -128,9 +128,10 @@ export type MatrixDefaults = z.infer<typeof MatrixDefaultsSchema>;
 export const CQS_REPORT_USES = ["overall_satisfaction", "activity_satisfaction", "recommendation", "testimonial", "instructor_satisfaction", "professional_development"] as const;
 export const CqsMappingSchema = z.object({
   groupQuestion: z.string().max(200), participantTypeQuestion: z.string().max(200),
-  instructors: z.array(z.object({ nameQuestion: z.string().max(200), questionIds: z.array(z.string().min(1).max(200)).max(500) })).min(1).max(2),
+  instructors: z.array(z.object({ nameQuestion: z.string().max(200), questionIds: z.array(z.string().min(1).max(200)).max(500) })).max(3),
   courseQuestions: z.array(z.string().min(1).max(200)).max(500),
   professionalDevelopmentQuestions: z.array(z.string().min(1).max(200)).max(500).optional(),
+  autoInstructorReviewedIds: z.array(z.string().min(1).max(200)).max(500).optional(),
   reportUses: z.array(z.object({ questionId: z.string().min(1).max(200), use: z.enum(CQS_REPORT_USES) }).strict()).max(500).optional(),
 }).strict();
 export type CqsMapping = z.infer<typeof CqsMappingSchema>;

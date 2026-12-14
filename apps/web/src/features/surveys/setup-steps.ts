@@ -46,6 +46,10 @@ export function setQuestionSetupReview<T extends SurveySetupQuestion>(question: 
 
 export type SetupStep = 1 | 2 | 3 | 4 | 5;
 
+export function setupStepNumber(step: SetupStep, kind: string) {
+  return kind === "CQS" ? ({ 1: 1, 3: 2, 5: 3 } as Partial<Record<SetupStep, number>>)[step] ?? step : step;
+}
+
 export function canContinueSetup(step: SetupStep, state: {
   generalReady: boolean;
   questionsReady: boolean;

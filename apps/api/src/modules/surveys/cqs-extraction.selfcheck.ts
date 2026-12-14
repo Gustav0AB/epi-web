@@ -19,6 +19,12 @@ assert.equal(extractCqsObservations(definition,[receipt(same)],mapping).review.a
 assert.equal(extractCqsObservations(definition,[receipt(values,{excluded:true}),receipt(values,{contextPending:true}),receipt(values,{moment:"PRE"})],mapping).observations.length,0);
 assert.throws(() => extractCqsObservations(definition, [], { ...mapping, courseQuestions: ["q1"] }));
 assert.throws(() => extractCqsObservations(definition, [], { ...mapping, groupQuestion: "missing" }));
+const thirdDefinition = { ...definition, questions: [...definition.questions, ...["instructor3", "q3"].map(id => ({...definition.questions[0]!, id, externalId: id, text: id}))] };
+const thirdMapping = { ...mapping, instructors: [...mapping.instructors, { nameQuestion: "instructor3", questionIds: ["q3"] }] };
+const third = extractCqsObservations(thirdDefinition, [{ ...receipt([...values, {questionId:"instructor3",value:"María"},{questionId:"q3",value:"Excellent"}]), definition: thirdDefinition }], thirdMapping);
+assert.deepEqual(third.observations[0]!.instructors.map(item => item.name), ["Ana", "Luis", "María"]);
+const noInstructor = { ...mapping, participantTypeQuestion: "", instructors: [] };
+assert.equal(extractCqsObservations(definition, [receipt(values)], noInstructor).observations[0]!.instructors.length, 0);
 const teacherMapping = { ...mapping, participantTypeQuestion: "", courseQuestions: [], professionalDevelopmentQuestions: ["general"] };
 const teacher = extractCqsObservations(definition, [receipt(values)], teacherMapping);
 assert.equal(teacher.observations[0]!.participantType, "Sin especificar");

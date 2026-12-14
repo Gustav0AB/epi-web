@@ -183,6 +183,18 @@ assert.deepEqual(matrixRows[0]!.options, ["Agree", "Neutral", "Disagree"]);
 assert.equal(matrixRows[1]!.sourceContext!.matrix!.rowKey, "1");
 assert.equal(mapJotformQuestions([{ ...matrixSource[1]!, mrows: "Fila A|Fila A" }], []).skipped.length, 1);
 assert.equal(mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Check Box" }], []).scoredQuestions.length, 0);
+const singleSlider = mapJotformQuestions([{ ...matrixSource[1]!, text: "Trip length?", inputType: "Slider", mrows: "" }], []);
+assert.equal(singleSlider.scoredQuestions.filter(q => q.sourceContext?.matrix).length, 1);
+const singleAnswers = expandMatrixAnswers([{ questionId: "opinions", value: ["Agree"] }], singleSlider.scoredQuestions);
+assert.equal(singleAnswers.warnings.length, 0);
+assert.equal(singleAnswers.answers.find(answer => answer.questionId.startsWith("matrix:"))?.value, "Agree");
+assert.ok(expandMatrixAnswers([{ questionId: "opinions", value: ["Agree", "Neutral"] }], singleSlider.scoredQuestions).warnings.length);
+const slider = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Slider" }], []);
+assert.deepEqual(slider.scoredQuestions.filter(q => q.sourceContext?.matrix).map(q => q.options), [["Agree", "Neutral", "Disagree"], ["Agree", "Neutral", "Disagree"]]);
+const emoji = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Emoji Slider", emojiCount: "5", reverseSliderValues: "No" }], []);
+assert.deepEqual(emoji.scoredQuestions.find(q => q.sourceContext?.matrix)?.options, ["1", "2", "3", "4", "5"]);
+assert.equal(mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Emoji Slider", emojiCount: "5", reverseSliderValues: "Yes" }], []).scoredQuestions.length, 0);
+
 const changedMatrix = mapJotformQuestions([{ ...matrixSource[1]!, mrows: "Fila B|Fila A" }], []);
 assert.throws(() => applySetupQuestions(changedMatrix.scoredQuestions, [matrixRows[0]!], 4), /Las filas de la matriz cambiaron/);
 console.log("✓ matrix mapping: stable parent/index identity, grouped source, ambiguity and source drift checks passed");

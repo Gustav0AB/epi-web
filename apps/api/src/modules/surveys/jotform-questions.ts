@@ -86,9 +86,14 @@ export function mapJotformQuestions(questions: JotformQuestion[], catalogLabels:
     if (q.type === "control_head" && q.name) section = { externalId: q.name, text: q.text };
     if (STRUCTURAL_TYPES.has(q.type)) continue;
     if (q.type === "control_matrix" && q.name && (names.get(q.name) ?? 0) === 1) {
-      const rows = splitOptions(q.mrows);
-      const options = splitOptions(q.mcolumns);
-      if (!rows.length || !options.length || rows.length > 400 || new Set(rows).size !== rows.length || new Set(options).size !== options.length || (q.inputType != null && q.inputType !== "Radio Button")) {
+      const sourceRows = splitOptions(q.mrows);
+      const rows = sourceRows.length ? sourceRows : q.inputType === "Slider" && q.text.trim() ? [q.text.trim()] : [];
+      const emojiCount = typeof q.emojiCount === "string" || typeof q.emojiCount === "number" ? Number(q.emojiCount) : NaN;
+      const emoji = q.inputType === "Emoji Slider";
+      const options = emoji && Number.isSafeInteger(emojiCount) && emojiCount >= 2 && emojiCount <= 10
+        ? Array.from({ length: emojiCount }, (_, index) => String(index + 1)) : splitOptions(q.mcolumns);
+      const supported = q.inputType == null || q.inputType === "Radio Button" || q.inputType === "Slider" || emoji && Number.isSafeInteger(emojiCount) && emojiCount >= 2 && emojiCount <= 10 && q.reverseSliderValues === "No";
+      if (!rows.length || !options.length || rows.length > 400 || new Set(rows).size !== rows.length || new Set(options).size !== options.length || !supported) {
         skipped.push({ externalId: q.name, text: q.text, type: q.type, reason: "Matriz sin filas/opciones inequívocas o con tipo de celda no compatible; se conserva el origen para revisión" });
         continue;
       }

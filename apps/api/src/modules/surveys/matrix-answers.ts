@@ -13,6 +13,14 @@ export function expandMatrixAnswers(answers: Answer[], questions: { externalId: 
     const parents = answers.filter(answer => answer.questionId === matrix.externalId);
     if (!parents.length) continue;
     const value = parents[0]!.value;
+    const siblingCount = questions.filter(item => {
+      const source = QuestionSourceContextSchema.safeParse(item.sourceContext);
+      return source.success && source.data.matrix?.externalId === matrix.externalId;
+    }).length;
+    // Jotform represents a slider with a single unlabeled row as a one-item array.
+    if (parents.length === 1 && Array.isArray(value) && value.length === 1 && siblingCount === 1 && matrix.rowLabel === matrix.text.trim() && !expanded.some(answer => answer.questionId === question.externalId)) {
+      expanded.push({ questionId: question.externalId, value: value[0]! }); continue;
+    }
     if (parents.length !== 1 || value === null || typeof value !== "object" || Array.isArray(value) || expanded.some(answer => answer.questionId === question.externalId)) {
       warnings.push(`Respuesta de matriz ambigua: ${matrix.text}`); continue;
     }
