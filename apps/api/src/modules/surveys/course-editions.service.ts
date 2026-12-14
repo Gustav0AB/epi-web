@@ -493,7 +493,7 @@ export async function publishCourseEdition(courseId: string, input: unknown, use
 }
 
 export async function courseComplementResults(courseId: string, definitionId: string, userId: string) {
- const {scope}=await access(userId);
+ const {actor,scope}=await access(userId);
  return prisma.$transaction(async tx=>{
   const course=await readCourse(courseId,scope,tx);const allowed=await relations(course,tx);
   if(!allowed.has(definitionId))throw fail("Vincula primero el instrumento a esta edición",404);
@@ -501,7 +501,7 @@ export async function courseComplementResults(courseId: string, definitionId: st
   if(!definition)throw fail("Instrumento complementario no disponible",404);
   const rows=await tx.submission.findMany({where:{surveyDefinitionId:definitionId,courseMembership:{application:{courseId}}},include:responseInclude,orderBy:{id:"asc"}});
   const primary=await calculateCourseResults(courseId,{},scope,tx);
-  return complementaryResults(primary,definition,rows.map(row=>({definition,rawJsonData:row.rawJsonData,moment:row.surveyMoment,excluded:row.reviewExcluded,contextPending:responseDto(course,row,allowed).issues.some(issue=>issue!=="Respuesta excluida")})));
+  return complementaryResults(primary,definition,rows.map(row=>({definition,rawJsonData:row.rawJsonData,moment:row.surveyMoment,excluded:row.reviewExcluded,contextPending:responseDto(course,row,allowed).issues.some(issue=>issue!=="Respuesta excluida")})), ["SYSTEM_ADMIN", "ORG_ADMIN"].includes(actor.role));
  },{isolationLevel:"RepeatableRead",timeout:30000});
 }
 

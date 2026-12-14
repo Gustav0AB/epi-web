@@ -37,3 +37,12 @@ const primary = { courseId: "course", name: "Curso", primaryDefinitionId: "learn
 const quality = complementaryResults(primary, qualityDefinition, [receipt(values)]);
 assert.deepEqual(quality.distributions.map(q => [q.text, q.cqsRole]), [["q1", "course"], ["general", "professionalDevelopment"]]);
 assert.equal(quality.distributions.find(q => q.text === "general")!.answered, 1);
+
+const commentsDefinition = { ...qualityDefinition, questions: qualityDefinition.questions.map(q => q.id === "general" ? { ...q, type: "OPEN_TEXT", options: [] } : q) };
+const commentsReceipt = [{ ...receipt(values), definition: commentsDefinition }];
+const hiddenComments = complementaryResults(primary, commentsDefinition, commentsReceipt);
+assert.equal(hiddenComments.distributions.find(q => q.id === "general")!.answered, 1);
+assert.deepEqual(hiddenComments.distributions.find(q => q.id === "general")!.comments, []);
+assert.equal(hiddenComments.distributions.find(q => q.id === "general")!.commentsAvailable, false);
+const visibleComments = complementaryResults(primary, commentsDefinition, commentsReceipt, true);
+assert.deepEqual(visibleComments.distributions.find(q => q.id === "general")!.comments, ["5"]);
