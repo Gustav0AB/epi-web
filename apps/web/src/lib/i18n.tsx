@@ -28,14 +28,30 @@ const I18nContext = createContext<I18nValue>({
   t: (k) => DICT.es[k],
 });
 
+export function resolveInitialLanguage(saved: string | null, languages: readonly string[]): Lang {
+  if (saved === "es" || saved === "en") return saved;
+  for (const language of languages) {
+    const base = language.toLowerCase().split(/[-_]/)[0];
+    if (base === "es" || base === "en") return base;
+  }
+  return "es";
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>(
-    () => { setErrorLanguage("es"); return "es"; }
+    () => {
+      let saved: string | null = null;
+      try { saved = localStorage.getItem("lang"); } catch { /* Browser storage may be unavailable. */ }
+      const languages = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
+      const initial = resolveInitialLanguage(saved, languages.filter((language): language is string => Boolean(language)));
+      setErrorLanguage(initial);
+      return initial;
+    }
   );
   const setLang = (l: Lang) => {
     if (l !== "es" && l !== "en") return;
     setErrorLanguage(l);
-    localStorage.setItem("lang", l);
+    try { localStorage.setItem("lang", l); } catch { /* Keep the current session usable. */ }
     setLangState(l);
   };
   const t = (key: I18nKey) => DICT[lang][key] ?? DICT.es[key];

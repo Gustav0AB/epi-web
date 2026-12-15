@@ -10,7 +10,7 @@ import { LoginOcean } from "./LoginOcean";
 export function LoginPage() {
   const { login, isAuthenticated, isLoading, error, errorCode, clearError } = useAuthStore();
   const { t, lang, setLang, errorMessage } = useI18n();
-  const [animationEnabled, setAnimationEnabled] = useState(true);
+  const [animationEnabled, setAnimationEnabled] = useState(false);
   return <div className="login-page flex min-h-screen flex-col items-center justify-center bg-gray-50 px-4 pb-4 pt-16">
     {!isAuthenticated && animationEnabled && <LoginOcean />}
     <div className="absolute left-4 right-4 top-4 flex flex-wrap items-center justify-end gap-2 sm:left-auto">
