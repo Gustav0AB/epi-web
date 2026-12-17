@@ -6,9 +6,11 @@ import { useI18n, type I18nKey } from "../lib/i18n";
 import MenuIcon from "@mui/icons-material/Menu";
 import MenuOpenIcon from "@mui/icons-material/MenuOpen";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
-import PollOutlinedIcon from "@mui/icons-material/PollOutlined";
-import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
-import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
+import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
+import TimelineOutlinedIcon from "@mui/icons-material/TimelineOutlined";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
+import QueryStatsOutlinedIcon from "@mui/icons-material/QueryStatsOutlined";
 import CorporateFareOutlinedIcon from "@mui/icons-material/CorporateFareOutlined";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -29,11 +31,11 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { to: "/home", label: "nav.home", kind: "functionality", featureKey: FEATURE_KEYS.HOME, icon: <HomeOutlinedIcon className="shrink-0" /> },
-  { to: "/courses", label: "nav.courses", kind: "functionality_any", featureKeys: [FEATURE_KEYS.SURVEYS, FEATURE_KEYS.OPEN_QUESTIONS], icon: <PollOutlinedIcon className="shrink-0" /> },
-  { to: "/followup", label: "nav.followup", kind: "functionality", featureKey: FEATURE_KEYS.SURVEYS, icon: <PollOutlinedIcon className="shrink-0" /> },
-  { to: "/instructors", label: "nav.instructors", kind: "functionality", featureKey: FEATURE_KEYS.SURVEYS, icon: <PollOutlinedIcon className="shrink-0" /> },
-  { to: "/instruments", label: "nav.instruments", kind: "admin_tier", icon: <TuneOutlinedIcon className="shrink-0" /> },
-  { to: "/reports", label: "nav.reports", kind: "published", icon: <AssessmentOutlinedIcon className="shrink-0" /> },
+  { to: "/courses", label: "nav.courses", kind: "functionality_any", featureKeys: [FEATURE_KEYS.SURVEYS, FEATURE_KEYS.OPEN_QUESTIONS], icon: <SchoolOutlinedIcon className="shrink-0" /> },
+  { to: "/followup", label: "nav.followup", kind: "functionality", featureKey: FEATURE_KEYS.SURVEYS, icon: <TimelineOutlinedIcon className="shrink-0" /> },
+  { to: "/instructors", label: "nav.instructors", kind: "functionality", featureKey: FEATURE_KEYS.SURVEYS, icon: <GroupsOutlinedIcon className="shrink-0" /> },
+  { to: "/instruments", label: "nav.instruments", kind: "admin_tier", icon: <AssignmentOutlinedIcon className="shrink-0" /> },
+  { to: "/reports", label: "nav.reports", kind: "published", icon: <QueryStatsOutlinedIcon className="shrink-0" /> },
   { to: "/organization-management", label: "nav.organizationManagement", kind: "admin_tier", icon: <CorporateFareOutlinedIcon className="shrink-0" /> },
   { to: "/audit-log", label: "nav.auditLog", kind: "system_admin", icon: <HistoryOutlinedIcon className="shrink-0" /> },
 ];
