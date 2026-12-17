@@ -10,7 +10,7 @@ export function cqsProvisional(use: string, options: { value: string; count: num
   if (use === "recommendation") {
     const recognized = ["yes", "sí", "si", "no", "maybe", "tal vez", "quizás", "quizas"];
     if (!labels.every(value => recognized.includes(value)) || !labels.some(value => ["yes", "sí", "si"].includes(value)) || !labels.includes("no")) return null;
-    positive = ["yes", "sí", "si"]; rule = "Respuestas Sí / respuestas válidas × 100";
+    positive = ["yes", "sí", "si"]; rule = "Respuestas Sí / (Sí + No) × 100";
   } else if (labels.includes("4") && labels.includes("5") && labels.every(value => ["1", "2", "3", "4", "5"].includes(value))) {
     positive = ["4", "5"]; rule = "Respuestas 4 o 5 / respuestas válidas × 100";
   } else {
@@ -18,7 +18,7 @@ export function cqsProvisional(use: string, options: { value: string; count: num
     if (!labels.every(value => recognized.includes(value)) || !labels.some(value => ["excellent", "excelente"].includes(value)) || !labels.some(value => ["average", "promedio"].includes(value))) return null;
     positive = ["excellent", "excelente", "above average", "por encima del promedio"]; rule = "Excelente o superior al promedio / respuestas válidas × 100";
   }
-  const total = options.reduce((sum, item) => sum + item.count, 0);
+  const total = options.reduce((sum, item) => sum + (use === "recommendation" && !["yes", "sí", "si", "no"].includes(normalize(item.value)) ? 0 : item.count), 0);
   const favorable = options.reduce((sum, item) => sum + (positive.includes(normalize(item.value)) ? item.count : 0), 0);
   return { favorable, total, percentage: total ? favorable / total * 100 : null, rule, provisional: true as const };
 }

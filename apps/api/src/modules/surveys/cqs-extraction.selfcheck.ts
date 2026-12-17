@@ -46,3 +46,13 @@ assert.deepEqual(hiddenComments.distributions.find(q => q.id === "general")!.com
 assert.equal(hiddenComments.distributions.find(q => q.id === "general")!.commentsAvailable, false);
 const visibleComments = complementaryResults(primary, commentsDefinition, commentsReceipt, true);
 assert.deepEqual(visibleComments.distributions.find(q => q.id === "general")!.comments, ["5"]);
+
+const quoteDefinition = { ...definition, cqsMapping: { ...mapping, participantTypeQuestion: "role", participantNameQuestion: "name", courseQuestions: ["quote"], reportUses: [{ questionId: "quote", use: "testimonial" }] }, questions: [...definition.questions, { ...definition.questions[0]!, id: "name", externalId: "name", text: "Your Name", type: "OPEN_TEXT" }, { ...definition.questions[0]!, id: "quote", externalId: "quote", text: "Experience", type: "OPEN_TEXT" }] };
+const quoteReceipts = [
+ { ...receipt([...values, { questionId: "name", value: "Ana" }, { questionId: "quote", value: "Primera cita" }]), definition: quoteDefinition, submissionId: "one" },
+ { ...receipt([...values, { questionId: "name", value: "Luis" }, { questionId: "quote", value: "Segunda cita" }]), definition: quoteDefinition, submissionId: "two" },
+ { ...receipt([...values, { questionId: "name", value: "Excluida" }, { questionId: "quote", value: "No visible" }], { excluded: true }), definition: quoteDefinition, submissionId: "three" },
+];
+const quotes = complementaryResults(primary, quoteDefinition, quoteReceipts, true).testimonials;
+assert.deepEqual(quotes, [{ submissionId: "one", questionId: "quote", name: "Ana", text: "Primera cita" }, { submissionId: "two", questionId: "quote", name: "Luis", text: "Segunda cita" }]);
+assert.equal(complementaryResults(primary, quoteDefinition, quoteReceipts, false).testimonials, undefined);

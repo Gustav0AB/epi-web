@@ -51,7 +51,8 @@ describe("E6 course draft and existing templates", () => {
   const html = renderToStaticMarkup(<ReportRenderer {...output} editContent={() => {}} editImage={() => {}} />);
   expect(html).toContain('type="file"'); expect(html).toContain('aria-label="Fotografía de portada"');
   expect(html).toContain('aria-label="Testimonio"'); expect(html).toContain('aria-label="Pie de foto"');
-  for (const field of ["Testimonio", "Recomendación", "Impactos de conservación", "Pie de foto", "Impact Spotlight"]) expect(html).toContain(`aria-label="Confirmar ${field}"`);
+  for (const field of ["Testimonio", "Recomendación", "Impactos de conservación", "Pie de foto"]) expect(html).toContain(`aria-label="Confirmar ${field}"`);
+  expect(html).toContain("Impact Spotlight: Scientific Method"); expect(html).not.toContain('aria-label="Confirmar Impact Spotlight"');
   const image = "data:image/png;base64,iVBORw0KGgoAAA==";
   expect(CourseReportDraftSchema.safeParse({ ...draft, textContent: { heroPhotoUrl: image } }).success).toBe(true);
   expect(buildCourseReportPreview(result, { ...draft, textContent: { heroPhotoUrl: image } }).data.texts.heroPhotoUrl).toBe(image);

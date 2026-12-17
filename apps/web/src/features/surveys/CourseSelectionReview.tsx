@@ -1,3 +1,5 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { Skeleton } from "@epi/ui";
 import { CourseQualityResults } from "./CourseQualityResults";
 import { classifyCourseQuestions, comparableCourseResults } from "./course-other-questions";
@@ -18,6 +20,9 @@ import { surveyApi } from "./api";
 type Props = { groups: SurveyGroupSearchRow[]; sites: SiteDto[]; onBack: () => void };
 
 export function CourseSelectionReview({ groups, sites, onBack }: Props) {
+  const { t: translateScreen } = useScreenTranslations();
+  const { t } = useI18n();
+  const [deleting, setDeleting] = useState<CourseSubmissionDto | null>(null);
   const role = useAuthStore(state => state.currentUser?.role);
   const navigate = useNavigate();
   const [courseId, setCourseId] = useState(groups.find(group => group.courseId)?.courseId);
@@ -113,6 +118,13 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
       setError(error instanceof Error ? error.message : "No se pudo corregir el momento");
     } finally { setSaving(false); }
   }
+  async function deleteResponse() {
+    if (!deleting) return;
+    setSaving(true); setError(null);
+    try { await surveyApi.deleteCourseSubmission(deleting.id, deleting.contextRevision); setDeleting(null); setRevision(value => value + 1); }
+    catch (error) { setError(error instanceof Error ? error.message : "No se pudo eliminar la respuesta"); setDeleting(null); setRevision(value => value + 1); }
+    finally { setSaving(false); }
+  }
   async function saveMainSchool() {
     if (!courseId || !result) return;
     setSaving(true); setError(null);
@@ -151,37 +163,40 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
         </div>
         {selectionTooLarge && <p role="alert" className="mt-2 text-danger">La selección contiene {responses.length} envíos; el máximo para confirmar un curso es 2,000. Reduce la selección y vuelve a intentarlo.</p>}
         <p className="mt-2 text-sm">{confirmed ? "Curso revisado. Puedes continuar con las categorías y los resultados." : "El total inicial corresponde a Pre. Se guarda al confirmar el curso."}</p>
-        <h2 className="mt-4 font-semibold">Información general</h2>
+        <h2 className="mt-4 font-semibold">{translateScreen("surveySetup.step1")}</h2>
         <dl className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div><dt className="text-sm text-gray-500">Escuela principal / tipo de curso</dt><dd>{confirmed ? result?.school ?? <Skeleton lines={1} /> : isOpenPublic ? "Abierto al público" : mainSchool || "Selecciona al confirmar"}</dd>{confirmed && !completed && result && <Button size="sm" variant="secondary" disabled={saving || loading} onClick={() => { setMainSchool(result.isOpenPublic ? "" : result.school); setEditOpenPublic(result.isOpenPublic ?? false); setSchoolEditOpen(true); }}>Corregir tipo o escuela</Button>}</div><div><dt className="text-sm text-gray-500">Otras escuelas participantes</dt><dd>{schools.filter(name => name !== (confirmed ? result?.school : isOpenPublic ? "" : mainSchool)).join(", ") || "Ninguna"}</dd></div>
-          <div><dt className="text-sm text-gray-500">Sitio</dt><dd>{[...new Set(groups.map(group => sites.find(site => site.id === group.siteId)?.name ?? "Sin sitio"))].join(", ")}</dd></div>
+          <div><dt className="text-sm text-gray-500">{translateScreen("interface.long0")}</dt><dd>{confirmed ? result?.school ?? <Skeleton lines={1} /> : isOpenPublic ? "Abierto al público" : mainSchool || "Selecciona al confirmar"}</dd>{confirmed && !completed && result && <Button size="sm" variant="secondary" disabled={saving || loading} onClick={() => { setMainSchool(result.isOpenPublic ? "" : result.school); setEditOpenPublic(result.isOpenPublic ?? false); setSchoolEditOpen(true); }}>Corregir tipo o escuela</Button>}</div><div><dt className="text-sm text-gray-500">Otras escuelas participantes</dt><dd>{schools.filter(name => name !== (confirmed ? result?.school : isOpenPublic ? "" : mainSchool)).join(", ") || "Ninguna"}</dd></div>
+          <div><dt className="text-sm text-gray-500">{translateScreen("reports.site")}</dt><dd>{[...new Set(groups.map(group => sites.find(site => site.id === group.siteId)?.name ?? "Sin sitio"))].join(", ")}</dd></div>
           <div><dt className="text-sm text-gray-500">Fechas</dt><dd>{[...new Set(groups.flatMap(group => group.dates ?? [group.date]))].sort().join(", ")}</dd></div>
-          <div><dt className="text-sm text-gray-500">Envíos incluidos</dt><dd>Pre {pre} · Post {post}</dd></div>
-          {result && <><div><dt className="text-sm text-gray-500">Revisión</dt><dd>{result.revision}</dd></div><div><dt className="text-sm text-gray-500">Último cálculo</dt><dd>{new Date(result.calculatedAt).toLocaleString("es")}</dd></div><div><dt className="text-sm text-gray-500">Excluidos / por revisar</dt><dd>{result.excludedReceipts} / {result.contextPendingReceipts + result.sourcePendingReceipts}</dd></div></>}
+          <div><dt className="text-sm text-gray-500">{translateScreen("interface.long1")}</dt><dd>Pre {pre} · Post {post}</dd></div>
+          {result && <><div><dt className="text-sm text-gray-500">{translateScreen("surveyGroups.review")}</dt><dd>{result.revision}</dd></div><div><dt className="text-sm text-gray-500">Último cálculo</dt><dd>{new Date(result.calculatedAt).toLocaleString("es")}</dd></div><div><dt className="text-sm text-gray-500">Excluidos / por revisar</dt><dd>{result.excludedReceipts} / {result.contextPendingReceipts + result.sourcePendingReceipts}</dd></div></>}
         </dl>
         <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
           <Button disabled={confirmed || loading || saving || selectionTooLarge || !pre || !post || !Number.isSafeInteger(Number(participants)) || Number(participants) < 1} onClick={() => setConfirmOpen(true)}>{completed ? "Curso completado" : confirmed ? "Curso revisado" : "Confirmar curso"}</Button>
-          {confirmed && !completed && (role === "system_admin" || role === "org_admin") && <Button disabled={loading || saving || !publicationPreview || !storedDraft} onClick={() => setCompleteOpen(true)}>Completar y publicar</Button>}
-          {publicationPreview && <><Button variant="ghost" onClick={() => setDetails("warnings")}>Advertencias</Button><Button variant="ghost" onClick={() => setDetails("methodology")}>Metodología y trazabilidad</Button></>}
+          {confirmed && !completed && (role === "system_admin" || role === "org_admin") && <Button disabled={loading || saving || !publicationPreview || !storedDraft} onClick={() => setCompleteOpen(true)}>{translateScreen("interface.extra30")}</Button>}
+          {publicationPreview && <><Button variant="ghost" onClick={() => setDetails("warnings")}>{translateScreen("interface.extra29")}</Button><Button variant="ghost" onClick={() => setDetails("methodology")}>{translateScreen("interface.extra6")}</Button></>}
         </div>
       </Card>
     <div role="tablist" aria-label="Evaluaciones" className="flex flex-wrap gap-2 border-b border-gray-200">
-      {([["learning", "Evaluación de aprendizaje"], ["other", "Otras preguntas"], ["data", "Revisión de datos"], ["quality", "Evaluación de calidad"]] as const).map(([id, title]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tabClass(tab === id)} onClick={() => setTab(id)}>{title}</button>)}
+      {([["learning", t("review.learning")], ["other", t("review.other")], ["data", t("review.data")], ["quality", t("review.quality")]] as const).map(([id, title]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tabClass(tab === id)} onClick={() => setTab(id)}>{title}</button>)}
     </div>
     {error && <div role="alert"><p className="text-danger">{error}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>Recargar respuestas</Button></div>}
     {tab === "data" && <>
-      <Card><h2 className="font-semibold">Revisión de datos · {responses.length} envíos{blanks > 0 ? ` · ${blanks} respuestas vacías` : ""}</h2><div className="mt-4"><p className="mb-3 text-sm">Cada fila corresponde a un envío completo de la encuesta. Abre sus preguntas y respuestas para comprobar lo contestado. Revisa las escuelas, fechas, momentos y total de alumnos; después utiliza Confirmar curso para guardar tu revisión.</p>
-        {blanks > 0 && <div className="mb-3"><p role="status" className="text-amber-700">Hay {blanks} respuestas sin contestar entre los campos guardados de los envíos incluidos. Este conteo también puede incluir preguntas informativas.</p><Button variant="ghost" size="sm" onClick={() => setAnswerReview({ submissionId: null, onlyBlanks: true })}>Ver cuáles preguntas quedaron vacías</Button><p className="text-sm">Las exclusiones y la redistribución de las preguntas evaluables se detallan en Advertencias del cálculo.</p></div>}
+      <Card><h2 className="font-semibold">Revisión de datos · {responses.length} envíos{blanks > 0 ? ` · ${blanks} respuestas vacías` : ""}</h2><div className="mt-4"><p className="mb-3 text-sm">{translateScreen("interface.long5")}</p>
+        {blanks > 0 && <div className="mb-3"><p role="status" className="text-amber-700">Hay {blanks} respuestas sin contestar entre los campos guardados de los envíos incluidos. Este conteo también puede incluir preguntas informativas.</p><Button variant="ghost" size="sm" onClick={() => setAnswerReview({ submissionId: null, onlyBlanks: true })}>{translateScreen("interface.long2")}</Button><p className="text-sm">{translateScreen("interface.long3")}</p></div>}
         {warnings.size > 0 && <p role="status" className="mb-3 text-sm text-amber-700">Hay {warnings.size} envíos con posibles incidencias. Revisa sus fechas y momentos; estos avisos no cambian ni excluyen respuestas.</p>}
-        <p className="mb-3 text-sm text-gray-500">Se muestra la fecha original de envío; si falta, se indica la fecha de recepción. Para Pre y Post por separado se señalan fechas distintas al día de envío más frecuente; si hay empate, se señalan todas para revisión. También se avisan fechas fuera de orden. Si falta la fecha original, la fecha de recepción se muestra, pero no se usa para comparar días. Los posibles duplicados requieren un identificador de participante.</p>
+        <p className="mb-3 text-sm text-gray-500">{translateScreen("interface.long4")}</p>
         <Table rows={responses} keyExtractor={row => row.id} loading={loading} pageSize={10} columns={[
-          { key: "submission", header: "Envío", render: row => `Envío ${responses.indexOf(row) + 1}` },
-          { key: "submittedAt", header: "Fecha", render: row => { const original = submittedDay(row.submittedAt); if (original) { const [year, month, day] = original.split("-"); const time = /^[0-9-]{10}[T ]([0-9]{2}:[0-9]{2})/.exec(row.submittedAt ?? "")?.[1]; return <span title="Fecha original de envío">{`${day}/${month}/${year}`}{time && <small className="block text-gray-500">{time}</small>}</span>; } const date = new Date(row.receivedAt); return Number.isNaN(date.getTime()) ? "Sin fecha" : <span title="Fecha de recepción">{date.toLocaleDateString("es-MX")}<small className="block text-gray-500">Recepción</small></span>; } },
-          { key: "school", header: "Escuela", render: row => row.confirmedContext?.school ?? row.schoolContext?.school ?? "Sin escuela" },
-          { key: "moment", header: "Momento", render: row => <Dropdown aria-label={`Momento del envío ${responses.indexOf(row) + 1}`} disabled={completed || saving || loading} value={row.surveyMoment} options={[{ value: "PRE", label: "Pre" }, { value: "POST", label: "Post" }, { value: "original", label: "Restaurar momento original" }]} onChange={value => void correctMoment(row, value)} /> },
+          { key: "submission", header: t("review.submission"), render: row => `${t("review.submission")} ${responses.indexOf(row) + 1}` },
+          { key: "submissionId", header: "Submission ID", render: row => row.jotformSubmissionId },
+          { key: "age", header: t("review.age"), render: row => row.age ?? t("review.missing") },
+          { key: "submittedAt", header: t("review.date"), render: row => { const original = submittedDay(row.submittedAt); if (original) { const [year, month, day] = original.split("-"); const time = /^[0-9-]{10}[T ]([0-9]{2}:[0-9]{2})/.exec(row.submittedAt ?? "")?.[1]; return <span title={translateScreen("interface.extra25")}>{`${day}/${month}/${year}`}{time && <small className="block text-gray-500">{time}</small>}</span>; } const date = new Date(row.receivedAt); return Number.isNaN(date.getTime()) ? "Sin fecha" : <span title="Fecha de recepción">{date.toLocaleDateString("es-MX")}<small className="block text-gray-500">Recepción</small></span>; } },
+          { key: "school", header: t("review.school"), render: row => row.confirmedContext?.school ?? row.schoolContext?.school ?? "Sin escuela" },
+          { key: "moment", header: t("review.moment"), render: row => <Dropdown aria-label={`Momento del envío ${responses.indexOf(row) + 1}`} disabled={completed || saving || loading} value={row.surveyMoment} options={[{ value: "PRE", label: "Pre" }, { value: "POST", label: "Post" }, { value: "original", label: translateScreen("interface.extra28") }]} onChange={value => void correctMoment(row, value)} /> },
           { key: "review", header: "Origen del momento", render: row => row.reviewMoment ? "Corregido manualmente" : "Formulario" },
-          { key: "warnings", header: "Revisión", render: row => row.reviewExcluded ? "Excluido" : warnings.get(row.id)?.map(message => <p key={message} className="text-sm text-amber-700">{message}</p>) ?? "Sin avisos" },
-          { key: "answers", header: "Preguntas y respuestas", render: row => <Button variant="secondary" size="sm" onClick={() => setAnswerReview({ submissionId: row.id, onlyBlanks: false })}>Revisar {row.answers.length} respuestas</Button> },
+          { key: "warnings", header: translateScreen("surveyGroups.review"), render: row => row.reviewExcluded ? "Excluido" : warnings.get(row.id)?.map(message => <p key={message} className="text-sm text-amber-700">{message}</p>) ?? "Sin avisos" },
+          { key: "answers", header: t("review.answers"), render: row => <Button variant="secondary" size="sm" onClick={() => setAnswerReview({ submissionId: row.id, onlyBlanks: false })}>{t("review.view")} ({row.answers.length})</Button> },
+          ...(!completed && (role === "system_admin" || role === "org_admin") ? [{ key: "delete", header: "", render: (row: CourseSubmissionDto) => <Button variant="secondary" size="sm" disabled={saving || loading} onClick={() => setDeleting(row)}>{t("review.remove")}</Button> }] : []),
         ]} />
       </div></Card>
     </>}
@@ -189,34 +204,35 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
       {resultError && <div role="alert"><p className="text-danger">{resultError}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>Recargar resultados</Button></div>}
       {confirmed && !result && !resultError && <Skeleton />}
       {result && <>
-        {oneMomentCategories.size > 0 && <p className="text-sm">Las categorías con respuestas de un solo momento y Other aparecen en Otras preguntas. El índice de esta vista usa solo las categorías comparables y sus pesos proporcionales.</p>}
+        {oneMomentCategories.size > 0 && <p className="text-sm">{translateScreen("interface.long6")}</p>}
         <CourseCategorySelector available={availableCategories.filter(category => !oneMomentCategories.has(category))} included={includedCategories.filter(category => !oneMomentCategories.has(category))} onChange={categories => setIncludedCategories([...categories, ...includedCategories.filter(category => oneMomentCategories.has(category))])} disabled={saving || completed} />
-        {!includedCategories.length && <p role="alert" className="text-danger">Selecciona al menos una categoría para guardar o publicar.</p>}
-        {!completed && <Button variant="secondary" disabled={saving || !publicationPreview || !storedDraft} onClick={() => void saveCategories()}>Guardar categorías del curso</Button>}
+        {!includedCategories.length && <p role="alert" className="text-danger">{translateScreen("interface.long7")}</p>}
+        {!completed && <Button variant="secondary" disabled={saving || !publicationPreview || !storedDraft} onClick={() => void saveCategories()}>{translateScreen("interface.long8")}</Button>}
         {comparablePreview && <CourseResultsView result={{ ...comparablePreview, questions: comparablePreview.questions.filter(question => !otherQuestions.some(item => item.id === question.id)) }} availableCategories={availableCategories.filter(category => !oneMomentCategories.has(category))} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
       </>}
-    </> : tab === "other" && confirmed && !result && !resultError ? <Skeleton /> : tab === "other" ? <Card><h2 className="font-semibold">Otras preguntas</h2><p className="my-3 text-sm">Incluye preguntas informativas, Other y preguntas o categorías con respuestas en un solo momento. El momento refleja las respuestas recibidas, no necesariamente la configuración del formulario.</p><Table rows={otherQuestions} pageSize={10} keyExtractor={row => `${row.definitionId}-${row.id}`} emptyText="No hay preguntas en esta clasificación." columns={[{ key: "text", header: "Pregunta", render: row => jotformDisplayText(row.text) }, { key: "type", header: "Tipo", render: row => row.role === "INFORMATIONAL" || row.type === "OPEN_TEXT" ? "Informativa (sin puntaje)" : ({ LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta correcta", FREQUENCY: "Frecuencia" } as Record<string, string>)[row.type] ?? row.type }, { key: "count", header: "Respuestas recibidas", render: row => row.pre + row.post }, { key: "moment", header: "Momento", render: row => row.pre && row.post ? `Pre: ${row.pre} · Post: ${row.post}` : row.pre ? `Pre: ${row.pre}` : row.post ? `Post: ${row.post}` : "Sin respuestas" }]} /></Card> : tab === "quality" ? <CourseQualityResults courseId={courseId} /> : null}
+    </> : tab === "other" && confirmed && !result && !resultError ? <Skeleton /> : tab === "other" ? <Card><h2 className="font-semibold">{translateScreen("review.other")}</h2><p className="my-3 text-sm">{translateScreen("interface.long9")}</p><Table rows={otherQuestions} pageSize={10} keyExtractor={row => `${row.definitionId}-${row.id}`} emptyText="No hay preguntas en esta clasificación." columns={[{ key: "text", header: translateScreen("jotformCatalog.question"), render: row => jotformDisplayText(row.text) }, { key: "type", header: translateScreen("scoring.table.type"), render: row => row.role === "INFORMATIONAL" || row.type === "OPEN_TEXT" ? "Informativa (sin puntaje)" : ({ LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta correcta", FREQUENCY: "Frecuencia" } as Record<string, string>)[row.type] ?? row.type }, { key: "count", header: "Respuestas recibidas", render: row => row.pre + row.post }, { key: "moment", header: translateScreen("review.moment"), render: row => row.pre && row.post ? `Pre: ${row.pre} · Post: ${row.post}` : row.pre ? `Pre: ${row.pre}` : row.post ? `Post: ${row.post}` : "Sin respuestas" }]} /></Card> : tab === "quality" ? <CourseQualityResults courseId={courseId} completed={completed} onChanged={() => setRevision(value => value + 1)} /> : null}
+    <Modal open={deleting !== null} title={t("review.deleteTitle")} onClose={() => { if (!saving) setDeleting(null); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setDeleting(null)}>{t("review.cancel")}</Button><Button loading={saving} onClick={() => void deleteResponse()}>{t("review.remove")}</Button></>}><p>{t("review.deletePrompt")}</p><p>Submission ID: {deleting?.jotformSubmissionId}</p></Modal>
     <Modal open={answerReview !== null} width="60rem" title={answerReview?.onlyBlanks ? "Preguntas sin contestar" : "Preguntas y respuestas del envío"} onClose={() => setAnswerReview(null)}>
       <CourseAnswerReview submissions={responses} submissionId={answerReview?.submissionId ?? null} onlyBlanks={answerReview?.onlyBlanks ?? false} />
     </Modal>
-    <Modal open={completeOpen} width="60rem" title="Completar y publicar curso" onClose={() => { if (!saving) setCompleteOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setCompleteOpen(false)}>Cancelar</Button><Button loading={saving} onClick={() => void complete()}>Completar y publicar</Button></>}>
-      <p className="font-semibold">Categorías que se publicarán</p><p>{includedCategories.join(", ") || "Ninguna"}</p>
-      <p className="mt-3 font-semibold">Categorías excluidas de esta publicación</p><p>{availableCategories.filter(category => !includedCategories.includes(category)).join(", ") || "Ninguna"}</p>
-      <p className="my-3">Esta selección se guardará para preparar el reporte. Podrás revisar los resultados y agregar contenido antes de publicar.</p>
-      <p>La publicación final validará cobertura, reglas y datos pendientes; todavía no se publicará información.</p>
+    <Modal open={completeOpen} width="60rem" title="Completar y publicar curso" onClose={() => { if (!saving) setCompleteOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setCompleteOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button loading={saving} onClick={() => void complete()}>{translateScreen("interface.extra30")}</Button></>}>
+      <p className="font-semibold">{translateScreen("interface.long10")}</p><p>{includedCategories.join(", ") || "Ninguna"}</p>
+      <p className="mt-3 font-semibold">{translateScreen("interface.long11")}</p><p>{availableCategories.filter(category => !includedCategories.includes(category)).join(", ") || "Ninguna"}</p>
+      <p className="my-3">{translateScreen("interface.long12")}</p>
+      <p>{translateScreen("interface.long13")}</p>
     </Modal>
-    <Modal open={schoolEditOpen} title="Corregir tipo o escuela principal" onClose={() => { if (!saving) setSchoolEditOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setSchoolEditOpen(false)}>Cancelar</Button><Button loading={saving} disabled={(!editOpenPublic && !schools.includes(mainSchool)) || (editOpenPublic === Boolean(result?.isOpenPublic) && (editOpenPublic || mainSchool === result?.school))} onClick={() => void saveMainSchool()}>Guardar corrección</Button></>}>
-      <Dropdown label="Tipo de curso" value={editOpenPublic ? "public" : "school"} options={[{ value: "school", label: "Escuela / grupo" }, { value: "public", label: "Abierto al público" }]} onChange={value => setEditOpenPublic(value === "public")} />
-      {!editOpenPublic && <Dropdown label="Escuela principal" value={mainSchool} options={[{ value: "", label: "Selecciona una escuela detectada" }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />}
-      <p>Las respuestas originales y los reportes ya publicados se conservan. La corrección quedará registrada.</p>
+    <Modal open={schoolEditOpen} title="Corregir tipo o escuela principal" onClose={() => { if (!saving) setSchoolEditOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setSchoolEditOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button loading={saving} disabled={(!editOpenPublic && !schools.includes(mainSchool)) || (editOpenPublic === Boolean(result?.isOpenPublic) && (editOpenPublic || mainSchool === result?.school))} onClick={() => void saveMainSchool()}>{translateScreen("interface.long14")}</Button></>}>
+      <Dropdown label={translateScreen("courses.screen16")} value={editOpenPublic ? "public" : "school"} options={[{ value: "school", label: translateScreen("courses.screen14") }, { value: "public", label: translateScreen("courses.screen17") }]} onChange={value => setEditOpenPublic(value === "public")} />
+      {!editOpenPublic && <Dropdown label={translateScreen("interface.extra31")} value={mainSchool} options={[{ value: "", label: translateScreen("interface.extra32") }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />}
+      <p>{translateScreen("interface.long15")}</p>
     </Modal>
-    <Modal open={confirmOpen} width="60rem" title="Confirmar curso" onClose={() => { if (!saving) setConfirmOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setConfirmOpen(false)}>Cancelar</Button><Button loading={saving} disabled={!isOpenPublic && (!mainSchool || !schools.includes(mainSchool))} onClick={() => void confirm()}>Confirmar curso</Button></>}>
-      <Dropdown label="Tipo de curso" value={isOpenPublic ? "public" : "school"} options={[{ value: "school", label: "Escuela / grupo" }, { value: "public", label: "Abierto al público" }]} onChange={value => setIsOpenPublic(value === "public")} />
-      {!isOpenPublic && <><Dropdown label="Escuela principal" value={mainSchool} options={[{ value: "", label: "Selecciona una escuela detectada" }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />{!schools.length && <p role="alert">No hay escuelas detectadas. Corrige la escuela en las respuestas antes de confirmar.</p>}</>}<p>Otras escuelas participantes: {schools.filter(name => isOpenPublic || name !== mainSchool).join(", ") || "Ninguna"}.</p><p>Se guardarán {pre} respuestas Pre y {post} respuestas Post como un curso revisado, con {participants} alumnos esperados. Sus respuestas se mostrarán dentro del curso.</p>
+    <Modal open={confirmOpen} width="60rem" title={translateScreen("interface.extra33")} onClose={() => { if (!saving) setConfirmOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setConfirmOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button loading={saving} disabled={!isOpenPublic && (!mainSchool || !schools.includes(mainSchool))} onClick={() => void confirm()}>{translateScreen("interface.extra33")}</Button></>}>
+      <Dropdown label={translateScreen("courses.screen16")} value={isOpenPublic ? "public" : "school"} options={[{ value: "school", label: translateScreen("courses.screen14") }, { value: "public", label: translateScreen("courses.screen17") }]} onChange={value => setIsOpenPublic(value === "public")} />
+      {!isOpenPublic && <><Dropdown label={translateScreen("interface.extra31")} value={mainSchool} options={[{ value: "", label: translateScreen("interface.extra32") }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />{!schools.length && <p role="alert">{translateScreen("interface.long16")}</p>}</>}<p>Otras escuelas participantes: {schools.filter(name => isOpenPublic || name !== mainSchool).join(", ") || "Ninguna"}.</p><p>Se guardarán {pre} respuestas Pre y {post} respuestas Post como un curso revisado, con {participants} alumnos esperados. Sus respuestas se mostrarán dentro del curso.</p>
     </Modal>
-    <Modal open={linkOpen} width="60rem" title="Vincular instrumento complementario" onClose={() => setLinkOpen(false)} footer={<><Button variant="secondary" onClick={() => setLinkOpen(false)}>Cancelar</Button><Button disabled>Vincular</Button></>}>
+    <Modal open={linkOpen} width="60rem" title="Vincular instrumento complementario" onClose={() => setLinkOpen(false)} footer={<><Button variant="secondary" onClick={() => setLinkOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button disabled>Vincular</Button></>}>
       <p className="mb-3">La vinculación está pendiente de conexión.</p>
-      <Dropdown label="Instrumento" value="" disabled options={[{ value: "", label: "Selecciona un instrumento" }]} onChange={() => {}} />
+      <Dropdown label={translateScreen("surveySetup.instrument")} value="" disabled options={[{ value: "", label: translateScreen("screens.34") }]} onChange={() => {}} />
       <Table rows={[] as { id: string }[]} keyExtractor={row => row.id} emptyText="Las respuestas se mostrarán al conectar la vinculación." columns={[{ key: "id", header: "Respuestas para seleccionar" }]} />
     </Modal>
   </div>;

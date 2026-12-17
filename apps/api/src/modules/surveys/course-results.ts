@@ -4,7 +4,7 @@ import { AnswerJsonSchema } from "./surveys.schema.js";
 import { expandMatrixAnswers } from "./matrix-answers.js";
 const sourceSchema = z.object({ answers: z.array(z.object({ questionId: z.string(), value: AnswerJsonSchema })), unresolvedAnswers: z.array(z.unknown()).optional() });
 export type ResultsDefinition = { id: string; instrumentName: string | null; version: number; configurationVersion: number | null; instrumentKind: string | null; analysisWeights?: unknown; questions: { id: string; externalId: string; text: string; type: string; role: string; options: string[]; classification: unknown; analysisParticipation: unknown; analysisScoring: unknown; sourceContext: unknown; weight: { factor: number } | null }[] };
-export type ResultsReceipt = { definition: ResultsDefinition; rawJsonData: unknown; moment: string; excluded: boolean; contextPending: boolean; gender?: string | null };
+export type ResultsReceipt = { submissionId?: string; definition: ResultsDefinition; rawJsonData: unknown; moment: string; excluded: boolean; contextPending: boolean; gender?: string | null };
 const emptyBase = (): PrePostBase => ({ valid: 0, blank: 0, nonScorable: 0, invalid: 0, configurationPending: 0, zeroMaximum: 0, points: 0, applicableMaximum: 0 });
 const emptyGroup = () => ({ receipts: 0, complete: 0, incomplete: 0, withoutData: 0, validAnswers: 0 });
 export function courseResultsAnswers(raw: unknown, definition: ResultsDefinition): Map<string,unknown[]> | null {

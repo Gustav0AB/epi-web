@@ -2,7 +2,7 @@ import { z } from "zod";
 import { followupCohort } from "./followup-cohort.js";
 import { JotformAccountLabelsSchema } from "@epi/shared";
 import { jotformClient } from "./jotform-client.js";
-import { jotformAccountLabels, updateJotformAccountLabels } from "./surveys.service.js";
+import { deleteCourseSubmission, jotformAccountLabels, updateJotformAccountLabels } from "./surveys.service.js";
 import { reprocessEarlierVersions, versionReprocessProgress } from "./version-reprocess.service.js";
 import { CourseListQuerySchema } from "@epi/shared";
 import { listCourseVersionCandidates, previewCourseVersionUpdates, updateCourseVersion } from "./course-editions.service.js";
@@ -133,6 +133,9 @@ surveysRouter.get(
   requireFunctionality("surveys"),
   surveysController.groupSearch,
 );
+surveysRouter.delete("/:id/course-response", requireAuth, requireRole("system_admin", "org_admin"), requireFunctionality("surveys"), async (req, res, next) => {
+  try { const { expectedRevision } = z.object({ expectedRevision: z.number().int().min(0) }).strict().parse(req.body); res.json(apiSuccess(await deleteCourseSubmission(req.params.id!, req.user!.sub, expectedRevision))); } catch (error) { next(error); }
+});
 surveysRouter.put("/:id/review-context", requireAuth, requireFunctionality("surveys"), surveysController.setSubmissionContext);
 surveysRouter.put("/:id/review-moment", requireAuth, requireFunctionality("surveys"), surveysController.setSubmissionMoment);
 surveysRouter.put("/:id/review-exclusion", requireAuth, requireFunctionality("surveys"), surveysController.setSubmissionExclusion);

@@ -22,7 +22,7 @@ describe("CQS mapping", () => {
   });
   it("renders the identification fields and detects unsaved mapping edits", () => {
     const html = renderToStaticMarkup(<CqsMappingEditor value={mapping} questions={questions} onChange={() => {}} />);
-    expect(html).toContain("Grupo o curso"); expect(html).not.toContain("Tipo de participante"); expect(html).toContain("Identificación del instructor 2"); expect(html).toContain("Identificación del instructor 3"); expect(html).toContain("Evaluación del curso"); expect(html).toContain("Professional Development"); expect(html).toContain("Usar en el reporte como"); expect(html).toContain("Satisfacción general");
+    expect(html).toContain("Grupo o curso"); expect(html).toContain("Tipo de participante"); expect(html).toContain("Nombre del participante"); expect(html).toContain("Identificación del instructor 2"); expect(html).toContain("Identificación del instructor 3"); expect(html).toContain("Evaluación del curso"); expect(html).toContain("Professional Development"); expect(html).toContain("Usar en el reporte como"); expect(html).toContain("Satisfacción general");
     const draft = { siteId: null, type: "LOCAL" as const, instrumentName: "CQS", activityName: "Curso", instrumentKind: "CQS" as const };
     expect(editableDraft({ ...draft, cqsMapping: mapping })).not.toEqual(editableDraft({ ...draft, cqsMapping: emptyCqsMapping() }));
   });

@@ -1,3 +1,4 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useState } from "react";
 import { ANALYSIS_TYPES, canConfigureAnalysis, configuredForAnalysis, setAnalysisParticipation, type SurveySetupQuestion } from "@epi/shared";
 import { Button, Pagination, Table } from "@epi/ui";
@@ -15,6 +16,7 @@ export function QuestionAnalysisParticipation({ questions, disabled = false, onC
   disabled?: boolean;
   onChange: (questions: SurveySetupQuestion[]) => void;
 }) {
+  const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const [selected, setSelected] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -28,18 +30,18 @@ export function QuestionAnalysisParticipation({ questions, disabled = false, onC
     {disabled && <p role="status" className="text-sm">La participación de CQS requiere su metodología independiente y no se configura aquí. Si existe una selección anterior, se conserva sin aplicarla a CQS.</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" variant="secondary" disabled={disabled || !eligible.length} onClick={() => setSelected(eligible.map(question => question.externalId))}>Seleccionar todas las evaluables</Button>
-      <Button size="sm" variant="secondary" disabled={!selected.length} onClick={() => setSelected([])}>Limpiar selección</Button>
+      <Button size="sm" variant="secondary" disabled={!selected.length} onClick={() => setSelected([])}>{translateScreen("interface.extra40")}</Button>
       <span className="text-sm" role="status">{selectedEligible.length} seleccionadas</span>
     </div>
     <div className="flex flex-wrap gap-2">{ANALYSIS_TYPES.map(type => <div key={type} className="flex gap-2">
-      <Button size="sm" disabled={disabled || !selectedEligible.length} onClick={() => onChange(setAnalysisParticipation(questions, selectedEligible, type, true))}>Activar {labels[type]}</Button>
-      <Button size="sm" variant="secondary" disabled={disabled || !selectedEligible.length} onClick={() => onChange(setAnalysisParticipation(questions, selectedEligible, type, false))}>Desactivar {labels[type]}</Button>
+      <Button size="sm" disabled={disabled || !selectedEligible.length} onClick={() => onChange(setAnalysisParticipation(questions, selectedEligible, type, true))}>{translateScreen("common.activate")} {labels[type]}</Button>
+      <Button size="sm" variant="secondary" disabled={disabled || !selectedEligible.length} onClick={() => onChange(setAnalysisParticipation(questions, selectedEligible, type, false))}>{translateScreen("common.deactivate")} {labels[type]}</Button>
     </div>)}</div>
     <Table rows={questions.slice((currentPage - 1) * 10, currentPage * 10)} keyExtractor={question => question.externalId} columns={[
-      { key: "selected", header: "Seleccionar", render: question => <input type="checkbox" aria-label={`Seleccionar: ${question.text}`} disabled={disabled || !canConfigureAnalysis(question)} checked={selectedEligible.includes(question.externalId)} onChange={event => setSelected(previous => event.target.checked ? [...previous.filter(id => id !== question.externalId), question.externalId] : previous.filter(id => id !== question.externalId))} /> },
-      { key: "text", header: "Pregunta", render: question => <div className="w-44"><details><summary className="cursor-pointer truncate" title={question.text}>{question.text}</summary><p className="whitespace-pre-wrap break-words">{question.text}</p></details><p className="text-xs text-gray-500">{analysisParticipationText(question)}</p></div> },
-      { key: "type", header: "Tipo de respuesta", render: question => t(`surveySetup.types.${question.type}`) },
-      { key: "role", header: "Rol de la pregunta", render: question => t(`surveySetup.roles.${question.role ?? "SCORED"}`) },
+      { key: "selected", header: translateScreen("interface.extra2"), render: question => <input type="checkbox" aria-label={`Seleccionar: ${question.text}`} disabled={disabled || !canConfigureAnalysis(question)} checked={selectedEligible.includes(question.externalId)} onChange={event => setSelected(previous => event.target.checked ? [...previous.filter(id => id !== question.externalId), question.externalId] : previous.filter(id => id !== question.externalId))} /> },
+      { key: "text", header: translateScreen("jotformCatalog.question"), render: question => <div className="w-44"><details><summary className="cursor-pointer truncate" title={question.text}>{question.text}</summary><p className="whitespace-pre-wrap break-words">{question.text}</p></details><p className="text-xs text-gray-500">{analysisParticipationText(question)}</p></div> },
+      { key: "type", header: translateScreen("jotformCatalog.questionType"), render: question => t(`surveySetup.types.${question.type}`) },
+      { key: "role", header: translateScreen("surveySetup.role"), render: question => t(`surveySetup.roles.${question.role ?? "SCORED"}`) },
       ...ANALYSIS_TYPES.map(type => ({ key: type, header: labels[type], render: (question: SurveySetupQuestion) => <input type="checkbox" aria-label={`${labels[type]}: ${question.text}`} disabled={disabled || !canConfigureAnalysis(question)} checked={configuredForAnalysis(question, type)} onChange={event => onChange(setAnalysisParticipation(questions, [question.externalId], type, event.target.checked))} /> })),
     ]} />
     <Pagination meta={{ page: currentPage, pageSize: 10, total: questions.length, totalPages }} onPageChange={setPage} />

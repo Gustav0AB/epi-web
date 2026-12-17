@@ -6,7 +6,7 @@ import { ChartBlockView, ChartExportButtons } from "./ChartBlockView";
 import { formatValue } from "../lib/format";
 import { useI18n } from "../../../lib/i18n";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type ReportRendererProps = {
   template: ReportTemplate;
@@ -104,6 +104,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
   const spotlightRows = data.series.spotlightRows ?? [];
   const courseImpactRows = data.series.courseImpactRows ?? spotlightRows;
   const satisfaction = data.kpis.overallSatisfaction;
+  const recommendation = data.kpis.recommendation ?? data.kpis.overallSatisfaction;
   const improvement = data.kpis.overallImprovement;
   const satisfactionNumber = typeof satisfaction === "number" && Number.isFinite(satisfaction) ? satisfaction : null;
   const indicator = (value: number | string | undefined) => typeof value === "number" && Number.isFinite(value) ? mode === "document" ? formatValue(value, "percent") : <AnimatedNumber value={value} format="percent" /> : typeof value === "string" && value.trim() ? value : noDataText;
@@ -129,16 +130,16 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
 
       <ReportReveal enabled={mode !== "document"}><section className="grid gap-6 p-5 sm:grid-cols-2 sm:p-8">
         <div className="border-r-0 border-secondary sm:border-r sm:pr-6">
-          <h2 className="text-center text-xl font-bold">Overall Satisfaction</h2>
+          <h2 className="text-center text-xl font-bold">Overall Satisfaction</h2>{data.texts.qualityNotice && <p className="text-center text-xs text-amber-700">{data.texts.qualityNotice}</p>}
           <div className="mt-4 flex justify-center">
             <div className="relative h-40 w-40 rounded-full" style={{ background: satisfactionNumber === null ? "#e8eef0" : `conic-gradient(${brandColors.blue} ${Math.max(0, Math.min(100, satisfactionNumber))}%, #e8eef0 0)` }}>
-              <div className="absolute inset-5 flex items-center justify-center rounded-full bg-white text-2xl font-semibold text-primary">{indicator(satisfaction)}</div>
+              <div className={data.texts.scientificTopOne !== undefined ? "absolute inset-0 flex items-center justify-center text-2xl font-semibold text-white" : "absolute inset-5 flex items-center justify-center rounded-full bg-white text-2xl font-semibold text-primary"}>{indicator(satisfaction)}</div>
             </div>
           </div>
           {manualText("studentQuote", "Testimonio", "mt-5 min-h-28 whitespace-pre-wrap border-t border-dashed border-secondary pt-4 text-base leading-relaxed text-gray-700")}
           <div className="mt-5 rounded-[50%] bg-primary px-8 py-6 text-center text-primary-contrast">
-            <div className="text-5xl font-light">{indicator(satisfaction)}</div>
-            {manualText("recommendationText", "Recomendación", "mt-1 whitespace-pre-wrap text-xs font-semibold uppercase tracking-wide", satisfactionNumber === null ? noDataText : "of participants indicated that they would recommend this course to other students.")}
+            <div className="text-5xl font-light">{indicator(recommendation)}</div>
+            {manualText("recommendationText", "Recomendación", "mt-1 whitespace-pre-wrap text-xs font-semibold uppercase tracking-wide", typeof recommendation !== "number" ? noDataText : "of participants indicated that they would recommend this course to other students.")}
           </div>
         </div>
 
@@ -162,7 +163,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             ))}
           </div>
           <div className="mt-5 border-b border-gray-300 pb-4">
-            {categoryChart?.type === "chart" && <ChartBlockView block={categoryChart} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode === "interactive"} />}
+            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend />{categoryRows.map((row, index) => <Bar key={String(row.name)} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={IMPACT_COLORS[index % IMPACT_COLORS.length]} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={categoryChart} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode === "interactive"} />)}
             <div className="mx-auto mt-3 w-32 text-center sm:ml-5"><div className="text-4xl font-semibold text-primary">{indicator(improvement)}</div><div className="text-xs font-bold uppercase text-primary">{data.texts.overallChangeLabel ?? "Overall improvement"}</div></div>
           </div>
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
@@ -179,7 +180,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
           </div>
           <div className="mt-6 grid gap-6 border-t border-dashed border-secondary pt-5 lg:grid-cols-2">
             <div>{spotlightChart?.type === "chart" && <ChartBlockView block={spotlightChart} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode === "interactive"} />}</div>
-            <div><EditableReportText label="Impact Spotlight" value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>
+            {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-lg font-bold">Impact Spotlight: Scientific Method</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">Students investigate a research question in small groups on course with guidance from EPI instructors. During this project they engage in each step of the scientific process and each student builds confidence in their ability to conduct research and communicate results.{data.texts.scientificTopOne && <> The students on this trip improved most in their self-reported ability to <strong className="text-primary">{data.texts.scientificTopOne}</strong>{data.texts.scientificTopTwo && <> and <strong className="text-primary">{data.texts.scientificTopTwo}</strong></>}.</>}</p></div> : <div><EditableReportText label="Impact Spotlight" value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
           </div>
         </div>
       </section></ReportReveal>

@@ -62,7 +62,7 @@ import {
 import { allowedSiteIds } from "../../shared/site-scope.js";
 import { jotformClient } from "./jotform-client.js";
 import { mapJotformQuestions, parseCatalogLabels } from "./jotform-questions.js";
-import { configuredDemographics, responseFingerprint } from "./response-context.js";
+import { configuredDemographics, responseFingerprint, responseGroupingContext } from "./response-context.js";
 import { expandMatrixAnswers } from "./matrix-answers.js";
 import { getSurveySetup, validateSiteSetup, validateSetupQuestionCatalog } from "./survey-setup.service.js";
 import { env } from "../../config/env.js";
@@ -881,6 +881,23 @@ export async function setSubmissionExclusion(id: string, excluded: boolean, user
   return { saved: true };
 }
 
+export async function deleteCourseSubmission(id: string, userId: string, expectedRevision: number) {
+  const scope = await resolveScope(userId);
+  return prisma.$transaction(async tx => {
+    const where = { id, surveyDefinition: scopeToDefinitionWhere(scope) ?? {} };
+    const submission = await tx.submission.findFirst({ where, select: { id: true, contextRevision: true, jotformSubmissionId: true } });
+    if (!submission) throw Object.assign(new Error("Submission not found in your accessible surveys"), { statusCode: 404 });
+    await assertSubmissionCourseEditable(tx, id);
+    const claimed = await tx.submission.updateMany({ where: { ...where, contextRevision: expectedRevision }, data: { contextRevision: { increment: 1 } } });
+    if (!claimed.count) throw Object.assign(new Error("La revisión cambió; recarga antes de eliminar"), { statusCode: 409 });
+    await tx.courseMembership.deleteMany({ where: { submissionId: id } });
+    await tx.submission.delete({ where: { id } });
+    const actor = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    await tx.auditLog.create({ data: { actorId: actor.id, actorUsername: actor.username, actorRole: actor.role, actorOrganizationId: actor.organizationId, action: "SUBMISSION_DELETE", targetType: "Submission", targetId: id, metadata: { jotformSubmissionId: submission.jotformSubmissionId } } });
+    return { deleted: true };
+  });
+}
+
 export async function courseDetail(input: CourseDetailQuery, userId: string): Promise<CourseSubmissionDto[]> {
   await assertSiteAllowed(userId, input.siteId);
   const scope = await resolveScope(userId);
@@ -889,7 +906,7 @@ export async function courseDetail(input: CourseDetailQuery, userId: string): Pr
   if (!ids.length) return [];
   const details = await surveysRepository.courseSubmissionDetails(ids, scope);
   return details.map((row) => ({
-    id: row.id, jotformSubmissionId: row.jotformSubmissionId, receivedAt: row.receivedAt.toISOString(),
+    id: row.id, jotformSubmissionId: row.jotformSubmissionId, receivedAt: row.receivedAt.toISOString(), age: responseGroupingContext({ ...row, surveyDefinition: null }).age,
     reviewMoment: row.reviewMoment, reviewExcluded: row.reviewExcluded, surveyMoment: row.surveyMoment, status: row.status, savedForCourse: savedForCourse(row), processingError: row.processingError, isDuplicate: row.isDuplicate, participantName: row.participant?.name ?? null, participantId: row.participantId,
     activityContext: ActivityContextSchema.safeParse((row.rawJsonData as Prisma.JsonObject | null)?.activityContext).data ?? null,
     contextRevision: row.contextRevision,

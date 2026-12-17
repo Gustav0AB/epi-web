@@ -1,3 +1,4 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import type { JotformAccountDto, JotformLabelDto } from "@epi/shared";
 import { Badge, Button, Card, Label, Modal, Table, TextField } from "@epi/ui";
@@ -6,6 +7,7 @@ import { apiClient } from "../../lib/api-client";
 import { useI18n } from "../../lib/i18n";
 
 export function JotformAccountsPage() {
+  const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const [accounts, setAccounts] = useState<JotformAccountDto[]>([]);
   const [name, setName] = useState("");
@@ -98,7 +100,7 @@ export function JotformAccountsPage() {
       header: "",
       align: "right",
       render: (account) => (
-        <><Button variant="secondary" size="sm" onClick={() => void editLabels(account)}>Etiquetas incluidas</Button><Button variant="ghost" size="sm" onClick={() => void disconnect(account)}>
+        <><Button variant="secondary" size="sm" onClick={() => void editLabels(account)}>{translateScreen("interface.extra34")}</Button><Button variant="ghost" size="sm" onClick={() => void disconnect(account)}>
           {t("jotformAccounts.disconnect")}
         </Button></>
       ),
@@ -134,7 +136,7 @@ export function JotformAccountsPage() {
         </div>
         {!editing && labelChoices}
       </Card>
-      <Modal open={!!editing} title="Etiquetas incluidas" onClose={() => { if (!saving) { setEditing(null); setLabels(null); } }} footer={<Button loading={saving} disabled={!labels} onClick={() => void saveLabels()}>Guardar selección</Button>} >{legacyLabels && <p className="mb-3 text-sm">Esta cuenta usa exclusiones. Al guardar, se aplicará la selección de etiquetas y dejarán de mostrarse los formularios sin etiqueta.</p>}{labelChoices}</Modal>
+      <Modal open={!!editing} title={translateScreen("interface.extra34")} onClose={() => { if (!saving) { setEditing(null); setLabels(null); } }} footer={<Button loading={saving} disabled={!labels} onClick={() => void saveLabels()}>Guardar selección</Button>} >{legacyLabels && <p className="mb-3 text-sm">Esta cuenta usa exclusiones. Al guardar, se aplicará la selección de etiquetas y dejarán de mostrarse los formularios sin etiqueta.</p>}{labelChoices}</Modal>
 
       <Table
         columns={columns}

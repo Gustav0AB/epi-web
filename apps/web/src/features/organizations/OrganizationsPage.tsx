@@ -1,3 +1,4 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import type { OrganizationDto } from "@epi/shared";
@@ -7,6 +8,7 @@ import { apiClient } from "../../lib/api-client";
 import { useI18n } from "../../lib/i18n";
 
 export function OrganizationsPage() {
+  const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const [orgs, setOrgs] = useState<OrganizationDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +87,7 @@ export function OrganizationsPage() {
       align: "right",
       render: (o) => (
         <div className="flex items-center justify-end gap-2">
-          <Link className="text-primary underline" to={`/organization-management/sites?${new URLSearchParams({ organizationId: o.id })}`}>Ver sitios</Link>
+          <Link className="text-primary underline" to={`/organization-management/sites?${new URLSearchParams({ organizationId: o.id })}`}>{translateScreen("interface.extra72")}</Link>
           <Button variant="ghost" size="sm" onClick={() => openEdit(o)}>
             {t("common.edit")}
           </Button>

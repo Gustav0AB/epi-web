@@ -1,4 +1,6 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { TabNavigation } from "../../shared/components/TabNavigation";
 export function ReportTabs() {
-  return <TabNavigation label="Reportes" items={[{ to: "/reports", label: "Publicación" }, { to: "/reports/internal", label: "Reportes internos" }]} />;
+  const { t: translateScreen } = useScreenTranslations();
+  return <TabNavigation label={translateScreen("nav.reports")} items={[{ to: "/reports", label: translateScreen("interface.extra3") }, { to: "/reports/internal", label: translateScreen("interface.extra10") }]} />;
 }

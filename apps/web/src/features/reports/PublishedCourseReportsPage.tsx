@@ -1,3 +1,4 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import { ReportTabs } from "./ReportTabs";
@@ -10,6 +11,7 @@ import { ReportRenderer } from "./components/ReportRenderer";
 import { DocumentReportPage } from "./DocumentReportPage";
 
 export function PublishedCourseReportsPage() {
+  const { t: translateScreen } = useScreenTranslations();
   const { publicationId } = useParams();
   const user = useAuthStore(state => state.currentUser);
   const canPrepare = user?.role === "system_admin" || user?.role === "org_admin" || !!user?.featureKeys.includes("surveys");
@@ -54,7 +56,7 @@ export function PublishedCourseReportsPage() {
   return (
     <div className="space-y-4">
       {canPrepare && <ReportTabs />}
-      <Label variant="title">Reportes</Label>
+      <Label variant="title">{translateScreen("nav.reports")}</Label>
       <div className="flex flex-wrap items-center gap-3">
         {publicationId && <Link className="text-primary underline" to="/reports">← Ver todos los reportes</Link>}
       </div>
@@ -63,18 +65,18 @@ export function PublishedCourseReportsPage() {
       {!publicationId && canPrepare && <Card><h2 className="mb-3 font-semibold">Cursos revisados · pendientes de publicación</h2>
         {courseError && <p role="alert" className="text-danger">{courseError}</p>}
         {courses && <><Table rows={courses.rows} keyExtractor={row => row.id} emptyText="No hay cursos revisados pendientes." columns={[
-          { key: "name", header: "Curso" }, { key: "school", header: "Escuela" }, { key: "siteName", header: "Sitio" },
-          { key: "status", header: "Estado", render: () => "Revisado" },
-          { key: "open", header: "Reporte", render: row => <Link className="text-primary underline" to={`/reports/prepare/${encodeURIComponent(row.id)}`}>Preparar reporte</Link> },
+          { key: "name", header: translateScreen("courses.screen34") }, { key: "school", header: translateScreen("surveyGroups.detectedSchool") }, { key: "siteName", header: translateScreen("reports.site") },
+          { key: "status", header: translateScreen("surveys.filter.status"), render: () => "Revisado" },
+          { key: "open", header: translateScreen("interface.extra4"), render: row => <Link className="text-primary underline" to={`/reports/prepare/${encodeURIComponent(row.id)}`}>{translateScreen("screens.55")}</Link> },
         ]} />{courses.totalPages > 1 && <Pagination meta={{ page: courses.page, pageSize: 25, total: courses.total, totalPages: courses.totalPages }} onPageChange={setCoursePage} />}</>}
       </Card>}
-      {!publicationId && list && <Card><h2 className="mb-3 font-semibold">Reportes publicados</h2>
+      {!publicationId && list && <Card><h2 className="mb-3 font-semibold">{translateScreen("nav.publishedReports")}</h2>
         <Table rows={list.rows} keyExtractor={row => row.id} emptyText="No hay reportes publicados en tu alcance." columns={[
-          { key: "name", header: "Curso" },
-          { key: "school", header: "Escuela" },
-          { key: "version", header: "Versión" },
+          { key: "name", header: translateScreen("courses.screen34") },
+          { key: "school", header: translateScreen("surveyGroups.detectedSchool") },
+          { key: "version", header: translateScreen("reportAssignments.table.version") },
           { key: "createdAt", header: "Fecha de publicación", render: row => new Date(row.createdAt).toLocaleString("es") },
-          { key: "open", header: "Reporte", render: row => <Link className="text-primary underline" to={`/reports/${encodeURIComponent(row.id)}`}>Ver reporte</Link> },
+          { key: "open", header: translateScreen("interface.extra4"), render: row => <Link className="text-primary underline" to={`/reports/${encodeURIComponent(row.id)}`}>Ver reporte</Link> },
         ]} />
         {list.totalPages > 1 && <Pagination meta={{ page: list.page, pageSize: 25, total: list.total, totalPages: list.totalPages }} onPageChange={setPage} />}
       </Card>}
@@ -88,10 +90,10 @@ export function PublishedCourseReportsPage() {
             template={selected.snapshot.document.template}
             data={selected.snapshot.document.data}
             appliedFilters={[
-              { label: "Curso", value: selected.name },
-              { label: "Escuela", value: selected.school },
+              { label: translateScreen("courses.screen34"), value: selected.name },
+              { label: translateScreen("surveyGroups.detectedSchool"), value: selected.school },
               { label: "Versión publicada", value: String(selected.version) },
-              { label: "Publicación", value: new Date(selected.createdAt).toLocaleString("es") },
+              { label: translateScreen("interface.extra3"), value: new Date(selected.createdAt).toLocaleString("es") },
             ]}
             notice={`Publicado · Aprendizaje · versión ${selected.version}`}
           />

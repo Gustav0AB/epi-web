@@ -1,9 +1,11 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useState } from "react";
 import { Button, Dropdown, TextField } from "@epi/ui";
 import type { CategoryDto } from "@epi/shared";
 import { apiClient } from "../../lib/api-client";
 
 export function SetupSubcategoryOther({ organizationId, siteId, categories, onCreate, onCancel }: { siteId: string; organizationId: string; categories: CategoryDto[]; onCreate: (category: CategoryDto) => void; onCancel: () => void }) {
+  const { t: translateScreen } = useScreenTranslations();
   const [category, setCategory] = useState("");
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -17,9 +19,9 @@ export function SetupSubcategoryOther({ organizationId, siteId, categories, onCr
     finally { setSaving(false); }
   }
   return <div className="space-y-2 rounded border p-3">
-    <Dropdown label="Categoría de la nueva subcategoría" value={category} options={[{ value: "", label: "Selecciona una categoría" }, ...names.map(value => ({ value, label: value }))]} onChange={setCategory} />
+    <Dropdown label="Categoría de la nueva subcategoría" value={category} options={[{ value: "", label: translateScreen("interface.extra42") }, ...names.map(value => ({ value, label: value }))]} onChange={setCategory} />
     <TextField label="Nueva subcategoría" value={name} maxLength={200} onChange={event => setName(event.target.value)} />
     {error && <p role="alert" className="text-danger">{error}</p>}
-    <div className="flex gap-2"><Button size="sm" disabled={!category || !name.trim()} loading={saving} onClick={() => void save()}>Agregar y seleccionar</Button><Button size="sm" variant="secondary" disabled={saving} onClick={onCancel}>Cancelar</Button></div>
+    <div className="flex gap-2"><Button size="sm" disabled={!category || !name.trim()} loading={saving} onClick={() => void save()}>Agregar y seleccionar</Button><Button size="sm" variant="secondary" disabled={saving} onClick={onCancel}>{translateScreen("unregistered.cancel")}</Button></div>
   </div>;
 }

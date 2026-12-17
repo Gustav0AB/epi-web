@@ -1,7 +1,8 @@
 import { CreateCategorySchema, parseCsv, type CategoryImportPreview } from "@epi/shared";
 
 export function previewCategoryRows(csv: string, existing: { name: string; subcategory: string | null }[]): CategoryImportPreview {
-  const seen = new Set(existing.map((c) => JSON.stringify([c.name, c.subcategory])));
+  const keyFor = (name: string, subcategory: string | null) => JSON.stringify([name.trim().replace(/\s+/g, " ").toLocaleLowerCase("und"), subcategory?.trim().replace(/\s+/g, " ").toLocaleLowerCase("und") ?? null]);
+  const seen = new Set(existing.map((c) => keyFor(c.name, c.subcategory)));
   const preview: CategoryImportPreview = {
     additions: [],
     duplicates: [],
@@ -15,7 +16,7 @@ export function previewCategoryRows(csv: string, existing: { name: string; subca
       preview.errors.push({ row: i + 2, message: "Invalid category/subcategory (required category, maximum 100 characters)" });
       continue;
     }
-    const key = JSON.stringify([category, subcategory]);
+    const key = keyFor(category, subcategory);
     const item = { row: i + 2, category, subcategory };
     if (seen.has(key)) preview.duplicates.push(item);
     else {

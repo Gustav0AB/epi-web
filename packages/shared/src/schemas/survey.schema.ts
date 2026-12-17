@@ -127,7 +127,7 @@ export const MatrixDefaultsSchema = z.array(SurveySetupQuestionSchema.pick({ ext
 export type MatrixDefaults = z.infer<typeof MatrixDefaultsSchema>;
 export const CQS_REPORT_USES = ["overall_satisfaction", "activity_satisfaction", "recommendation", "testimonial", "instructor_satisfaction", "professional_development"] as const;
 export const CqsMappingSchema = z.object({
-  groupQuestion: z.string().max(200), participantTypeQuestion: z.string().max(200),
+  groupQuestion: z.string().max(200), participantTypeQuestion: z.string().max(200), participantNameQuestion: z.string().max(200).optional(),
   instructors: z.array(z.object({ nameQuestion: z.string().max(200), questionIds: z.array(z.string().min(1).max(200)).max(500) })).max(3),
   courseQuestions: z.array(z.string().min(1).max(200)).max(500),
   professionalDevelopmentQuestions: z.array(z.string().min(1).max(200)).max(500).optional(),
@@ -142,7 +142,7 @@ export function cqsMappingIssues(mapping: CqsMapping | undefined, questionIds: r
   if (!mapping.groupQuestion) issues.push("Selecciona la pregunta de identificación del grupo.");
   if (!mapping.courseQuestions.length && !(mapping.professionalDevelopmentQuestions?.length) && !mapping.instructors.some(item => item.questionIds.length)) issues.push("Asigna al menos una pregunta de evaluación.");
   if (mapping.instructors.some(item => !item.nameQuestion && item.questionIds.length)) issues.push("Selecciona el identificador del instructor antes de asignar sus preguntas.");
-  const ids = [mapping.groupQuestion, mapping.participantTypeQuestion, ...mapping.instructors.flatMap(item => [item.nameQuestion, ...item.questionIds]), ...mapping.courseQuestions, ...(mapping.professionalDevelopmentQuestions ?? [])].filter(Boolean);
+  const ids = [mapping.groupQuestion, mapping.participantTypeQuestion, mapping.participantNameQuestion, ...mapping.instructors.flatMap(item => [item.nameQuestion, ...item.questionIds]), ...mapping.courseQuestions, ...(mapping.professionalDevelopmentQuestions ?? [])].filter((id): id is string => !!id);
   if (new Set(ids).size !== ids.length) issues.push("Cada pregunta debe tener una sola función en CQS.");
   if (ids.some(id => !questionIds.includes(id))) issues.push("Hay preguntas de CQS que ya no existen en esta versión.");
   const reportUses = mapping.reportUses ?? [];
@@ -524,6 +524,7 @@ export const ActivityContextSchema = z.object({
 });
 export type ActivityContextDto = z.infer<typeof ActivityContextSchema>;
 export type CourseSubmissionDto = {
+  age?: number | null;
   savedForCourse?: boolean;
   activityContext: ActivityContextDto | null;
   contextRevision: number;

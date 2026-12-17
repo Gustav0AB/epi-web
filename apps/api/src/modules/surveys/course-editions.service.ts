@@ -501,7 +501,7 @@ export async function courseComplementResults(courseId: string, definitionId: st
   if(!definition)throw fail("Instrumento complementario no disponible",404);
   const rows=await tx.submission.findMany({where:{surveyDefinitionId:definitionId,courseMembership:{application:{courseId}}},include:responseInclude,orderBy:{id:"asc"}});
   const primary=await calculateCourseResults(courseId,{},scope,tx);
-  return complementaryResults(primary,definition,rows.map(row=>({definition,rawJsonData:row.rawJsonData,moment:row.surveyMoment,excluded:row.reviewExcluded,contextPending:responseDto(course,row,allowed).issues.some(issue=>issue!=="Respuesta excluida")})), ["SYSTEM_ADMIN", "ORG_ADMIN"].includes(actor.role));
+  return complementaryResults(primary,definition,rows.map(row=>({submissionId:row.id,definition,rawJsonData:row.rawJsonData,moment:row.surveyMoment,excluded:row.reviewExcluded,contextPending:responseDto(course,row,allowed).issues.some(issue=>issue!=="Respuesta excluida")})), ["SYSTEM_ADMIN", "ORG_ADMIN"].includes(actor.role));
  },{isolationLevel:"RepeatableRead",timeout:30000});
 }
 

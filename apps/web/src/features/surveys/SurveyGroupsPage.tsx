@@ -1,3 +1,4 @@
+import { useI18n } from "../../lib/i18n";
 import { coursePage, courseSelectionError, reportableCourseIds, INTERNAL_REPORT_COURSE_LIMIT } from "./course-selection";
 import { CourseSelectionReview } from "./CourseSelectionReview";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { surveyApi } from "./api";
 import { currentYearRange, surveyFilterOptions } from "./survey-filter-options";
 
 export function SurveyGroupsPage() {
+  const { t } = useI18n();
   const listScroll = useRef(0);
   const navigate = useNavigate();
   const [reportIds, setReportIds] = useState<string[]>([]);
@@ -88,37 +90,37 @@ export function SurveyGroupsPage() {
   const schoolOptions = [...new Set(rows.filter(row => !row.isOpenPublic).map(row => row.school))].sort((a, b) => a.localeCompare(b));
   if (reviewGroups) return <CourseSelectionReview groups={reviewGroups} sites={sites} onBack={() => { setReviewGroups(null); setRefresh(value => value + 1); }} />;
   return <div className="space-y-6">
-    <Label variant="title">Cursos</Label>
+    <Label variant="title">{t("courses.screen0")}</Label>
     <Card><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Dropdown label="Sitio" value={siteId} options={[{ value: "", label: "Todos los sitios autorizados" }, ...available.sites.map(site => ({ value: site.id, label: site.name }))]} onChange={value => { setSiteId(value); setDefinitionId(""); setQuestionId(""); setAnswerValue(""); }} />
-      <Dropdown label="Instrumento" value={definitionId} options={[{ value: "", label: "Todos los instrumentos" }, ...available.definitions.map(definition => ({ value: definition.id, label: `${definition.title} (v${definition.version})` }))]} onChange={value => { setDefinitionId(value); setQuestionId(""); setAnswerValue(""); }} />
-      <Dropdown label="Mostrar" value={entryType} options={[{ value: "", label: "Cursos y respuestas individuales" }, { value: "courses", label: "Cursos" }, { value: "individual", label: "Respuestas individuales" }]} onChange={setEntryType} />
-      <Dropdown label="Estatus" value={reviewStatus} options={[{ value: "", label: "Todos" }, { value: "PENDING", label: "Pendiente de confirmar" }, { value: "REVIEWED", label: "Revisada" }, { value: "COMPLETED", label: "Completada" }, { value: "ERROR", label: "Con errores" }]} onChange={setReviewStatus} />
-      <Dropdown label="Escuela / grupo" value={school} options={[{ value: "", label: "Todas las escuelas" }, ...schoolOptions.map(value => ({ value, label: value }))]} onChange={value => { setSchool(value); setSelectedIds([]); }} />
-      <Dropdown label="Tipo de curso" value={courseType} options={[{ value: "", label: "Todos" }, { value: "school", label: "Escuela / grupo" }, { value: "public", label: "Abierto al público" }]} onChange={value => { setCourseType(value); setSelectedIds([]); }} />
-      <DatePicker label="Desde" value={from} onChange={setFrom} />
-      <DatePicker label="Hasta" value={to} onChange={setTo} />
-      {fields.length > 0 && <Dropdown label="Filtro del instrumento" value={questionId} options={[{ value: "", label: "Todos" }, ...fields.map(field => ({ value: field.id, label: field.label }))]} onChange={value => { setQuestionId(value); setAnswerValue(""); }} />}
-      {questionId && <Dropdown label="Valor" value={answerValue} options={[{ value: "", label: "Todos" }, ...(fields.find(field => field.id === questionId)?.options ?? [])]} onChange={setAnswerValue} />}
-    </div><div className="mt-4 flex gap-2"><Button loading={loading} onClick={() => setRefresh(value => value + 1)}>Buscar</Button><Button variant="ghost" onClick={clear}>Limpiar filtros</Button></div></Card>
+      <Dropdown label={t("courses.screen1")} value={siteId} options={[{ value: "", label: t("courses.screen2") }, ...available.sites.map(site => ({ value: site.id, label: site.name }))]} onChange={value => { setSiteId(value); setDefinitionId(""); setQuestionId(""); setAnswerValue(""); }} />
+      <Dropdown label={t("courses.screen3")} value={definitionId} options={[{ value: "", label: t("courses.screen4") }, ...available.definitions.map(definition => ({ value: definition.id, label: `${definition.title} (v${definition.version})` }))]} onChange={value => { setDefinitionId(value); setQuestionId(""); setAnswerValue(""); }} />
+      <Dropdown label={t("courses.screen5")} value={entryType} options={[{ value: "", label: t("courses.screen6") }, { value: "courses", label: t("courses.screen0") }, { value: "individual", label: t("courses.screen7") }]} onChange={setEntryType} />
+      <Dropdown label={t("courses.screen8")} value={reviewStatus} options={[{ value: "", label: t("courses.screen9") }, { value: "PENDING", label: t("courses.screen10") }, { value: "REVIEWED", label: t("courses.screen11") }, { value: "COMPLETED", label: t("courses.screen12") }, { value: "ERROR", label: t("courses.screen13") }]} onChange={setReviewStatus} />
+      <Dropdown label={t("courses.screen14")} value={school} options={[{ value: "", label: t("courses.screen15") }, ...schoolOptions.map(value => ({ value, label: value }))]} onChange={value => { setSchool(value); setSelectedIds([]); }} />
+      <Dropdown label={t("courses.screen16")} value={courseType} options={[{ value: "", label: t("courses.screen9") }, { value: "school", label: t("courses.screen14") }, { value: "public", label: t("courses.screen17") }]} onChange={value => { setCourseType(value); setSelectedIds([]); }} />
+      <DatePicker label={t("courses.screen18")} value={from} onChange={setFrom} />
+      <DatePicker label={t("courses.screen19")} value={to} onChange={setTo} />
+      {fields.length > 0 && <Dropdown label={t("courses.screen20")} value={questionId} options={[{ value: "", label: t("courses.screen9") }, ...fields.map(field => ({ value: field.id, label: field.label }))]} onChange={value => { setQuestionId(value); setAnswerValue(""); }} />}
+      {questionId && <Dropdown label={t("courses.screen21")} value={answerValue} options={[{ value: "", label: t("courses.screen9") }, ...(fields.find(field => field.id === questionId)?.options ?? [])]} onChange={setAnswerValue} />}
+    </div><div className="mt-4 flex gap-2"><Button loading={loading} onClick={() => setRefresh(value => value + 1)}>{t("courses.screen22")}</Button><Button variant="ghost" onClick={clear}>{t("courses.screen23")}</Button></div></Card>
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Card><p>Grupos</p><p className="text-2xl font-semibold">{visibleRows.length}</p></Card>
-      <Card><p>Alumnos que respondieron</p><p className="text-2xl font-semibold">{Math.max(visibleRows.reduce((sum, row) => sum + row.preCount, 0), visibleRows.reduce((sum, row) => sum + row.postCount, 0))}</p><p className="text-sm text-gray-500">Se toma el momento con más respuestas de la selección.</p></Card>
+      <Card><p>{t("courses.screen24")}</p><p className="text-2xl font-semibold">{visibleRows.length}</p></Card>
+      <Card><p>{t("courses.screen25")}</p><p className="text-2xl font-semibold">{Math.max(visibleRows.reduce((sum, row) => sum + row.preCount, 0), visibleRows.reduce((sum, row) => sum + row.postCount, 0))}</p><p className="text-sm text-gray-500">{t("courses.screen26")}</p></Card>
     </div>
     {(error || filterError) && <p role="alert" className="text-danger">{error || filterError}</p>}
-    <div className="flex flex-wrap items-center gap-2"><Button disabled={!selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>Consultar selección ({selectedRows.length})</Button><Button variant="secondary" disabled={loading || !reportableIds.length || (!allReportSelected && reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT)} onClick={() => setReportIds(allReportSelected ? [] : reportableIds)}>{allReportSelected ? "Deseleccionar cursos" : "Seleccionar todos los cursos filtrados"}</Button><Button disabled={loading || !selectedReportIds.length} onClick={() => navigate("/reports/internal", { state: { courseIds: selectedReportIds } })}>Crear reporte ({selectedReportIds.length}/{INTERNAL_REPORT_COURSE_LIMIT})</Button></div>
+    <div className="flex flex-wrap items-center gap-2"><Button disabled={!selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>Consultar selección ({selectedRows.length})</Button><Button variant="secondary" disabled={loading || !reportableIds.length || (!allReportSelected && reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT)} onClick={() => setReportIds(allReportSelected ? [] : reportableIds)}>{allReportSelected ? t("courses.screen38") : t("courses.screen39")}</Button><Button disabled={loading || !selectedReportIds.length} onClick={() => navigate("/reports/internal", { state: { courseIds: selectedReportIds } })}>Crear reporte ({selectedReportIds.length}/{INTERNAL_REPORT_COURSE_LIMIT})</Button></div>
     <p className="text-sm">El reporte incluye cursos revisados o completados. Puedes seleccionarlos en distintas páginas; los filtros de fecha determinan los cursos mostrados y el reporte incluye todas sus respuestas. Para combinar resultados, los cursos deben tener configuraciones compatibles.{reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT && " Hay más de 50 cursos: selecciona hasta 50 o acota los filtros."}</p>
     {selectionError && <p role="alert" className="text-danger">{selectionError}</p>}
     <Table rows={pageRows} keyExtractor={row => row.id} loading={loading} columns={[
-      { key: "select", header: "Seleccionar / consultar", render: row => row.courseId ? <Button size="sm" variant="ghost" onClick={() => { listScroll.current = window.scrollY; setReviewGroups([row]); }}>Consultar curso</Button> : <input type="checkbox" aria-label={`Seleccionar ${row.school} del ${row.date}`} checked={selectedIds.includes(row.id)} onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> },
-      { key: "report", header: "Para reporte", render: row => row.courseId && (row.courseStatus === "REVIEWED" || row.courseStatus === "COMPLETED") ? <input type="checkbox" aria-label={`Seleccionar para reporte ${row.courseName ?? row.school} del ${row.date}`} checked={selectedReportIds.includes(row.courseId)} disabled={loading || !selectedReportIds.includes(row.courseId) && selectedReportIds.length >= INTERNAL_REPORT_COURSE_LIMIT} onChange={event => { const id = row.courseId!; setReportIds(current => event.target.checked ? [...new Set([...current, id])] : current.filter(item => item !== id)); }} /> : "—" },
-      { key: "type", header: "Tipo", render: row => row.courseId ? "Curso" : "Respuestas individuales" },
-      { key: "school", header: "Escuela", render: row => <p className="max-w-md whitespace-normal">{row.school}</p> },
-      { key: "date", header: "Fecha", render: row => (row.dates ?? [row.date]).map(date => new Date(`${date}T00:00:00`).toLocaleDateString()).join(", ") },
-      { key: "students", header: "Alumnos", align: "right", render: row => Math.max(row.preCount, row.postCount) },
+      { key: "select", header: t("courses.screen27"), render: row => row.courseId ? <Button size="sm" variant="ghost" onClick={() => { listScroll.current = window.scrollY; setReviewGroups([row]); }}>{t("courses.screen28")}</Button> : <input type="checkbox" aria-label={`Seleccionar ${row.school} del ${row.date}`} checked={selectedIds.includes(row.id)} onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> },
+      { key: "report", header: t("courses.screen29"), render: row => row.courseId && (row.courseStatus === "REVIEWED" || row.courseStatus === "COMPLETED") ? <input type="checkbox" aria-label={`Seleccionar para reporte ${row.courseName ?? row.school} del ${row.date}`} checked={selectedReportIds.includes(row.courseId)} disabled={loading || !selectedReportIds.includes(row.courseId) && selectedReportIds.length >= INTERNAL_REPORT_COURSE_LIMIT} onChange={event => { const id = row.courseId!; setReportIds(current => event.target.checked ? [...new Set([...current, id])] : current.filter(item => item !== id)); }} /> : "—" },
+      { key: "type", header: t("courses.screen30"), render: row => row.courseId ? t("courses.screen34") : t("courses.screen7") },
+      { key: "school", header: t("courses.screen31"), render: row => <p className="max-w-md whitespace-normal">{row.school}</p> },
+      { key: "date", header: t("courses.screen32"), render: row => (row.dates ?? [row.date]).map(date => new Date(`${date}T00:00:00`).toLocaleDateString()).join(", ") },
+      { key: "students", header: t("courses.screen33"), align: "right", render: row => Math.max(row.preCount, row.postCount) },
       { key: "preCount", header: "Pre", align: "right" },
       { key: "postCount", header: "Post", align: "right" },
-      { key: "status", header: "Estatus", render: row => row.courseStatus && row.courseStatus !== "DRAFT" ? <Badge color="green">{row.courseStatus === "COMPLETED" ? "Completada" : "Revisada"}</Badge> : row.courseStatus === "DRAFT" ? <Badge color="yellow">Pendiente de revisión</Badge> : row.errorCount ? <Badge color="red">{row.errorCount} con error</Badge> : row.pendingCount || row.contextNeedsReview || row.school === "Sin escuela" ? <Badge color="yellow">Requiere revisión</Badge> : <Badge color="green">Guardadas</Badge> },
+      { key: "status", header: t("courses.screen8"), render: row => row.courseStatus && row.courseStatus !== "DRAFT" ? <Badge color="green">{row.courseStatus === "COMPLETED" ? t("courses.screen12") : t("courses.screen11")}</Badge> : row.courseStatus === "DRAFT" ? <Badge color="yellow">{t("courses.screen35")}</Badge> : row.errorCount ? <Badge color="red">{row.errorCount} con error</Badge> : row.pendingCount || row.contextNeedsReview || row.school === "Sin escuela" ? <Badge color="yellow">{t("courses.screen36")}</Badge> : <Badge color="green">{t("courses.screen37")}</Badge> },
     ]} />
     <Pagination meta={{ page: currentPage, pageSize: 10, total: visibleRows.length, totalPages }} onPageChange={setPage} disabled={loading} />
   </div>;

@@ -1,3 +1,4 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useEffect } from "react";
 import type { CqsMapping } from "@epi/shared";
 import { Dropdown } from "@epi/ui";
@@ -18,7 +19,7 @@ export function detectCqsInstructors(value: CqsMapping, questions: Question[]): 
   const tagged = visible.flatMap(question => { const slot = instructorPlaceholder(question); return slot === null ? [] : [{ question, slot }]; });
   if (!tagged.length) return value;
   const instructors = Array.from({ length: 3 }, (_, index) => ({ nameQuestion: value.instructors[index]?.nameQuestion ?? "", questionIds: [...(value.instructors[index]?.questionIds ?? [])] }));
-  const occupied = new Set([value.groupQuestion, value.participantTypeQuestion, ...instructors.map(item => item.nameQuestion), ...instructors.flatMap(item => item.questionIds), ...value.courseQuestions, ...(value.professionalDevelopmentQuestions ?? [])].filter(Boolean));
+  const occupied = new Set([value.groupQuestion, value.participantTypeQuestion, value.participantNameQuestion, ...instructors.map(item => item.nameQuestion), ...instructors.flatMap(item => item.questionIds), ...value.courseQuestions, ...(value.professionalDevelopmentQuestions ?? [])].filter(Boolean));
   const reviewed = new Set(value.autoInstructorReviewedIds ?? []);
   let changed = false;
   for (const slot of [0, 1, 2]) {
@@ -34,12 +35,13 @@ export function detectCqsInstructors(value: CqsMapping, questions: Question[]): 
 }
 
 export function CqsMappingEditor({ value, questions, onChange }: { value: CqsMapping; questions: Question[]; onChange: (next: CqsMapping) => void }) {
+  const { t: translateScreen } = useScreenTranslations();
   const visible = questions.filter(question => !question.sourceContext?.matrixParent);
   const options = [{ value: "", label: "Selecciona una pregunta" }, ...visible.map((question, index) => ({ value: question.externalId, label: `${index + 1}. ${question.sourceContext?.matrix?.text || question.sourceContext?.section?.text ? `${jotformDisplayText(question.sourceContext?.matrix?.text || question.sourceContext?.section?.text || "")} · ` : ""}${jotformDisplayText(question.text)}` }))];
   const instructors = Array.from({ length: 3 }, (_, index) => value.instructors[index] ?? { nameQuestion: "", questionIds: [] });
   useEffect(() => { const next = detectCqsInstructors(value, questions); if (next !== value) onChange(next); }, [value, questions, onChange]);
   const clean = (id: string) => ({ reportUses: (value.reportUses ?? []).filter(item => item.questionId !== id), courseQuestions: value.courseQuestions.filter(item => item !== id), professionalDevelopmentQuestions: (value.professionalDevelopmentQuestions ?? []).filter(item => item !== id), instructors: instructors.map(item => ({ ...item, questionIds: item.questionIds.filter(questionId => questionId !== id) })) });
-  const setIdentifier = (key: "groupQuestion" | "participantTypeQuestion", id: string) => onChange({ ...value, ...clean(id), [key]: id });
+  const setIdentifier = (key: "groupQuestion" | "participantTypeQuestion" | "participantNameQuestion", id: string) => onChange({ ...value, ...clean(id), [key]: id });
   const setInstructor = (slot: number, nameQuestion: string) => {
     const cleaned = clean(nameQuestion);
     const removed = nameQuestion ? [] : cleaned.instructors[slot]?.questionIds ?? [];
@@ -49,7 +51,7 @@ export function CqsMappingEditor({ value, questions, onChange }: { value: CqsMap
       instructors: cleaned.instructors.map((item, index) => index === slot ? { ...item, nameQuestion, questionIds: nameQuestion ? item.questionIds : [] } : item),
     });
   };
-  const identifiers = new Set([value.groupQuestion, value.participantTypeQuestion, ...instructors.map(item => item.nameQuestion)].filter(Boolean));
+  const identifiers = new Set([value.groupQuestion, value.participantTypeQuestion, value.participantNameQuestion, ...instructors.map(item => item.nameQuestion)].filter(Boolean));
   const changeBlock = (id: string, target: string) => onChange({ ...value,
     autoInstructorReviewedIds: [...new Set([...(value.autoInstructorReviewedIds ?? []), ...(visible.some(question => question.externalId === id && instructorPlaceholder(question) !== null) ? [id] : [])])],
     reportUses: (value.reportUses ?? []).filter(item => item.questionId !== id),
@@ -58,8 +60,8 @@ export function CqsMappingEditor({ value, questions, onChange }: { value: CqsMap
     instructors: instructors.map((item, index) => ({ ...item, questionIds: target === `instructor${index}` ? [...item.questionIds.filter(questionId => questionId !== id), id] : item.questionIds.filter(questionId => questionId !== id) })),
   });
   const useOptions = (target: string) => target === "course" ? [{ value: "overall_satisfaction", label: "Satisfacción general" }, { value: "activity_satisfaction", label: "Satisfacción por actividad" }, { value: "recommendation", label: "Recomendación" }, { value: "testimonial", label: "Testimonio" }] : target === "professional" ? [{ value: "professional_development", label: "Desarrollo profesional" }] : target.startsWith("instructor") ? [{ value: "instructor_satisfaction", label: "Satisfacción del instructor" }] : [];
-  return <section className="space-y-4"><h2 className="font-semibold">Identificadores y preguntas de calidad</h2><p className="text-sm">Selecciona los campos del formulario y asigna cada pregunta a evaluación del curso, evaluación de un instructor o Professional Development. Las preguntas sin asignar no se incluyen en los resultados. Los campos de instructor son opcionales. Las preguntas con {"{instructor1}"}, {"{instructor2}"} o {"{instructor3}"} se asignan si su identificador está disponible. El uso en el reporte es opcional. Los resultados propuestos se muestran para revisión y no se publican automáticamente.</p>
-    <div className="grid gap-3 md:grid-cols-2"><Dropdown label="Grupo o curso *" value={value.groupQuestion} options={options} onChange={groupQuestion => setIdentifier("groupQuestion", groupQuestion)} />{instructors.map((item, index) => <Dropdown key={index} label={`Identificación del instructor ${index + 1}`} value={item.nameQuestion} options={options} onChange={nameQuestion => setInstructor(index, nameQuestion)} />)}</div>
+  return <section className="space-y-4"><h2 className="font-semibold">{translateScreen("interface.long26")}</h2><p className="text-sm">Selecciona los campos del formulario y asigna cada pregunta a evaluación del curso, evaluación de un instructor o Professional Development. Las preguntas sin asignar no se incluyen en los resultados. Los campos de instructor son opcionales. Las preguntas con {"{instructor1}"}, {"{instructor2}"} o {"{instructor3}"} se asignan si su identificador está disponible. El uso en el reporte es opcional. Los resultados propuestos se muestran para revisión y no se publican automáticamente.</p>
+    <div className="grid gap-3 md:grid-cols-2"><Dropdown label="Grupo o curso *" value={value.groupQuestion} options={options} onChange={groupQuestion => setIdentifier("groupQuestion", groupQuestion)} /><Dropdown label="Tipo de participante (opcional)" value={value.participantTypeQuestion} options={options} onChange={id => setIdentifier("participantTypeQuestion", id)} /><Dropdown label="Nombre del participante (para la cita)" value={value.participantNameQuestion ?? ""} options={options} onChange={id => setIdentifier("participantNameQuestion", id)} />{instructors.map((item, index) => <Dropdown key={index} label={`Identificación del instructor ${index + 1}`} value={item.nameQuestion} options={options} onChange={nameQuestion => setInstructor(index, nameQuestion)} />)}</div>
     <div className="space-y-2">{visible.filter(question => !identifiers.has(question.externalId)).map(question => {
       const selected = value.courseQuestions.includes(question.externalId) ? "course" : value.professionalDevelopmentQuestions?.includes(question.externalId) ? "professional" : instructors.findIndex(item => item.questionIds.includes(question.externalId));
       const target = typeof selected === "number" && selected >= 0 ? `instructor${selected}` : selected === "course" || selected === "professional" ? selected : "";

@@ -110,7 +110,8 @@ describe("Assessment CSV", () => {
  it("deja pendiente una escala sin puntuaciones suficientes", () => {
   const input = column("Likert", "¿Pregunta?");
   for (let i = 14; i < 19; i++) input[i] = "";
-  const result = previewAssessmentImport(parseAssessmentCsv(sheet(input)), draft, [{ ...target, type: "LIKERT" }], [category], []);
+  const layoutColumn = Array<string>(19).fill(""); layoutColumn[18] = "layout";
+  const result = previewAssessmentImport(parseAssessmentCsv(sheet(input, layoutColumn)), draft, [{ ...target, type: "LIKERT" }], [category], []);
   expect(result.count).toBe(0); expect(result.rows[0]?.status).toMatch(/Escala incompleta o incompatible/);
  });
  it("marks previously imported matching questions reviewed without changing their configuration", () => {

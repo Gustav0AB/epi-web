@@ -1,3 +1,4 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { Button, TextField } from "@epi/ui";
 import type { CategoryDto, SurveySetupDraft } from "@epi/shared";
@@ -6,6 +7,7 @@ import { previewAssessmentImport } from "./assessment-import";
 import type { ConfigQuestion } from "./instrument-config-table";
 
 export function AssessmentLegacyImport({ draft, questions, categories, disabled, onApply, open, onToggle, onFileLoaded }: { open: boolean; onToggle: () => void; draft: SurveySetupDraft; questions: ConfigQuestion[]; categories: CategoryDto[]; disabled: boolean; onApply: (draft: SurveySetupDraft) => void; onFileLoaded: (name: string | null) => void }) {
+  const { t: translateScreen } = useScreenTranslations();
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ count: number; omitted: number; warnings: string[]; reviewRows: { id: number; question: string; matchedQuestion: string | null }[]; omittedRows: { id: number; question: string; status: string; subcategory: string | null }[] } | null>(null);
   const sequence = useRef(0);
@@ -31,8 +33,8 @@ export function AssessmentLegacyImport({ draft, questions, categories, disabled,
       {disabled && <p>Selecciona el sitio y espera a que cargue el catálogo de subcategorías.</p>}
       {error && <p role="alert" className="text-danger">{error}</p>}
       {result && <div role="status" className="space-y-1 text-sm">
-        <p>{result.count} preguntas cargadas correctamente{result.omitted ? ` · ${result.omitted} columnas sin aplicar` : ""}.</p>
-        {result.count === 0 && <p>No se aplicó el archivo; la configuración anterior se conserva en pantalla.</p>}
+        <p>{result.count}{translateScreen("interface.extra13")}e{result.omitted ? ` · ${result.omitted} columnas sin aplicar` : ""}.</p>
+        {result.count === 0 && <p>{translateScreen("interface.extra14")}</p>}
         {result.omitted > 0 && <p>Las preguntas con coincidencias ambiguas, opciones diferentes o datos incompletos quedaron sin configurar. Puedes revisarlas en el paso 2.</p>}
         {result.reviewRows.length > 0 && <details><summary className="cursor-pointer font-medium">{result.reviewRows.length} preguntas con texto diferente: revisar</summary><ul className="mt-2 list-disc space-y-2 pl-5">{result.reviewRows.map(row => <li key={row.id}><p>CSV: {row.question}</p><p>Formulario: {row.matchedQuestion}</p></li>)}</ul></details>}
         {result.omittedRows.length > 0 && <details><summary className="cursor-pointer font-medium">Ver motivos por pregunta</summary><ul className="mt-2 list-disc space-y-1 pl-5">{result.omittedRows.map(row => <li key={row.id}>{row.question}: {row.status}{row.status === "Subcategoría ausente o ambigua en el catálogo" && row.subcategory ? ` (${row.subcategory})` : ""}.</li>)}</ul></details>}

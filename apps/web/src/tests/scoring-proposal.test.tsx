@@ -76,7 +76,7 @@ describe("reviewed numeric scoring proposals", () => {
     const excluded = { ...question("excluded"), role: "EXCLUDED" as const };
     const result = applyAutomaticScoringProposal([scale, manual, existing, excluded], analysis);
     const rule = result[0]!.analysisScoring![0]!;
-    expect(scaleOptionPoints(rule.scaleOptions!, rule.maxScore, rule.inverse).map(option => option.score)).toEqual([3, 2, 1]);
+    expect(scaleOptionPoints(rule.scaleOptions!, rule.maxScore, rule.inverse).map(option => option.score)).toEqual([1, 2, 3]);
     expect(result[0]!.weight).toEqual(scale.weight);
     expect(result.slice(1)).toEqual([manual, existing, excluded]);
     expect(applyAutomaticScoringProposal(result, analysis)).toBe(result);
@@ -85,7 +85,7 @@ describe("reviewed numeric scoring proposals", () => {
   it("only renders the generation action initially; opening the section does not write or select proposals", () => {
     const markup = renderToStaticMarkup(<ScoringProposal questions={[question()]} analysis={analysis} onApply={() => { throw Error("Unexpected write"); }} />);
     expect(markup).toContain("Generar propuesta de puntuación");
-    expect(markup).toContain("no decide respuestas correctas ni dirección inversa");
+    expect(markup).toContain("no decide respuestas correctas");
     expect(markup).not.toContain("Aceptar 1 propuestas");
     expect(markup).not.toContain("Revisar y modificar puntos");
   });

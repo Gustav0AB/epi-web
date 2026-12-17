@@ -6,10 +6,9 @@ const original = structuredClone(existing);
 const result = previewCategoryRows('category,subcategory\n Learning , Skills \nNew,Topic\nNew,Topic\nInactive,\n,Missing\nlearning,Skills\n"Ocean, life",\n' + 'x'.repeat(101) + ',Topic', existing);
 assert.deepEqual(result.additions, [
   { row: 3, category: "New", subcategory: "Topic" },
-  { row: 7, category: "learning", subcategory: "Skills" },
   { row: 8, category: "Ocean, life", subcategory: null },
 ]);
-assert.deepEqual(result.duplicates.map((row) => row.row), [2, 4, 5]);
+assert.deepEqual(result.duplicates.map((row) => row.row), [2, 4, 5, 7]);
 assert.deepEqual(result.errors.map((row) => row.row), [6, 9]);
 assert.deepEqual(existing, original);
 assert.deepEqual(previewCategoryRows('category,subcategory', existing), { additions: [], duplicates: [], errors: [] });

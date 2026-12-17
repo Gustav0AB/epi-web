@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { WeightInputSchema } from "@epi/shared";
-import { questionInfluence, SetupWeightsTable } from "../features/surveys/SetupWeightsTable";
+import { questionInfluence, SetupWeightsTable, weightedMaximum } from "../features/surveys/SetupWeightsTable";
 
 const question = (id: string, factor = 1, subcategory: string | null = "Biodiversity") => ({ externalId: id, text: `Question ${id}`, type: "LIKERT" as const, options: [], weight: { category: "Knowledge", subcategory, maxScore: 5, correctAnswer: null, factor } });
 
@@ -42,7 +42,7 @@ it("hides IAA for CQS/follow-up without hiding the question and subcategory conf
   expect(markup).not.toContain("Total IAA");
   expect(markup).toContain("Peso de subcategorías");
   expect(markup).toContain("Puntuación de preguntas");
-  expect(markup).toContain("pendiente de aprobación");
+  expect(markup).toContain("Distribuye 100 puntos");
 });
 
 it("shows configured maxima and subcategory weights in the paginated question table", () => {
@@ -53,19 +53,17 @@ it("shows configured maxima and subcategory weights in the paginated question ta
   expect(questionTable).toContain("Máximo de subcategoría por pregunta");
   expect(questionTable).toContain("Peso de subcategoría");
   expect(questionTable).toContain("5.00");
-  expect(markup).toContain("10.00");
+  expect(markup).toContain("60.00");
   expect(questionTable).toContain("60%");
   expect(questionTable).toContain("40%");
 });
 
-it("usa el máximo mayor de la subcategoría y suma los puntajes configurados", () => {
-  const questions = [
-    { ...question("a"), classification: { category: "Knowledge", subcategory: "Biodiversity" }, analysisScoring: [{ analysisType: "pre_post" as const, maxScore: 1.13, correctAnswer: null }] },
-    { ...question("b"), classification: { category: "Knowledge", subcategory: "Biodiversity" }, analysisScoring: [{ analysisType: "pre_post" as const, maxScore: 1.88, correctAnswer: null }] },
-  ];
-  const markup = renderToStaticMarkup(<SetupWeightsTable groupsOnly questions={questions} />);
-  expect(markup).toContain("1.88"); expect(markup).toContain("3.01");
-  const missing = [{ ...questions[0]!, analysisScoring: [{ analysisType: "pre_post" as const, maxScore: null, correctAnswer: null }] }, questions[1]!];
-  const incomplete = renderToStaticMarkup(<SetupWeightsTable groupsOnly questions={missing} />);
-  expect(incomplete).toContain("1.88"); expect(incomplete).toContain("Máximo de categoría: —");
+it("distribuye los puntos de categoría y conserva precisión por pregunta", () => {
+  const categories = [{ category: "Knowledge", weight: 15 }];
+  const subcategories = [{ category: "Knowledge", subcategory: "A", weight: 30 }, { category: "Knowledge", subcategory: "B", weight: 50 }, { category: "Knowledge", subcategory: "C", weight: 20 }];
+  expect(weightedMaximum("Knowledge", "A", 5, categories, subcategories)).toEqual({ total: 4.5, perQuestion: 0.9 });
+  expect(weightedMaximum("Knowledge", "B", 2, categories, subcategories)).toEqual({ total: 7.5, perQuestion: 3.75 });
+  expect(weightedMaximum("Knowledge", "C", 7, categories, subcategories)).toEqual({ total: 3, perQuestion: 3 / 7 });
+  expect(weightedMaximum("Knowledge", "C", 0, categories, subcategories)).toBeNull();
+  expect(weightedMaximum("Knowledge", "C", 7, [], subcategories)).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import type { OrganizationDto, SiteDto } from "@epi/shared";
@@ -8,6 +9,7 @@ import { useAuthStore } from "../../store/auth.store";
 import { useI18n } from "../../lib/i18n";
 
 export function SitesPage() {
+  const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const currentUser = useAuthStore((s) => s.currentUser);
   const isSystemAdmin = currentUser?.role === "system_admin";
@@ -142,7 +144,7 @@ export function SitesPage() {
       align: "right",
       render: (s) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="sm" onClick={() => void openDuplicate(s)}>Duplicar catálogos</Button>
+          <Button variant="ghost" size="sm" onClick={() => void openDuplicate(s)}>{translateScreen("interface.extra12")}</Button>
           <Button variant="ghost" size="sm" onClick={() => openEdit(s)}>
             {t("common.edit")}
           </Button>
@@ -216,9 +218,9 @@ export function SitesPage() {
         {error && <p className="mt-2 text-sm text-danger">{error}</p>}
       </Modal>
 
-      <Modal open={!!duplicateTarget} onClose={() => { if (!duplicateBusy) setDuplicateTarget(null); }} title="Duplicar catálogos" footer={<><Button variant="ghost" disabled={duplicateBusy} onClick={() => setDuplicateTarget(null)}>Cancelar</Button><Button loading={duplicateBusy} disabled={!sourceSite} onClick={() => void duplicateCatalogs()}>Duplicar</Button></>}>
+      <Modal open={!!duplicateTarget} onClose={() => { if (!duplicateBusy) setDuplicateTarget(null); }} title={translateScreen("interface.extra12")} footer={<><Button variant="ghost" disabled={duplicateBusy} onClick={() => setDuplicateTarget(null)}>{translateScreen("unregistered.cancel")}</Button><Button loading={duplicateBusy} disabled={!sourceSite} onClick={() => void duplicateCatalogs()}>Duplicar</Button></>}>
         <p className="mb-3">Destino: {duplicateTarget?.name}. Se agregarán los programas, actividades y tipos de actividad del sitio elegido; se conservarán las opciones existentes.</p>
-        <Dropdown label="Sitio de origen" value={sourceSite} options={[{ value: "", label: "Selecciona un sitio" }, ...catalogSources.map(site => ({ value: site.id, label: site.name }))]} onChange={setSourceSite} />
+        <Dropdown label="Sitio de origen" value={sourceSite} options={[{ value: "", label: translateScreen("screens.33") }, ...catalogSources.map(site => ({ value: site.id, label: site.name }))]} onChange={setSourceSite} />
         {!duplicateBusy && !catalogSources.length && <p>No hay otros sitios activos disponibles en esta organización.</p>}
         {duplicateError && <p role="alert" className="text-danger">{duplicateError}</p>}
       </Modal>

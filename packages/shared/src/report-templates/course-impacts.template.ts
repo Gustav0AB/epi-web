@@ -82,7 +82,7 @@ export const courseImpactsGeneralTemplate: ReportDocumentTemplate = {
       {
         id: "spotlight-chart",
         type: "chart",
-        title: "Impact Spotlight",
+        title: "Spotlight on Scientific Competencies",
         chartType: "bar",
         dataKey: "spotlightRows",
         xKey: "name",

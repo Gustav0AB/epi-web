@@ -7,6 +7,10 @@ assert.equal(inspectCourseVersion(version, version, [receipt]).compatible, true)
 const added = inspectCourseVersion(version, { questions: [q, { ...q, externalId: "new", text: "Nueva" }] }, [receipt]).added[0];
 assert.equal(added?.question, "Nueva"); assert.equal(added?.withoutAnswers, 1); assert.equal(added?.withAnswers, 0);
 assert.equal(inspectCourseVersion(version, { questions: [{ ...q, options: ["B", "A"] }] }, [receipt]).compatible, false);
+const school = { ...q, externalId: "school", role: "SCHOOL_GROUP", type: "ONE_ANSWER", options: ["School A"] };
+assert.equal(inspectCourseVersion({ questions: [q, school] }, { questions: [q, { ...school, options: ["School A", "School B"] }] }, [receipt]).compatible, true);
+const moment = { ...school, role: "MOMENT" };
+assert.equal(inspectCourseVersion({ questions: [q, moment] }, { questions: [q, { ...moment, options: ["School A", "School B"] }] }, [receipt]).compatible, false);
 assert.equal(inspectCourseVersion(version, { questions: [{ ...q, options: ["B"] }] }, [receipt]).compatible, false);
 assert.equal(inspectCourseVersion(version, { questions: [] }, [receipt]).compatible, false);
 assert.equal(inspectCourseVersion(version, version, [{ ...receipt, surveyMoment: "POST" }]).compatible, false);

@@ -19,7 +19,7 @@ export function inspectCourseVersion(source: VersionDefinition, target: VersionD
     const oldMatrix = oldContext.success ? oldContext.data?.matrix : null;
     const newMatrix = newContext.success ? newContext.data?.matrix : null;
     if (question.type !== next.type || JSON.stringify(oldMatrix ?? null) !== JSON.stringify(newMatrix ?? null)) return [{ question: question.text, issue: "Cambió el tipo o la fila de matriz" }];
-    if (JSON.stringify(question.options) !== JSON.stringify(next.options)) return [{ question: question.text, issue: "Cambió el orden o contenido de las opciones" }];
+    if ((question.role !== "SCHOOL_GROUP" || next.role !== "SCHOOL_GROUP") && JSON.stringify(question.options) !== JSON.stringify(next.options)) return [{ question: question.text, issue: "Cambió el orden o contenido de las opciones" }];
     if (question.role !== next.role && ["MOMENT", "SCHOOL_GROUP", "ACTIVITY", "IDENTIFIER"].some(role => role === question.role || role === next.role)) return [{ question: question.text, issue: "Cambió una pregunta que identifica el contexto" }];
     return [];
   });
