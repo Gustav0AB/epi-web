@@ -4,7 +4,7 @@ import { Button } from "@epi/ui";
 import type { ReportData, ReportTemplate } from "./templates/types";
 import { ReportRenderer } from "./components/ReportRenderer";
 import { ReportPrintHeader } from "./components/ReportPrintHeader";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, type I18nKey } from "../../lib/i18n";
 
 type AppliedFilter = { label: string; value: string };
 
@@ -21,7 +21,7 @@ type DocumentReportPageProps = {
 // se lleva un documento con el formato institucional, no una captura de la
 // pantalla.
 export function ReportPdfDownload({ template, data, appliedFilters, notice }: DocumentReportPageProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,9 +29,11 @@ export function ReportPdfDownload({ template, data, appliedFilters, notice }: Do
     setGenerating(true); setError(null);
     try {
       const { downloadDocumentPdf } = await import("./lib/document-pdf");
+      const localized = localizeCoursePdf(template, data, t);
       await downloadDocumentPdf({
-        template,
-        data,
+        template: localized.template,
+        data: localized.data,
+        locale: lang === "es" ? "es-MX" : "en-US",
         appliedFilters,
         ...(notice ? { notice } : {}),
         generatedOnLabel: t("documentReport.generatedOn"),
@@ -51,6 +53,22 @@ export function ReportPdfDownload({ template, data, appliedFilters, notice }: Do
       {error && <p role="alert" className="text-danger">{error}</p>}
     </>
   );
+}
+
+/** Keep fixed report text consistent between the screen and exported document. */
+export function localizeCoursePdf(template: ReportTemplate, data: ReportData, t: (key: I18nKey) => string) {
+  if (template.category !== "course-impacts" || data.texts.scientificTopOne === undefined) return { template, data };
+  const titles: Record<string, I18nKey> = { "course-activity-satisfaction": "report.impact.activitySatisfaction", "conservation-impacts": "report.impact.conservation", "environmental-literacy": "report.impact.categoryChart", "course-impact-table": "report.impact.epiCourse", "most-improved": "report.impact.mostImproved", "spotlight-chart": "report.impact.scientificChart", "spotlight-text": "report.impact.spotlight" };
+  const recommendation = typeof data.kpis.recommendation === "number" ? `${data.kpis.recommendation}% ` : "";
+  const top = [data.texts.scientificTopOne, data.texts.scientificTopTwo].filter(Boolean).join(` ${t("report.impact.and")} `);
+  const blocks = template.blocks.flatMap(block => {
+    if (block.id === "recommendation") return [{ id: block.id, type: "text" as const, content: `${recommendation}${t("report.impact.recommendation")}` }];
+    if (block.id === "spotlight-text") return [{ id: block.id, type: "text" as const, title: t("report.impact.spotlight"), content: `${t("report.impact.science")}${top ? ` ${t("report.impact.scienceImproved")} ${top}.` : ""}` }];
+    if (block.id === "summary-kpis" && block.type === "kpi-group") return [{ ...block, items: block.items.map(item => ({ ...item, label: item.key === "overallSatisfaction" ? t("report.impact.overallSatisfaction") : item.key === "overallImprovement" ? t("report.impact.overallImprovement") : item.label })) }];
+    const translated = titles[block.id] ? { ...block, title: t(titles[block.id]!) } : block;
+    return block.id === "course-activity-satisfaction" ? [translated, { id: "activity-explanation", type: "text" as const, content: t("report.impact.activityExplanation") }] : [translated];
+  });
+  return { template: { ...template, blocks }, data };
 }
 
 export function DocumentReportPage(props: DocumentReportPageProps) {

@@ -47,7 +47,7 @@ export function ChartExportButtons({ containerRef, filename }: { containerRef: R
   );
 }
 
-export function ChartBlockView({ block, data, showExport = true }: ChartBlockViewProps) {
+export function ChartBlockView({ block, data, showExport = true, headingClassName = "text-sm" }: ChartBlockViewProps & { headingClassName?: string }) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -66,13 +66,13 @@ export function ChartBlockView({ block, data, showExport = true }: ChartBlockVie
     return () => observer.disconnect();
   }, [data.length]);
 
-  if (!data.length) return <div>{block.title && <h3 className="text-sm font-semibold">{block.title}</h3>}<p className="my-3 text-sm text-gray-500">{t("reportRenderer.noData")}</p></div>;
+  if (!data.length) return <div>{block.title && <h3 className={`${headingClassName} font-bold`}>{block.title}</h3>}<p className="my-3 text-sm text-gray-500">{t("reportRenderer.noData")}</p></div>;
 
   return (
     <div>
       {(block.title || showExport) && (
         <div className="mb-3 flex items-center justify-between">
-          {block.title && <h3 className="text-sm font-semibold text-gray-800">{block.title}</h3>}
+          {block.title && <h3 className={`${headingClassName} font-bold text-gray-800`}>{block.title}</h3>}
           {showExport && <ChartExportButtons containerRef={containerRef} filename={filename} />}
         </div>
       )}

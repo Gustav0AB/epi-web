@@ -1,3 +1,15 @@
+import belizeHeader from "../../../assets/header-icon-belice.svg";
+import belizeRecommendation from "../../../assets/satisfactory-icon-belice.svg";
+import costaRicaHeader from "../../../assets/header-icon-cr.svg";
+import costaRicaRecommendation from "../../../assets/satisfactory-icon-cr.svg";
+import galapagosHeader from "../../../assets/header-icon-galapagos.svg";
+import galapagosRecommendation from "../../../assets/satisfactory-icon-galapagos.svg";
+import yellowstoneHeader from "../../../assets/header-icon-yell.svg";
+import yellowstoneRecommendation from "../../../assets/satisfactory-icon-yell.svg";
+import epiLogo from "../../../assets/logo.svg";
+import epiLogoText from "../../../assets/logo-text.svg";
+import mexicoHeader from "../../../assets/header-icon-mexico.svg";
+import mexicoRecommendation from "../../../assets/satisfactory-icon-mexico.svg";
 import { brandColors } from "../../../config/theme";
 import { Button, Card, Table } from "@epi/ui";
 import type { Column } from "@epi/ui";
@@ -80,19 +92,39 @@ function AnimatedNumber({ value, format, locale = "es-MX" }: { value: number; fo
 }
 
 function EditableReportText({ label, value, onChange, className, singleLine = false, preview }: { label: string; value: string; onChange?: ((value: string) => void) | undefined; className: string; singleLine?: boolean; preview: (value: string) => React.ReactNode }) {
+  const { t } = useI18n();
   const [confirmed, setConfirmed] = useState(false);
   if (!onChange) return <>{preview(value)}</>;
   return <div>
     {confirmed ? preview(value) : singleLine
-      ? <input aria-label={label} placeholder={`Agregar ${label.toLowerCase()}`} maxLength={5000} className={`${className} w-full rounded border p-2 text-gray-800`} value={value} onChange={event => onChange(event.target.value)} />
-      : <textarea aria-label={label} placeholder={`Agregar ${label.toLowerCase()}`} maxLength={5000} className={`${className} w-full rounded border p-2 text-gray-800`} value={value} onChange={event => onChange(event.target.value)} />}
-    <div className="mt-2 flex justify-end print:hidden"><Button type="button" variant="secondary" size="sm" aria-label={`${confirmed ? "Editar" : "Confirmar"} ${label}`} onClick={() => setConfirmed(!confirmed)}>{confirmed ? "Editar" : "Confirmar"}</Button></div>
+      ? <input aria-label={label} placeholder={`${t("report.impact.add")} ${label.toLowerCase()}`} maxLength={5000} className={`${className} w-full rounded border p-2 text-gray-800`} value={value} onChange={event => onChange(event.target.value)} />
+      : <textarea aria-label={label} placeholder={`${t("report.impact.add")} ${label.toLowerCase()}`} maxLength={5000} className={`${className} w-full rounded border p-2 text-gray-800`} value={value} onChange={event => onChange(event.target.value)} />}
+    <div className="mt-2 flex justify-end print:hidden"><Button type="button" variant="secondary" size="sm" aria-label={`${confirmed ? t("report.impact.edit") : t("report.impact.confirm")} ${label}`} onClick={() => setConfirmed(!confirmed)}>{confirmed ? t("report.impact.edit") : t("report.impact.confirm")}</Button></div>
   </div>;
 }
 
 const IMPACT_COLORS = [brandColors.orange, brandColors.blue, brandColors.lightGreen, brandColors.purple];
+function impactCategoryColor(name: string, index: number) {
+  const normalized = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/knowledge|conocimiento/.test(normalized)) return IMPACT_COLORS[0];
+  if (/disposition|disposicion/.test(normalized)) return IMPACT_COLORS[1];
+  if (/competenc|scientific|cientific|habilidades cientificas/.test(normalized)) return IMPACT_COLORS[2];
+  if (/socio.?emotional|social.?emotional|socioemocional/.test(normalized)) return IMPACT_COLORS[3];
+  return [brandColors.darkTurquoise, brandColors.gold, brandColors.gray][index % 3];
+}
 
 function CourseImpactReportView({ template, data, mode, noDataText, editContent, editImage }: ReportRendererProps & { noDataText: string }) {
+  const { t } = useI18n();
+  const siteName = (data.texts.siteName ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const artwork: Record<string, { header: string; recommendation: string }> = {
+    mexico: { header: mexicoHeader, recommendation: mexicoRecommendation },
+    belice: { header: belizeHeader, recommendation: belizeRecommendation },
+    belize: { header: belizeHeader, recommendation: belizeRecommendation },
+    "costa rica": { header: costaRicaHeader, recommendation: costaRicaRecommendation },
+    galapagos: { header: galapagosHeader, recommendation: galapagosRecommendation },
+    yellowstone: { header: yellowstoneHeader, recommendation: yellowstoneRecommendation },
+  };
+  const siteArtwork = artwork[siteName];
   const title = template.title.replace(/\s*-\s*Course Impacts?$/i, "");
   const subtitle = template.subtitle ?? "";
   const activity = template.blocks.find((block) => block.id === "course-activity-satisfaction");
@@ -104,84 +136,85 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
   const spotlightRows = data.series.spotlightRows ?? [];
   const courseImpactRows = data.series.courseImpactRows ?? spotlightRows;
   const satisfaction = data.kpis.overallSatisfaction;
-  const recommendation = data.kpis.recommendation ?? data.kpis.overallSatisfaction;
+  const recommendation = data.kpis.recommendation;
   const improvement = data.kpis.overallImprovement;
   const satisfactionNumber = typeof satisfaction === "number" && Number.isFinite(satisfaction) ? satisfaction : null;
-  const indicator = (value: number | string | undefined) => typeof value === "number" && Number.isFinite(value) ? mode === "document" ? formatValue(value, "percent") : <AnimatedNumber value={value} format="percent" /> : typeof value === "string" && value.trim() ? value : noDataText;
-  const image = (key: string, label: string, src: string | undefined, className: string) => editImage ? <label className={`relative block cursor-pointer ${className}`}>
-    {src ? <img src={src} alt={label} className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-slate-100 text-sm text-slate-500">{label} · Seleccionar imagen</span>}
-    <span className="absolute bottom-2 right-2 rounded bg-white px-2 py-1 text-xs text-gray-800 shadow">{src ? "Cambiar imagen" : "Subir imagen"}</span>
+  const indicator = (value: number | string | undefined) => typeof value === "number" && Number.isFinite(value) ? mode === "document" ? formatValue(value, "percent") : <AnimatedNumber value={value} format="percent" /> : typeof value === "string" && value.trim() ? value === "Pendiente" ? t("report.impact.noValue") : value === "No disponible (Pre es cero o faltan datos)" ? t("report.impact.unavailable") : value : noDataText;
+  const image = (key: string, label: string, src: string | undefined, className: string) => editImage ? <div><label className={`relative block cursor-pointer ${className}`}>
+    {src ? <img src={src} alt={label} className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-slate-100 text-sm text-slate-500">{label} · {t("report.impact.selectImage")}</span>}
+    <span className="absolute bottom-2 right-2 rounded bg-white px-2 py-1 text-xs text-gray-800 shadow">{src ? t("report.impact.changeImage") : t("report.impact.uploadImage")}</span>
     <input className="sr-only" type="file" accept="image/png,image/jpeg" aria-label={label} onChange={event => { const file = event.target.files?.[0]; if (file) editImage(key, file); event.target.value = ""; }} />
-  </label> : src ? <img src={src} alt={label} className={`${className} w-full object-cover`} /> : <div className={`flex items-center justify-center bg-slate-100 text-sm text-slate-500 ${className}`}>{label}</div>;
+  </label><p className="mt-1 text-xs text-gray-600 print:hidden">{t(key === "heroPhotoUrl" ? "report.impact.coverPhotoHint" : "report.impact.coursePhotoHint")}</p></div> : src ? <img src={src} alt={label} className={`${className} w-full object-cover`} /> : <div className={`flex items-center justify-center bg-slate-100 text-sm text-slate-500 ${className}`}>{label}</div>;
   const manualText = (key: string, label: string, className: string, fallback = noDataText) => <EditableReportText label={label} value={data.texts[key] ?? ""} onChange={editContent ? value => editContent(key, value) : undefined} className={className} preview={value => <p className={className}>{value || fallback}</p>} />;
 
 
   return (
     <div className="overflow-hidden bg-white text-[#242424]">
       <ReportReveal enabled={mode !== "document"}><section className="bg-primary text-primary-contrast">
-        <div className="px-6 pb-5 pt-4 sm:px-10">
+        <div className="relative overflow-hidden px-6 pb-5 pt-4 sm:px-10">{siteArtwork && <img src={siteArtwork.header} alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full w-auto object-contain opacity-60" />}
           <div className="text-[10px] font-semibold uppercase tracking-[0.28em] opacity-95">Ecology Project International</div>
-          <h1 className="mt-4 text-center text-3xl font-light uppercase tracking-wide sm:text-5xl">{title}</h1>
+          <h1 className="relative mt-4 text-center text-3xl font-light uppercase tracking-wide sm:text-5xl">{title}</h1>
           <div className="mx-auto mt-2 h-0.5 w-24 bg-white/70" />
         </div>
-        {image("heroPhotoUrl", "Fotografía de portada", hero, "h-52 sm:h-72")}
+        {image("heroPhotoUrl", t("report.impact.coverPhoto"), hero, "aspect-video w-full")}
         <div className="bg-secondary px-4 py-2 text-center text-lg font-medium sm:text-2xl">{subtitle}</div>
       </section></ReportReveal>
 
       <ReportReveal enabled={mode !== "document"}><section className="grid gap-6 p-5 sm:grid-cols-2 sm:p-8">
         <div className="border-r-0 border-secondary sm:border-r sm:pr-6">
-          <h2 className="text-center text-xl font-bold">Overall Satisfaction</h2>{data.texts.qualityNotice && <p className="text-center text-xs text-amber-700">{data.texts.qualityNotice}</p>}
+          <h2 className="text-center text-xl font-bold">{t("report.impact.overallSatisfaction")}</h2>{data.texts.qualityNotice && <p className="text-center text-xs text-amber-700">{t("report.impact.qualityNotice")}</p>}
           <div className="mt-4 flex justify-center">
             <div className="relative h-40 w-40 rounded-full" style={{ background: satisfactionNumber === null ? "#e8eef0" : `conic-gradient(${brandColors.blue} ${Math.max(0, Math.min(100, satisfactionNumber))}%, #e8eef0 0)` }}>
               <div className={data.texts.scientificTopOne !== undefined ? "absolute inset-0 flex items-center justify-center text-2xl font-semibold text-white" : "absolute inset-5 flex items-center justify-center rounded-full bg-white text-2xl font-semibold text-primary"}>{indicator(satisfaction)}</div>
             </div>
           </div>
-          {manualText("studentQuote", "Testimonio", "mt-5 min-h-28 whitespace-pre-wrap border-t border-dashed border-secondary pt-4 text-base leading-relaxed text-gray-700")}
-          <div className="mt-5 rounded-[50%] bg-primary px-8 py-6 text-center text-primary-contrast">
-            <div className="text-5xl font-light">{indicator(recommendation)}</div>
-            {manualText("recommendationText", "Recomendación", "mt-1 whitespace-pre-wrap text-xs font-semibold uppercase tracking-wide", typeof recommendation !== "number" ? noDataText : "of participants indicated that they would recommend this course to other students.")}
+          {manualText("studentQuote", t("report.impact.testimonial"), "mt-5 min-h-28 whitespace-pre-wrap border-t border-dashed border-secondary pt-4 text-base leading-relaxed text-gray-700")}
+          <div className={`relative mt-5 flex min-h-48 flex-col items-center justify-center px-8 py-6 text-center text-white ${siteArtwork ? "" : "rounded-[50%] bg-primary"}`}>
+            {siteArtwork && <img src={siteArtwork.recommendation} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-fill" />}
+            <div className="relative text-5xl font-light">{indicator(recommendation === "Pendiente" ? t("report.impact.noValue") : recommendation)}</div>
+            {data.texts.scientificTopOne !== undefined ? <p className="relative mt-1 max-w-64 text-xs font-semibold">{t("report.impact.recommendation")}</p> : manualText("recommendationText", "Recomendación", "relative mt-1 whitespace-pre-wrap text-xs font-semibold", typeof recommendation !== "number" ? noDataText : t("report.impact.recommendation"))}
           </div>
         </div>
 
         <div>
-          {activity?.type === "chart" && <ChartBlockView block={activity} data={data.series[activity.dataKey] ?? []} showExport={mode === "interactive"} />}
+          {activity?.type === "chart" && <ChartBlockView block={{ ...activity, title: t("report.impact.activitySatisfaction") }} headingClassName="text-xl" data={data.series[activity.dataKey] ?? []} showExport={mode === "interactive"} />}<p className="mt-3 text-center text-sm text-gray-700">{t("report.impact.activityExplanation")}</p>
           <div className="mt-5 border-t border-dashed border-secondary pt-4">
-            <h2 className="text-xl font-bold">Conservation Impacts</h2>
-            {manualText("conservationImpacts", "Impactos de conservación", "mt-3 whitespace-pre-wrap text-lg leading-relaxed text-primary")}
+            <h2 className="text-xl font-bold">{t("report.impact.conservation")}</h2>
+            {manualText("conservationImpacts", t("report.impact.conservation"), "mt-3 whitespace-pre-wrap text-lg leading-relaxed text-primary")}
           </div>
         </div>
       </section></ReportReveal>
 
       <ReportReveal enabled={mode !== "document"}><section className="border-t-8 border-secondary">
-        <div className="bg-primary px-5 py-3 text-center text-3xl font-light text-primary-contrast sm:text-4xl">Environmental Literacy</div>
+        <div className="bg-primary px-5 py-3 text-center text-3xl font-light text-primary-contrast sm:text-4xl">{t("report.impact.environmentalLiteracy")}</div>
         <div className="bg-secondary px-4 py-1 text-center text-sm text-primary-contrast">{subtitle}</div>
         <div className="p-5 sm:p-8">
-          <p className="text-center text-sm text-gray-600">EPI measures impacts on students in ecological knowledge, dispositions, competencies, and social-emotional skills.</p>
-          <div className="mt-4 grid gap-2 sm:grid-cols-4">
-            {["Ecological knowledge is students' knowledge of physical and ecological systems.", "Dispositions are students' perspectives on their influence and willingness to participate.", "Competencies are clusters of skills and abilities practiced when analyzing problems.", "Social-emotional skills represent the ability to understand self, listen to peers, and work together."].map((copy, index) => (
-              <div key={copy} className="border-2 p-3 text-xs leading-relaxed" style={{ borderColor: IMPACT_COLORS[index] }}>{copy}</div>
+          <p className="text-left text-sm text-gray-600">{t("report.impact.intro")}</p>
+          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_160px]"><div className="grid gap-2 sm:grid-cols-4">
+            {[t("report.impact.knowledge"), t("report.impact.dispositions"), t("report.impact.competencies"), t("report.impact.social")].map((copy, index) => (
+              <div key={copy} className="relative border-2 p-3 text-xs leading-relaxed" style={{ borderColor: IMPACT_COLORS[index] }}>{copy}<span aria-hidden="true" className="absolute left-1/2 top-full hidden h-5 w-px sm:block" style={{ backgroundColor: IMPACT_COLORS[index] }} /></div>
             ))}
-          </div>
+          </div><div className="flex flex-col items-center justify-center text-center"><div className="text-4xl font-semibold text-primary sm:text-5xl">{indicator(improvement)}</div><div className="mt-1 text-xs font-bold uppercase text-primary">{data.texts.overallChangeLabel === "Cambio general (categorías comparables)" ? t("report.impact.comparableImprovement") : t("report.impact.overallImprovement")}</div></div></div>
           <div className="mt-5 border-b border-gray-300 pb-4">
-            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend />{categoryRows.map((row, index) => <Bar key={String(row.name)} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={IMPACT_COLORS[index % IMPACT_COLORS.length]} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={categoryChart} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode === "interactive"} />)}
-            <div className="mx-auto mt-3 w-32 text-center sm:ml-5"><div className="text-4xl font-semibold text-primary">{indicator(improvement)}</div><div className="text-xs font-bold uppercase text-primary">{data.texts.overallChangeLabel ?? "Overall improvement"}</div></div>
+            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend />{categoryRows.map((row, index) => <Bar key={String(row.name)} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={impactCategoryColor(String(row.name), index)} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={{ ...categoryChart, title: t("report.impact.categoryChart") }} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode === "interactive"} />)}
           </div>
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
-              <h2 className="mb-3 text-xl font-bold">EPI Course Impacts</h2>
+              <h2 className="mb-3 text-xl font-bold">{t("report.impact.epiCourse")}</h2>
               <ExportableRadar data={courseImpactRows} showExport={mode === "interactive"} />
             </div>
             <div>
-              {image("coursePhotoUrl", "Fotografía del curso", coursePhoto, "h-64")}
-              <EditableReportText label="Pie de foto" value={data.texts.coursePhotoCaption ?? ""} onChange={editContent ? value => editContent("coursePhotoCaption", value) : undefined} className="mt-2 text-sm" singleLine preview={value => value ? <p className="mt-2 text-sm">{value}</p> : null} />
-              <h3 className="mt-2 text-center text-sm font-bold">Most Improved Area of Knowledge</h3>
+              {image("coursePhotoUrl", t("report.impact.coursePhoto"), coursePhoto, "aspect-[4/3] w-full")}
+              <EditableReportText label={t("report.impact.caption")} value={data.texts.coursePhotoCaption ?? ""} onChange={editContent ? value => editContent("coursePhotoCaption", value) : undefined} className="mt-2 text-sm" singleLine preview={value => value ? <p className="mt-2 text-sm">{value}</p> : null} />
+              <h3 className="mt-2 text-center text-xl font-bold">{t("report.impact.mostImproved")}</h3>
               <div className="mt-2 flex justify-between border border-primary px-3 py-2 text-sm"><span>{String(data.tables.mostImproved?.[0]?.name ?? "—")}</span><span>{typeof data.tables.mostImproved?.[0]?.change === "number" ? `${Number(data.tables.mostImproved[0].change) >= 0 ? "+" : ""}${formatValue(Number(data.tables.mostImproved[0].change), "percent")}` : noDataText}</span></div>
             </div>
           </div>
           <div className="mt-6 grid gap-6 border-t border-dashed border-secondary pt-5 lg:grid-cols-2">
-            <div>{spotlightChart?.type === "chart" && <ChartBlockView block={spotlightChart} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode === "interactive"} />}</div>
-            {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-lg font-bold">Impact Spotlight: Scientific Method</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">Students investigate a research question in small groups on course with guidance from EPI instructors. During this project they engage in each step of the scientific process and each student builds confidence in their ability to conduct research and communicate results.{data.texts.scientificTopOne && <> The students on this trip improved most in their self-reported ability to <strong className="text-primary">{data.texts.scientificTopOne}</strong>{data.texts.scientificTopTwo && <> and <strong className="text-primary">{data.texts.scientificTopTwo}</strong></>}.</>}</p></div> : <div><EditableReportText label="Impact Spotlight" value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
+            <div>{spotlightChart?.type === "chart" && <ChartBlockView block={{ ...spotlightChart, title: t("report.impact.scientificChart") }} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode === "interactive"} />}</div>
+            {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-xl font-bold">{t("report.impact.spotlight")}</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">{t("report.impact.science")}{data.texts.scientificTopOne && <> {t("report.impact.scienceImproved")} <strong className="text-primary">{data.texts.scientificTopOne}</strong>{data.texts.scientificTopTwo && <> {t("report.impact.and")} <strong className="text-primary">{data.texts.scientificTopTwo}</strong></>}.</>}</p></div> : <div><EditableReportText label="Impact Spotlight" value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
           </div>
+          <div className="mt-6 flex justify-end"><div className="flex flex-col items-center gap-1" aria-label="Ecology Project International"><img src={epiLogo} alt="" className="h-12 w-auto" /><img src={epiLogoText} alt="Ecology Project International" className="h-auto w-24" /></div></div>
         </div>
       </section></ReportReveal>
       {template.blocks.filter(block => block.id === "course-review-methodology").map(block => <ReportBlockView key={block.id} block={block} data={data} showExport={false} locale="es-MX" noDataText={noDataText} />)}
