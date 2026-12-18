@@ -390,7 +390,7 @@ export const surveysRepository = {
         receivedAt: true,
         surveyMoment: true,
         participantId: true,
-        surveyDefinition: { select: { id: true, siteId: true, activityName: true, configurationVersion: true } },
+        surveyDefinition: { select: { id: true, siteId: true, activityName: true, instrumentKind: true, configurationVersion: true } },
         ...(args.includeContext ? { rawJsonData: true, reviewSchool: true, reviewDate: true, reviewActivity: true, processingError: true } : {}),
         courseMembership: { select: { application: { select: { course: { select: { id: true, status: true, name: true, school: true, isOpenPublic: true, expectedParticipants: true } } } } } },
         participant: { select: { school: true } },

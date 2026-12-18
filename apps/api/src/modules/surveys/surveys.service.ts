@@ -832,6 +832,7 @@ export async function groupSearch(input: SurveyGroupSearch, userId: string): Pro
   })));
   const rows = batches.flat();
   const matchingRows = rows.filter(row => {
+    if (row.surveyDefinition?.instrumentKind === "CQS") return false;
     const date = reviewGroupDate(row);
     return (!input.from || date >= input.from) && (!input.to || date <= input.to);
   });
@@ -902,7 +903,7 @@ export async function courseDetail(input: CourseDetailQuery, userId: string): Pr
   await assertSiteAllowed(userId, input.siteId);
   const scope = await resolveScope(userId);
   const rows = await surveysRepository.groupSearchRows({ includeUnprocessed: true, includeContext: true, scope, siteId: input.siteId, surveyDefinitionId: input.surveyDefinitionId, from: input.date, to: input.date });
-  const ids = rows.filter((row) => (input.groupId && row.courseMembership?.application.course.id === input.groupId ? true : reviewGroupDate(row) === input.date && (input.groupId ? reviewRowKey(row, true) === input.groupId : reviewGroupSchool(row) === input.school))).map((row) => row.id);
+  const ids = rows.filter((row) => row.surveyDefinition?.instrumentKind !== "CQS" && (input.groupId && row.courseMembership?.application.course.id === input.groupId ? true : reviewGroupDate(row) === input.date && (input.groupId ? reviewRowKey(row, true) === input.groupId : reviewGroupSchool(row) === input.school))).map((row) => row.id);
   if (!ids.length) return [];
   const details = await surveysRepository.courseSubmissionDetails(ids, scope);
   return details.map((row) => ({

@@ -1,3 +1,5 @@
+import { groupMigratedCqsInstructors } from "./cqs-auto-instructors.js";
+import { CqsMappingSchema } from "@epi/shared";
 import { JotformPayloadSchema } from "./surveys.schema.js";
 import { expandMatrixAnswers } from "./matrix-answers.js";
 import { inspectCourseVersion } from "./course-version-compatibility.js";
@@ -159,6 +161,54 @@ export async function courseEditionDetail(id: string, page: number, userId: stri
     applications: applications.map(application => { const values = application.memberships.map(item => responseDto(course, item.submission, allowed)); return { id: application.id, definitionId: application.definitionId, instrument: application.definition.instrumentName || "Instrumento", version: application.definition.version, date: application.date, moment: application.moment, responseCount: values.length, validContextCount: values.filter(item => !item.issues.length).length, excludedCount: values.filter(item => item.reviewExcluded).length, reviewCount: values.filter(item => item.issues.some(issue => issue !== "Respuesta excluida")).length }; }),
     instruments: definitions.map(definition => ({ id: definition.id, title: definition.instrumentName || "Instrumento", version: definition.version, kind: definition.instrumentKind, linked: allowed.has(definition.id) })),
   };
+}
+type PendingCqsGroup = { id: string; definitionId: string; instrument: string; group: string; date: string; instructors: string[]; responses: { id: string; revision: number; remoteId: string }[] };
+async function pendingCqsGroups(course: Course, scope: Awaited<ReturnType<typeof access>>["scope"], tx: Prisma.TransactionClient): Promise<PendingCqsGroup[]> {
+  const rows = await tx.submission.findMany({ where: { courseMembership: null, surveyMoment: "CQS", reviewExcluded: false, isDuplicate: false, surveyDefinition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: "CQS" }] } }, include: { surveyDefinition: { select: { id: true, instrumentName: true, cqsMapping: true, activityName: true } } }, orderBy: [{ receivedAt: "desc" }, { id: "asc" }] });
+  const groups = new Map<string, PendingCqsGroup>();
+  for (const row of rows) {
+    const definition = row.surveyDefinition; if (!definition) continue;
+    const context = responseGroupingContext(row); const date = context.date ?? row.receivedAt.toISOString().slice(0, 10);
+    const school = context.school ?? ""; const groupKey = school ? normalized(school) : `sin-grupo:${row.id}`;
+    const id = createHash("sha256").update(JSON.stringify([definition.id, date, groupKey])).digest("hex");
+    const group = groups.get(id) ?? { id, definitionId: definition.id, instrument: definition.instrumentName || "CQS", group: school || "Sin identificar", date, instructors: [], responses: [] };
+    group.responses.push({ id: row.id, revision: row.contextRevision, remoteId: row.jotformSubmissionId });
+    const mapping = CqsMappingSchema.safeParse(definition.cqsMapping), payload = JotformPayloadSchema.safeParse(row.rawJsonData);
+    if (mapping.success && payload.success) for (const instructor of mapping.data.instructors) {
+      const answers = payload.data.answers.filter(answer => answer.questionId === instructor.nameQuestion);
+      const name = answers.length === 1 && typeof answers[0]?.value === "string" ? answers[0].value.trim().replace(/\s+/g, " ") : "";
+      if (name && !group.instructors.some(existing => normalized(existing) === normalized(name))) group.instructors.push(name);
+    }
+    groups.set(id, group);
+  }
+  return [...groups.values()];
+}
+const cqsGroupSignature = (responses: PendingCqsGroup["responses"]) => createHash("sha256").update(JSON.stringify(responses.map(row => [row.id, row.revision]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))))).digest("hex");
+export async function pendingCourseCqs(id: string, userId: string) {
+  const { scope } = await access(userId); const course = await readCourse(id, scope);
+  const groups = await pendingCqsGroups(course, scope, prisma);
+  return { revision: course.revision, groups: groups.map(({ responses, ...group }) => ({ ...group, count: responses.length, signature: cqsGroupSignature(responses) })) };
+}
+export async function attachPendingCourseCqs(id: string, input: unknown, userId: string) {
+  const data = z.object({ groupId: z.string().regex(/^[a-f0-9]{64}$/), signature: z.string().regex(/^[a-f0-9]{64}$/), expectedRevision: z.number().int().nonnegative(), expectedCount: z.number().int().positive().max(5000) }).strict().parse(input);
+  const { actor, scope } = await access(userId);
+  return prisma.$transaction(async tx => {
+    const course = await readCourse(id, scope, tx); await lockCourse(course, data.expectedRevision, tx, scope);
+    const group = (await pendingCqsGroups(course, scope, tx)).find(item => item.id === data.groupId);
+    if (!group || group.responses.length !== data.expectedCount || cqsGroupSignature(group.responses) !== data.signature) throw fail("Las respuestas cambiaron; recarga la lista antes de confirmar", 409);
+    const key = { courseId: id, definitionId: group.definitionId };
+    await tx.courseComplement.upsert({ where: { courseId_definitionId: key }, create: { ...key, createdBy: actor.id }, update: {} });
+    const contextKey = createHash("sha256").update(JSON.stringify([group.definitionId, group.date, "CQS"])).digest("hex");
+    const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: id, contextKey } }, create: { courseId: id, definitionId: group.definitionId, contextKey, date: group.date, moment: "CQS" }, update: {} });
+    for (const row of group.responses) {
+      const updated = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.revision, courseMembership: null, reviewExcluded: false, isDuplicate: false }, data: { contextRevision: { increment: 1 }, reviewSchool: course.school || null, reviewActivity: course.activity, reviewDate: group.date, reviewedBy: actor.id, reviewedAt: new Date() } });
+      if (!updated.count) throw fail("Una respuesta cambió o ya fue asignada; recarga antes de confirmar", 409);
+      await tx.courseMembership.create({ data: { submissionId: row.id, applicationId: application.id, contextRevision: row.revision + 1, createdBy: actor.id } });
+      await groupMigratedCqsInstructors(tx, row.remoteId);
+    }
+    await audit(tx, actor, "COURSE_CQS_GROUP_LINK", id, { definitionId: group.definitionId, originalGroup: group.group, date: group.date, responseIds: group.responses.map(row => row.id), revision: data.expectedRevision + 1 });
+    return { saved: true, count: group.responses.length, revision: data.expectedRevision + 1 };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
 }
 export async function setCourseInstrument(id: string, input: unknown, userId: string) {
   const data = CourseInstrumentLinkSchema.parse(input); const { actor, scope } = await access(userId);
