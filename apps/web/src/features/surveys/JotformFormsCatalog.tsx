@@ -109,14 +109,8 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [programName, setProgramName] = useState("");
   const [cqsMapping, setCqsMapping] = useState<CqsMapping>(emptyCqsMapping);
   const [instrumentKind, setInstrumentKind] = useState<"LEARNING" | "FOLLOW_UP" | "CQS" | "">("");
-  const [migrate, setMigrate] = useState(false);
-  const [responseCount, setResponseCount] = useState<number | null>(null);
-  const [countError, setCountError] = useState<string | null>(null);
-  const [countRevision, setCountRevision] = useState(0);
   const [migration, setMigration] = useState<{ definitionId: string; running: boolean; message: string; retry: boolean } | null>(null);
   const [migrationAutoSync, setMigrationAutoSync] = useState(false);
-  const [savingMigrationSync, setSavingMigrationSync] = useState(false);
-  const [migrationSyncError, setMigrationSyncError] = useState<string | null>(null);
   const [migrationFormId, setMigrationFormId] = useState<string | null>(null);
   const submitting = useRef(false);
   const savedDraft = useRef<string | null>(null);
@@ -208,14 +202,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     });
     return () => { cancelled = true; };
   }, [target, organizationId, siteId, categoryReload]);
-
-  useEffect(() => {
-    if (!target || step !== 5) return;
-    let cancelled = false;
-    setResponseCount(null); setCountError(null); setMigrate(false);
-    void surveyApi.responseCount(target.id).then(result => { if (!cancelled) setResponseCount(result.total); }).catch(() => { if (!cancelled) setCountError("No se pudo consultar el número de respuestas."); });
-    return () => { cancelled = true; };
-  }, [target, step, countRevision]);
 
   useEffect(() => {
     if (!configureFormId) return;
@@ -314,7 +300,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     setType("LOCAL");
     setStep(1);
     setSetup(null); setSetupError(null); setSavedMessage(false);
-    setDescription(""); setProgramName(""); setInstrumentKind(""); setMigrate(false); setResponseCount(null); setCountError(null); setInstrumentName(form.title); setActivityName(""); setActivityType(""); setQuestionEdits([]); setAnalysisWeights([]); setCqsMapping(emptyCqsMapping());
+    setDescription(""); setProgramName(""); setInstrumentKind(""); setInstrumentName(form.title); setActivityName(""); setActivityType(""); setQuestionEdits([]); setAnalysisWeights([]); setCqsMapping(emptyCqsMapping());
     setError(null);
   }
 
@@ -326,7 +312,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       const progress = await surveyApi.migrationStatus(formId);
       setMigration(migrationProgress(progress));
       setMigrationAutoSync(progress.autoSync ?? false);
-      setMigrationSyncError(null);
     } catch (error) { setLoadError(error instanceof Error ? error.message : "No se pudo consultar la migración"); }
   }
 
@@ -343,17 +328,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     }, 2000);
     return () => { active = false; clearInterval(timer); };
   }, [migration?.running, migrationFormId]);
-
-  async function changeMigrationAutoSync(autoSync: boolean) {
-    if (!migration || savingMigrationSync) return;
-    setSavingMigrationSync(true);
-    setMigrationSyncError(null);
-    try {
-      const result = await surveyApi.setMigrationAutoSync(migration.definitionId, autoSync);
-      setMigrationAutoSync(result.autoSync);
-    } catch (error) { setMigrationSyncError(error instanceof Error ? error.message : "No se pudo guardar la sincronización"); }
-    finally { setSavingMigrationSync(false); }
-  }
 
   async function runMigration(definitionId: string) {
     setMigration({ definitionId, running: true, message: "Se están actualizando las encuestas…", retry: false });
@@ -393,12 +367,12 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       const currentQuestions = configuredQuestions.map(edit => SurveySetupQuestionSchema.parse({ ...edit, classification: questionClassification(edit), text: preview.scoredQuestions.find(question => question.externalId === edit.externalId)?.text ?? edit.text }));
       const weightedChanged = instrumentKind === "LEARNING" && weightsReady && JSON.stringify(applyWeightedScoring(configuredQuestions, analysisWeights)) !== JSON.stringify(configuredQuestions);
       const revision = weightedChanged || shouldSaveSetupDraft(dirty, hasStoredDraft.current, currentQuestions, setup.draft.questions ?? []) ? (await persistDraft()).revision : setup.revision;
-      const registered = await surveyApi.registerDefinition({ jotformFormId: target.id, siteId, type, setupRevision: revision, ...(setup.draft.baseDefinitionId ? { baseDefinitionId: setup.draft.baseDefinitionId } : {}) });
+      await surveyApi.registerDefinition({ jotformFormId: target.id, siteId, type, setupRevision: revision, ...(setup.draft.baseDefinitionId ? { baseDefinitionId: setup.draft.baseDefinitionId } : {}) });
       if (setup.activeVersion) setSyncMessage(`Se activó la versión ${setup.activeVersion.version + 1}. Las respuestas históricas y cursos existentes conservan su versión hasta que decidas actualizarlos.`);
       setTarget(null);
       setRevision((value) => value + 1);
       onRegistered();
-      if (migrate) { setMigrationAutoSync(false); setMigrationSyncError(null); setMigrationFormId(target.id); await runMigration(registered.definitionId); }
+      if (!setup.activeVersion) { setMigrationAutoSync(true); setMigrationFormId(target.id); setMigration({ definitionId: "", running: false, message: "La migración de respuestas quedó programada automáticamente. Puedes consultar su avance desde el menú del instrumento.", retry: false }); }
     } catch (err) {
       setError(err instanceof Error ? err.message : t("unregistered.error"));
     } finally { setSaving(false); submitting.current = false; }
@@ -702,8 +676,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
             {setup?.activeVersion && <section className="rounded border p-3"><h3 className="font-semibold">Cambios respecto a versión {setup.activeVersion.version}</h3><ul className="list-inside list-disc text-sm">{configurationChanges(setup.activeVersion.draft, { ...setup.draft, ...currentDraft, questions: configuredQuestions, matrixDefaults: [], scoringWeightsVersion: 4, analysisWeights }).map((change, index) => <li key={index}>{change}</li>)}</ul><p className="text-sm">{translateScreen("interface.long48")}</p></section>}
             <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{translateScreen("interface.long49")}</p>
 
-            <p className="text-sm">{migrate ? "Activado: se migrarán las respuestas después de asociar el instrumento." : setup?.activeVersion ? "Desactivado: solo se activará la nueva versión." : "Desactivado: solo se asociará el instrumento."}</p>
-            {countError && <div role="alert"><p>{countError}</p><Button variant="secondary" onClick={() => setCountRevision(value => value + 1)}>Reintentar conteo</Button></div>}
+            <p className="text-sm">{setup?.activeVersion ? "La nueva versión se sincronizará automáticamente cada 6 horas; los cursos conservan su versión hasta que decidas actualizarlos." : "Al asociar se migrarán automáticamente las respuestas y se sincronizarán cada 6 horas."}</p>
             {preview && <>
               {instrumentKind !== "CQS" && <AnalysisWeightsSummary instrumentMode questions={configuredQuestions} weights={analysisWeights} includeIaa={includeIaa} />}
               <SurveySetupReview questions={configuredQuestions} quality={instrumentKind === "CQS"} />
@@ -728,7 +701,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
           {step < 5 ? <>
             <Button variant="secondary" disabled={!setup || !preview || saving || invalidQuestions || !dirty} onClick={() => void saveDraft()}>{t("surveySetup.saveDraft")}</Button>
             <Button loading={saving} disabled={!setup || !preview || saving} onClick={() => void saveAndContinue()}>{t(step === 4 || instrumentKind === "CQS" && step === 3 ? "jotformCatalog.review" : "surveySetup.continue")}</Button>
-          </> : <><Button variant="secondary" aria-pressed={migrate} disabled={responseCount === null || responseCount === 0 || saving} onClick={() => setMigrate(value => !value)}>{migrate ? "✓ " : ""}Migrar {responseCount ?? "…"}{translateScreen("openQuestions.answersCount")}s</Button><Button disabled={!canContinue} loading={saving} onClick={() => void associate()}>{setup?.activeVersion ? `Activar versión ${setup.activeVersion.version + 1}`  : t("unregistered.associate")}</Button></>}
+          </> : <Button disabled={!canContinue} loading={saving} onClick={() => void associate()}>{setup?.activeVersion ? `Activar versión ${setup.activeVersion.version + 1}` : t("unregistered.associate")}</Button>}
       </div>
     </section>}
       <Modal open={bulkEditor} title="Editar preguntas seleccionadas" onClose={() => setBulkEditor(false)} width="60rem" footer={<><Button variant="secondary" onClick={() => setBulkEditor(false)}>{translateScreen("unregistered.cancel")}</Button><Button disabled={(!bulkType && !bulkRole && !bulkCategory && !bulkReview) || !!bulkResult.error || !bulkResult.changed.length} onClick={() => setBulkConfirm(true)}>Revisar cambios</Button></>}>
@@ -751,11 +724,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       </>}>
         <p role="status" aria-live="polite" aria-busy={migration?.running}>{migration?.message}</p>
         <p className="mt-3 text-sm">{translateScreen("interface.long53")}</p>
-        <label className="mt-4 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={migrationAutoSync} disabled={savingMigrationSync || migration?.running} onChange={event => void changeMigrationAutoSync(event.target.checked)} />{translateScreen("interface.long54")}ada 6 horas
-        </label>
-        <p className="mt-1 text-sm text-gray-600">{translateScreen("interface.long55")}</p>
-        {migrationSyncError && <p role="alert" className="mt-2 text-sm text-danger">{migrationSyncError}</p>}
+        <p className="mt-3 text-sm text-gray-600">{migrationAutoSync ? "La sincronización automática se realiza cada 6 horas y es independiente del webhook." : "La sincronización automática no está activada para este instrumento."}</p>
       </Modal>
     </>
   );

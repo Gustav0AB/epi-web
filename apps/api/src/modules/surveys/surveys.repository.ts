@@ -631,6 +631,9 @@ export const surveysRepository = {
         questions: { create: data.questions.map(({ weight, visibility, sourceContext, matrixOverride, classification, analysisScoring, analysisParticipation, isFilter, externalId, text, type, role, options, momentMappings, optionLabels }) => ({ externalId, text, type, ...(role ? { role } : {}), options, momentMappings: momentMappings ?? [], optionLabels: optionLabels ?? [], matrixOverride: matrixOverride ?? false, ...(sourceContext ? { sourceContext } : {}), ...(classification != null ? { classification } : {}), ...(analysisScoring != null ? { analysisScoring } : {}), ...(analysisParticipation != null ? { analysisParticipation } : {}), ...(visibility ? { visibility } : {}), isFilter: isFilter ?? false, ...(weight ? { weight: { create: { ...weight, factor: weight.factor ?? 1 } } } : {}) })) },
       },
       });
+      // Persist the initial import with activation so it survives navigation or a restart.
+      // A new version is synced without reassigning responses belonging to older versions.
+      await tx.assistantImport.create({ data: { definitionId: definition.id, autoSync: true, nextAttemptAt: new Date() } });
       if (data.setup?.activatedBy) {
         const actor = await tx.user.findUniqueOrThrow({ where: { id: data.setup.activatedBy } });
         await tx.auditLog.create({ data: { actorId: actor.id, actorUsername: actor.username, actorRole: actor.role.toLowerCase(), actorOrganizationId: actor.organizationId, action: "SURVEY_CONFIGURATION_ACTIVATE", targetType: "SurveyDefinition", targetId: definition.id, metadata: { name: definition.instrumentName, version: definition.version, previousDefinitionId: latest?.id ?? null, formId: data.jotformFormId } } });
