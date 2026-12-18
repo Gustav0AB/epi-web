@@ -949,5 +949,8 @@
   "results.extra49": "Selecciona el sitio para cargar su catálogo de subcategorías.",
   "results.extra50": "Espera a que esté disponible el catálogo del sitio.",
   "results.extra51": "Las preguntas sin coincidencia segura o con datos inválidos no se aplicaron; puedes configurarlas en el paso 2.",
-  "results.extra52": "Configuración cargada en pantalla. Todavía no se ha guardado; revisa y continúa por todos los pasos."
+  "results.extra52": "Configuración cargada en pantalla. Todavía no se ha guardado; revisa y continúa por todos los pasos.",
+  "courses.groupResponses": "Agrupar respuestas",
+  "courses.confirmGrouping": "Confirmar selección",
+  "courses.cancelGrouping": "Cancelar"
 }

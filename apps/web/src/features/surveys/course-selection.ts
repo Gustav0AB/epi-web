@@ -1,7 +1,7 @@
 import type { SurveyGroupSearchRow } from "@epi/shared";
 
 export function courseSelectionError(rows: SurveyGroupSearchRow[]): string | null {
-  if (rows.length > 1 && rows.some(row => row.courseId)) return "Consulta cada curso confirmado por separado; selecciona solo respuestas individuales para crear un curso.";
+  if (rows.length > 1 && rows.some(row => row.courseId && row.courseStatus !== "DRAFT")) return "Consulta cada curso confirmado por separado; selecciona solo respuestas individuales para crear un curso.";
   return null;
 }
 

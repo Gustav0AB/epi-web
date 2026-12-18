@@ -949,5 +949,8 @@
   "results.extra49": "Select a site to load its subcategory catalog.",
   "results.extra50": "Wait until the site catalog is available.",
   "results.extra51": "Questions without a reliable match or with invalid data were not applied; you can configure them in step 2.",
-  "results.extra52": "Configuration loaded on screen. It has not yet been saved; review it and proceed through all steps."
+  "results.extra52": "Configuration loaded on screen. It has not yet been saved; review it and proceed through all steps.",
+  "courses.groupResponses": "Group responses",
+  "courses.confirmGrouping": "Confirm selection",
+  "courses.cancelGrouping": "Cancel"
 }

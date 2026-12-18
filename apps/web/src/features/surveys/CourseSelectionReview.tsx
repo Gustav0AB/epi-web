@@ -25,7 +25,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
   const [deleting, setDeleting] = useState<CourseSubmissionDto | null>(null);
   const role = useAuthStore(state => state.currentUser?.role);
   const navigate = useNavigate();
-  const [courseId, setCourseId] = useState(groups.find(group => group.courseId)?.courseId);
+  const [courseId, setCourseId] = useState(groups.length === 1 ? groups[0]?.courseId : undefined);
   const completed = groups.some(group => group.courseStatus === "COMPLETED");
   const [includedCategories, setIncludedCategories] = useState<string[]>([]);
   const [storedDraft, setStoredDraft] = useState<CourseReportDraftDto | null>(null);

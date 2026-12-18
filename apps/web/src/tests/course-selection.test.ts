@@ -21,6 +21,10 @@ describe("course selection", () => {
   it("rejects mixed selections and multiple confirmed courses", () => {
     expect(courseSelectionError([course, individual])).toMatch(/por separado/);
     expect(courseSelectionError([course, course])).toMatch(/por separado/);
+    const draft = { courseId: "draft", courseStatus: "DRAFT" } as SurveyGroupSearchRow;
+    expect(courseSelectionError([draft, individual])).toBeNull();
+    expect(courseSelectionError([draft, { ...draft, courseId: "other" }])).toBeNull();
+    expect(courseSelectionError([draft, course])).toMatch(/por separado/);
   });
 });
 
