@@ -21,7 +21,7 @@ export async function reprocessEarlierVersions(formId: string, actorId: string) 
   const actor = await prisma.user.findUniqueOrThrow({ where: { id: actorId } });
   if (actor.role !== "SYSTEM_ADMIN") throw Object.assign(new Error("Solo el administrador del sistema puede actualizar respuestas históricas"), { statusCode: 403 });
   const target = await prisma.surveyDefinition.findFirst({ where: { jotformFormId: formId }, orderBy: { version: "desc" }, include: { questions: true } });
-  if (!target || target.configurationVersion !== 4 || target.version < 2) throw Object.assign(new Error("Se necesita una versión nueva del instrumento para actualizar respuestas"), { statusCode: 400 });
+  if (!target || target.configurationVersion !== 4 || target.version < 2) throw Object.assign(new Error("Para aplicar una configuración nueva a respuestas históricas se necesita otra versión del instrumento. Para actualizar cambios hechos en Jotform, usa Actualizar respuestas de Jotform."), { statusCode: 400 });
   if (!target.questions.length) throw Object.assign(new Error("La versión activa no tiene preguntas configuradas"), { statusCode: 400 });
   if (target.instrumentKind === "LEARNING") {
     const issues = learningContextIssues(target.questions.filter(question => !(question.sourceContext as { matrixParent?: boolean } | null)?.matrixParent).map(question => ({ externalId: question.externalId, text: question.text, type: question.type, role: question.role, options: question.options, momentMappings: Array.isArray(question.momentMappings) ? question.momentMappings as { value: string; moment: "PRE" | "POST" | "POST_POST" }[] : [] })));

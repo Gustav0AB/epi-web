@@ -869,7 +869,7 @@
   "interface.long25": "Question scoring",
   "interface.long26": "Quality identifiers and questions",
   "interface.long27": "New version draft",
-  "interface.long28": "Update responses outside courses",
+  "interface.long28": "Apply new version to responses outside courses",
   "interface.long29": "Review course updates",
   "interface.long30": "Information required to continue",
   "interface.long31": "Review category weights in step 3.",
@@ -988,5 +988,8 @@
   "report.impact.changeImage": "Change image",
   "report.impact.uploadImage": "Upload image",
   "report.impact.coverPhotoHint": "JPG or PNG, up to 5 MB. Recommended aspect ratio: 16:9; the image may be cropped.",
-  "report.impact.coursePhotoHint": "JPG or PNG, up to 5 MB. Recommended aspect ratio: 4:3; the image may be cropped."
+  "report.impact.coursePhotoHint": "JPG or PNG, up to 5 MB. Recommended aspect ratio: 4:3; the image may be cropped.",
+  "jotformCatalog.refreshResponses": "Refresh responses from Jotform",
+  "jotformCatalog.refreshResponsesNow": "Refresh now",
+  "jotformCatalog.refreshResponsesHelp": "Fetch new or changed form responses using the current version. No new version is required; protected responses are preserved."
 }

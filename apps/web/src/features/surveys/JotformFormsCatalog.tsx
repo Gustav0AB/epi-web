@@ -516,7 +516,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       <Table columns={columns} rows={loadError ? [] : result.forms} keyExtractor={(form) => form.id} loading={loading} emptyText={t(accountId ? "jotformCatalog.noMatches" : "jotformCatalog.empty")} />
       <Menu anchorEl={formMenu?.anchor ?? null} open={!!formMenu} onClose={() => setFormMenu(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
         <MenuItem onClick={() => { if (formMenu) openModal(formMenu.form); setFormMenu(null); }}>{translateScreen("common.edit")}</MenuItem>
-        <MenuItem onClick={() => { if (formMenu) void showMigration(formMenu.form.id); setFormMenu(null); }}>Migrar respuestas</MenuItem>
+        <MenuItem onClick={() => { if (formMenu) void showMigration(formMenu.form.id); setFormMenu(null); }}>{t("jotformCatalog.refreshResponses")}</MenuItem>
         <MenuItem disabled={!!reprocessingForm} onClick={() => { if (formMenu) void reprocessVersions(formMenu.form.id); setFormMenu(null); }}>{translateScreen("interface.long28")}</MenuItem>
         <MenuItem onClick={() => { if (formMenu) setCourseVersionForm(formMenu.form.id); setFormMenu(null); }}>{translateScreen("interface.long29")}</MenuItem>
         <MenuItem onClick={() => { if (formMenu) { setProgressForm(formMenu.form.id); setVersionProgress(null); setProgressError(null); } setFormMenu(null); }}>Ver avance</MenuItem>
@@ -718,12 +718,12 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       <Modal open={confirmExit} title={translateScreen("interface.extra35")} onClose={() => setConfirmExit(false)} footer={<><Button variant="secondary" onClick={() => setConfirmExit(false)}>{translateScreen("interface.extra36")}</Button><Button onClick={() => { setConfirmExit(false); setTarget(null); }}>{translateScreen("interface.extra37")}</Button></>}>
         <p>{translateScreen("interface.extra38")}</p>
       </Modal>
-      <Modal open={migration !== null} title="Migración de respuestas" onClose={() => { if (!migration?.running) setMigration(null); }} footer={!migration?.running && <>
-        {migration?.retry && <Button onClick={() => { if (!submitting.current) { submitting.current = true; void runMigration(migration.definitionId).finally(() => { submitting.current = false; }); } }}>Migrar / reintentar respuestas</Button>}
+      <Modal open={migration !== null} title={t("jotformCatalog.refreshResponses")} onClose={() => { if (!migration?.running) setMigration(null); }} footer={!migration?.running && <>
+        {migration?.definitionId && <Button onClick={() => { if (!submitting.current) { submitting.current = true; void runMigration(migration.definitionId).finally(() => { submitting.current = false; }); } }}>{t("jotformCatalog.refreshResponsesNow")}</Button>}
         <Button onClick={() => setMigration(null)}>{translateScreen("modal.close")}</Button>
       </>}>
         <p role="status" aria-live="polite" aria-busy={migration?.running}>{migration?.message}</p>
-        <p className="mt-3 text-sm">{translateScreen("interface.long53")}</p>
+        <p className="mt-3 text-sm">{t("jotformCatalog.refreshResponsesHelp")}</p>
         <p className="mt-3 text-sm text-gray-600">{migrationAutoSync ? "La sincronización automática se realiza cada 6 horas y es independiente del webhook." : "La sincronización automática no está activada para este instrumento."}</p>
       </Modal>
     </>

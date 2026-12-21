@@ -869,7 +869,7 @@
   "interface.long25": "Puntuación de preguntas",
   "interface.long26": "Identificadores y preguntas de calidad",
   "interface.long27": "Borrador de nueva versión",
-  "interface.long28": "Actualizar respuestas fuera de cursos",
+  "interface.long28": "Aplicar versión nueva a respuestas fuera de cursos",
   "interface.long29": "Revisar actualización de cursos",
   "interface.long30": "Información pendiente para continuar",
   "interface.long31": "Revisa los pesos de categorías en el paso 3.",
@@ -988,5 +988,8 @@
   "report.impact.changeImage": "Cambiar imagen",
   "report.impact.uploadImage": "Subir imagen",
   "report.impact.coverPhotoHint": "JPG o PNG, máximo 5 MB. Proporción recomendada: 16:9; la imagen puede recortarse.",
-  "report.impact.coursePhotoHint": "JPG o PNG, máximo 5 MB. Proporción recomendada: 4:3; la imagen puede recortarse."
+  "report.impact.coursePhotoHint": "JPG o PNG, máximo 5 MB. Proporción recomendada: 4:3; la imagen puede recortarse.",
+  "jotformCatalog.refreshResponses": "Actualizar respuestas de Jotform",
+  "jotformCatalog.refreshResponsesNow": "Actualizar ahora",
+  "jotformCatalog.refreshResponsesHelp": "Descarga respuestas nuevas o modificadas del formulario con la versión actual. No requiere crear otra versión; las respuestas protegidas se conservan."
 }
