@@ -528,7 +528,13 @@ export async function publishCourseEdition(courseId: string, input: unknown, use
       if (result.questions.some(question => !question.configurationReady || [question.pre, question.post].some(base => base.invalid || base.configurationPending || base.zeroMaximum || base.valid && (base.points === null || base.applicableMaximum === null)))) throw fail("Revisa las reglas y respuestas no válidas antes de publicar", 409);
       const index = result.aggregates.find(row => row.level === "index" && row.definitionId === course.primaryDefinitionId);
       if (!index || index.pre === null || index.post === null || result.aggregates.some(row => row.issue)) throw fail("Se requieren resultados Pre/Post y distribuciones completas para publicar");
-      const snapshot: CourseReportPublication["snapshot"] = { schemaVersion: 1, component: "learning", result, draft: draft.draft, document: buildCourseReportPreview(result, draft.draft, true) };
+      const allowed = await relations(course, tx);
+      const qualityDefinitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
+      const quality = await Promise.all(qualityDefinitions.map(async definition => {
+        const rows = await tx.submission.findMany({ where: { surveyDefinitionId: definition.id, courseMembership: { application: { courseId } } }, include: responseInclude, orderBy: { id: "asc" } });
+        return complementaryResults(result, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), true);
+      }));
+      const snapshot: CourseReportPublication["snapshot"] = { schemaVersion: 1, component: "learning", result, draft: draft.draft, document: buildCourseReportPreview(result, draft.draft, true, quality) };
       const row = await tx.courseEditionPublication.create({ data: { courseId, version: data.expectedVersion + 1, actorId: actor.id, name: result.name, school: result.school, surveyDefinitionIds: definitions.map(definition => definition.id), snapshot: snapshot as unknown as Prisma.InputJsonValue }, include: publicationInclude });
       if (complete) {
         await tx.courseEdition.update({ where: { id: courseId }, data: { status: "COMPLETED", revision: { increment: 1 } } });
@@ -541,6 +547,22 @@ export async function publishCourseEdition(courseId: string, input: unknown, use
     if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2034"].includes(error.code)) throw fail("Hubo un cambio simultáneo; recarga y vuelve a publicar", 409);
     throw error;
   }
+}
+
+export async function reopenPublishedCourse(courseId: string, input: unknown, userId: string) {
+  const data = z.object({ expectedRevision: z.number().int().nonnegative(), expectedVersion: z.number().int().positive() }).strict().parse(input);
+  const { actor, scope } = await access(userId);
+  if (!["SYSTEM_ADMIN", "ORG_ADMIN"].includes(actor.role)) throw fail("Solo administradores pueden reabrir reportes", 403);
+  return prisma.$transaction(async tx => {
+    const course = await readCourse(courseId, scope, tx);
+    await tx.$queryRaw`SELECT "id" FROM "survey_definitions" WHERE "id" = ${course.primaryDefinitionId} FOR UPDATE`;
+    const latest = await tx.courseEditionPublication.findFirst({ where: { courseId }, orderBy: { version: "desc" }, select: { id: true, version: true, surveyDefinitionIds: true } });
+    if (!latest || latest.version !== data.expectedVersion || latest.surveyDefinitionIds.some(id => scope.excludedSurveyDefinitionIds.includes(id))) throw fail("La publicación cambió o no está disponible; recarga antes de continuar", 409);
+    const updated = await tx.courseEdition.updateMany({ where: { id: courseId, status: "COMPLETED", revision: data.expectedRevision, ...courseWhere(scope) }, data: { status: "REVIEWED", revision: { increment: 1 } } });
+    if (!updated.count) throw fail("El curso ya fue modificado; recarga antes de continuar", 409);
+    await audit(tx, actor, "COURSE_REPORT_REOPEN", courseId, { publicationId: latest.id, version: latest.version, previousRevision: data.expectedRevision });
+    return { courseId, revision: data.expectedRevision + 1 };
+  }, { isolationLevel: "Serializable", timeout: 30000 });
 }
 
 export async function courseComplementResults(courseId: string, definitionId: string, userId: string) {
@@ -625,7 +647,7 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
     const activity = contexts[0]!.activity!;
     const draftIds = new Set(rows.flatMap(row => row.courseMembership ? [row.courseMembership.application.courseId] : []));
     const draftId = draftIds.size === 1 && rows.every(row => row.courseMembership) ? [...draftIds][0] : undefined;
-    const entireDraft = draftId && await tx.courseMembership.count({ where: { application: { courseId: draftId } } }) === rows.length;
+    const entireDraft = draftId && await tx.courseMembership.count({ where: { application: { courseId: draftId, definitionId } } }) === rows.length;
     const dataForCourse = {
       status: "REVIEWED" as const, name: `${activity} · ${[...dates].sort().join(" / ")}`.slice(0, 200), school: data.isOpenPublic ? "" : school!, isOpenPublic: data.isOpenPublic, activity,
       expectedParticipants: data.participants, expectedParticipantsPre: data.participants, expectedParticipantsPost: data.participants,

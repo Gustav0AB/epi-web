@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { CourseReportDraftSchema, SaveCourseReportDraftSchema, type CourseResultsDto } from "@epi/shared";
+import { CourseReportDraftSchema, SaveCourseReportDraftSchema, type CourseResultsDto, type CourseComplementResultsDto } from "@epi/shared";
 import { buildCourseReportPreview } from "../features/reports/course-report-preview";
 import { courseImpactsGeneralTemplate } from "../features/reports/templates/course-impacts.template";
 import { ReportRenderer } from "../features/reports/components/ReportRenderer";
@@ -16,6 +16,18 @@ describe("E6 course draft and existing templates", () => {
   const before = JSON.stringify(courseImpactsGeneralTemplate); const output = buildCourseReportPreview(result,draft);
   expect(JSON.stringify(courseImpactsGeneralTemplate)).toBe(before); expect(output.data.kpis.overallImprovement).toBe("No disponible (Pre es cero o faltan datos)"); expect(output.data.series.categoryComparison).toEqual([]); expect(output.data.tables.mostImproved).toEqual([]); expect(output.data.tables.courseBases![0]!.pre).toBe(2); expect(output.data.texts.studentQuote).toBe(draft.textContent.studentQuote);
   expect(output.template.blocks.some(block => block.type === "text" && block.content?.includes("NO PUBLICADO"))).toBe(true);
+ });
+ it("includes approved CQS results in published report data", () => {
+  const quality: CourseComplementResultsDto = { courseId: "course", courseName: "Curso", definitionId: "quality", instrument: "CQS", version: 1, kind: "CQS", receipts: 10, excluded: 0, contextPending: 0, sourcePending: 0, questions: [], comparison: [], pending: [], distributions: [
+   { id: "sat", text: "Satisfaction", category: null, subcategory: null, answered: 10, blank: 0, invalid: 0, options: [], reportUse: "overall_satisfaction", proposal: { favorable: 8, total: 10, percentage: 80, rule: "favorable / total", provisional: true } },
+   { id: "rec", text: "Recommend", category: null, subcategory: null, answered: 10, blank: 0, invalid: 0, options: [], reportUse: "recommendation", proposal: { favorable: 9, total: 10, percentage: 90, rule: "yes / total", provisional: true } },
+   { id: "activity", text: "Outdoor", category: null, subcategory: null, answered: 10, blank: 0, invalid: 0, options: [], reportUse: "activity_satisfaction", proposal: { favorable: 7, total: 10, percentage: 70, rule: "favorable / total", provisional: true } },
+  ] };
+  const output = buildCourseReportPreview(result, draft, true, [quality]);
+  expect(output.data.kpis.overallSatisfaction).toBe(80); expect(output.data.kpis.recommendation).toBe(90);
+  expect(output.data.series.courseActivitySatisfaction).toEqual([{ name: "Outdoor", post: 70 }]);
+  quality.distributions[0]!.proposal!.percentage = 10;
+  expect(output.data.kpis.overallSatisfaction).toBe(80);
  });
  it("shows pending markers and provenance without zero or NaN percentages", () => {
   const output = buildCourseReportPreview(result,draft); const html = renderToStaticMarkup(<ReportRenderer {...output} mode="document" />);

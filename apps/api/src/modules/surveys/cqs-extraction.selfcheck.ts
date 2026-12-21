@@ -56,3 +56,10 @@ const quoteReceipts = [
 const quotes = complementaryResults(primary, quoteDefinition, quoteReceipts, true).testimonials;
 assert.deepEqual(quotes, [{ submissionId: "one", questionId: "quote", name: "Ana", text: "Primera cita" }, { submissionId: "two", questionId: "quote", name: "Luis", text: "Segunda cita" }]);
 assert.equal(complementaryResults(primary, quoteDefinition, quoteReceipts, false).testimonials, undefined);
+
+// A CQS with responses but no course assignments exposes unassigned distributions
+// without guessing report roles or including instructor questions.
+const unassignedDefinition = { ...definition, cqsMapping: { ...mapping, courseQuestions: [] }, questions: definition.questions.map(q => ({ ...q, role: ["general", "q1", "q2"].includes(q.id) ? "SCORED" : "INFORMATIONAL", options: ["5", "Excellent", "Good"] })) };
+const unassigned = complementaryResults(primary, unassignedDefinition, [{ ...receipt(values), definition: unassignedDefinition }]);
+assert.deepEqual(unassigned.distributions.map(row => [row.id, row.cqsRole, row.answered, row.reportUse]), [["general", "unassigned", 1, undefined]]);
+assert.equal(unassigned.distributions[0]!.proposal, undefined);

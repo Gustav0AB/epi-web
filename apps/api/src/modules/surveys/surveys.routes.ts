@@ -1,4 +1,4 @@
-import { pendingCourseCqs, attachPendingCourseCqs } from "./course-editions.service.js";
+import { pendingCourseCqs, attachPendingCourseCqs, reopenPublishedCourse } from "./course-editions.service.js";
 import { z } from "zod";
 import { followupCohort } from "./followup-cohort.js";
 import { JotformAccountLabelsSchema } from "@epi/shared";
@@ -48,6 +48,7 @@ surveysRouter.get("/published-report-options", requireAuth, async (req, res, nex
 });
 surveysRouter.get("/published-courses/:id", requireAuth, async (req,res,next) => { try { res.json(apiSuccess(await publishedCourseReport(req.params.id!,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.get("/courses/:id/publications", requireAuth, async (req,res,next) => { try { res.json(apiSuccess(await courseReportHistory(req.params.id!,req.query,req.user!.sub))); } catch(error) { next(error); } });
+surveysRouter.post("/courses/:id/reopen-report", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => { try { res.json(apiSuccess(await reopenPublishedCourse(req.params.id!, req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.post("/courses/:id/publications", requireAuth, requireRole("system_admin","org_admin"), async (req,res,next) => { try { res.status(201).json(apiSuccess(await publishCourseEdition(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.post("/internal-course-report", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await internalCourseReport(req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await listCourseEditions(req.query, req.user!.sub))); } catch (error) { next(error); } });

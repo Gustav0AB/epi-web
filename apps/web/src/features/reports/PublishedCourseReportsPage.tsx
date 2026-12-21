@@ -2,7 +2,7 @@ import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import { ReportTabs } from "./ReportTabs";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import type { CourseEditionsPage, CourseReportPublication, CourseReportPublicationsPage } from "@epi/shared";
 import { Button, Card, Label, Pagination, Table } from "@epi/ui";
 import { useAuthStore } from "../../store/auth.store";
@@ -13,6 +13,8 @@ import { DocumentReportPage } from "./DocumentReportPage";
 export function PublishedCourseReportsPage() {
   const { t: translateScreen } = useScreenTranslations();
   const { publicationId } = useParams();
+  const navigate = useNavigate();
+  const [reopening, setReopening] = useState(false);
   const user = useAuthStore(state => state.currentUser);
   const canPrepare = user?.role === "system_admin" || user?.role === "org_admin" || !!user?.featureKeys.includes("surveys");
   const [courses, setCourses] = useState<CourseEditionsPage | null>(null);
@@ -53,6 +55,14 @@ export function PublishedCourseReportsPage() {
   }, [publicationId, canPrepare, coursePage]);
 
   const selected = publication?.id === publicationId ? publication : null;
+  async function reopen() {
+    if (!selected || reopening || !window.confirm(translateScreen("report.reopenConfirm"))) return;
+    setReopening(true); setError(null);
+    try { const course = await surveyApi.courseEdition(selected.courseId); await surveyApi.reopenCourseReport(selected.courseId, course.revision, selected.version); navigate(`/reports/prepare/${encodeURIComponent(selected.courseId)}`); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : translateScreen("report.reopenError")); }
+    finally { setReopening(false); }
+  }
+
   return (
     <div className="space-y-4">
       {canPrepare && <ReportTabs />}
@@ -82,6 +92,7 @@ export function PublishedCourseReportsPage() {
       </Card>}
       {selected && <>
         <div className="flex flex-wrap gap-2">
+          {(user?.role === "system_admin" || user?.role === "org_admin") && <Button variant="secondary" loading={reopening} onClick={() => void reopen()}>{translateScreen("report.reopen")}</Button>}
           <Button variant={mode === "document" ? "primary" : "secondary"} onClick={() => setMode("document")}>Documento y PDF</Button>
           <Button variant={mode === "interactive" ? "primary" : "secondary"} onClick={() => setMode("interactive")}>Vista interactiva</Button>
         </div>

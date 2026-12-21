@@ -20,7 +20,7 @@ import { apiError } from "@epi/shared";
 export function createApp() {
   const app = express();
 
-  app.use(helmet());
+  app.use(helmet({ contentSecurityPolicy: { directives: { scriptSrc: ["'self'", "'wasm-unsafe-eval'"] } } }));
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
   app.use(morgan((tokens, req, res) => requestLog(req as express.Request, res as express.Response, tokens["response-time"]?.(req, res))));
   app.use(/^\/api\/surveys\/courses\/[^/]+\/report-draft$/, express.json({ limit: "16mb" }));
