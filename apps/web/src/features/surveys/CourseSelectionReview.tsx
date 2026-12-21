@@ -177,7 +177,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
           {publicationPreview && <><Button variant="ghost" onClick={() => setDetails("warnings")}>{translateScreen("interface.extra29")}</Button><Button variant="ghost" onClick={() => setDetails("methodology")}>{translateScreen("interface.extra6")}</Button></>}
         </div>
       </Card>
-    <div role="tablist" aria-label="Evaluaciones" className="flex flex-wrap gap-2 border-b border-gray-200">
+    <div role="tablist" aria-label={t("nav.evaluations")} className="flex flex-wrap gap-2 border-b border-gray-200">
       {([["learning", t("review.learning")], ["other", t("review.other")], ["data", t("review.data")], ["quality", t("review.quality")]] as const).map(([id, title]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tabClass(tab === id)} onClick={() => setTab(id)}>{title}</button>)}
     </div>
     {error && <div role="alert"><p className="text-danger">{error}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>Recargar respuestas</Button></div>}

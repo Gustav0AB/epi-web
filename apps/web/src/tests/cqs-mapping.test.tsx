@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "../lib/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 import { cqsMappingIssues, CqsMappingSchema } from "@epi/shared";
 import { CqsMappingEditor, emptyCqsMapping, detectCqsInstructors } from "../features/surveys/CqsMappingEditor";
@@ -47,4 +48,17 @@ it("accepts a course quality survey without instructors", () => {
  const noInstructors = {...emptyCqsMapping(),groupQuestion:"group",courseQuestions:["general"],instructors:[]};
  expect(CqsMappingSchema.safeParse(noInstructors).success).toBe(true);
  expect(cqsMappingIssues(noInstructors,questions.map(q => q.externalId))).toEqual([]);
+});
+
+
+it("renders CQS configuration in English while preserving source question text", () => {
+ vi.stubGlobal("localStorage", { getItem: () => "en", setItem: () => {} });
+ try {
+  const html = renderToStaticMarkup(<I18nProvider><CqsMappingEditor value={mapping} questions={questions} onChange={() => {}} /></I18nProvider>);
+  expect(html).toContain("Group or course");
+  expect(html).toContain("Course evaluation");
+  expect(html).toContain("Select all visible");
+  expect(html).not.toContain("Selecciona una pregunta");
+  expect(html).toContain("general");
+ } finally { vi.unstubAllGlobals(); }
 });

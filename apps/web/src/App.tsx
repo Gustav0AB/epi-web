@@ -7,6 +7,7 @@ import { InteractiveCourseReportPage } from "./features/reports/InteractiveCours
 import { CourseReportPage } from "./features/reports/CourseReportPage";
 import { PublishedCourseReportsPage } from "./features/reports/PublishedCourseReportsPage";
 import { useEffect } from "react";
+import { useI18n } from "./lib/i18n";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout";
 import { ReportLayout } from "./layouts/ReportLayout";
@@ -39,23 +40,24 @@ function NoAccessPage() {
 
 function Workspace({ area }: { area: "courses" | "instruments" | "organizations" }) {
   const user = useAuthStore(state => state.currentUser);
+  const { t } = useI18n();
   const system = user?.role === "system_admin";
   const admin = system || user?.role === "org_admin";
   const feature = (key: string) => admin || user?.featureKeys.includes(key);
   if (area === "courses") return <Outlet />;
   const tabs = area === "instruments" ? [
-    ["/instruments/forms", "Formularios", system],
-    ["/instruments/accounts", "Cuentas Jotform", system],
-    ["/instruments/references", "Instrumentos de referencia", admin],
+    ["/instruments/forms", t("workspace.forms"), system],
+    ["/instruments/accounts", t("workspace.accounts"), system],
+    ["/instruments/references", t("workspace.references"), admin],
   ] : [
-    ["/organization-management/organizations", "Organizaciones", system],
-    ["/organization-management/sites", "Sitios", admin],
-    ["/organization-management/users", "Usuarios", admin],
-    ["/organization-management/categories", "Categorías", admin],
+    ["/organization-management/organizations", t("nav.organizations"), system],
+    ["/organization-management/sites", t("nav.sites"), admin],
+    ["/organization-management/users", t("nav.users"), admin],
+    ["/organization-management/categories", t("nav.categories"), admin],
   ];
   return <div className="space-y-4">
-    {area === "organizations" && user?.role === "org_admin" && <span aria-disabled="true" title="Solo el administrador del sistema puede administrar organizaciones" className="cursor-not-allowed px-3 py-2 text-sm text-gray-400">Organizaciones</span>}
-    <TabNavigation label={area === "instruments" ? "Área de instrumentos" : "Administración"} items={tabs.filter(([, , allowed]) => allowed).map(([to, label]) => ({ to: String(to), label: String(label) }))} />
+    {area === "organizations" && user?.role === "org_admin" && <span aria-disabled="true" title={t("workspace.organizationsOnly")} className="cursor-not-allowed px-3 py-2 text-sm text-gray-400">{t("nav.organizations")}</span>}
+    <TabNavigation label={area === "instruments" ? t("workspace.instruments") : t("nav.organizationManagement")} items={tabs.filter(([, , allowed]) => allowed).map(([to, label]) => ({ to: String(to), label: String(label) }))} />
     <Outlet />
   </div>;
 }
