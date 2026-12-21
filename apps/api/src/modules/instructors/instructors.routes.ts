@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiSuccess, CqsMappingSchema, cqsMappingIssues } from "@epi/shared";
 import { cqsProvisional } from "../surveys/cqs-provisional.js";
 import { extractCqsObservations } from "../surveys/cqs-extraction.js";
+import { courseResultsAnswers } from "../surveys/course-results.js";
 import { courseResponseIssues } from "../surveys/course-context.js";
 import { responseGroupingContext } from "../surveys/response-context.js";
 import { prisma } from "../../db/prisma.js";
@@ -31,6 +32,40 @@ instructorsRouter.get("/", requireAuth, requireFunctionality("surveys"), async (
       courses: { where: { course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { course: { select: { id: true, name: true, school: true, siteId: true } } } },
     } });
     res.json(apiSuccess(rows.map(row => ({ ...row, sites: row.sites.map(item => item.site), courses: row.courses.map(item => item.course) }))));
+  } catch (error) { next(error); }
+});
+
+// Read the filter choices from CQS responses, including those not yet assigned to a course.
+instructorsRouter.get("/cqs-options", requireAuth, requireFunctionality("surveys"), async (req, res, next) => {
+  try {
+    const access = await scope(req.user!.sub);
+    const definitions = await prisma.surveyDefinition.findMany({
+      where: { AND: [scopeToDefinitionWhere(access) ?? {}, { instrumentKind: "CQS" }] },
+      include: { questions: { include: { weight: { select: { factor: true } } } }, site: { select: { id: true, name: true } }, submissions: { where: { isDuplicate: false, reviewExcluded: false }, select: { rawJsonData: true, surveyMoment: true } } },
+      orderBy: { version: "desc" },
+    });
+    const instruments = new Map<string, { id: string; name: string }>();
+    const observations = new Map<string, { name: string; group: string; siteId: string; formId: string }>();
+    for (const definition of definitions) {
+      if (!instruments.has(definition.jotformFormId)) instruments.set(definition.jotformFormId, { id: definition.jotformFormId, name: definition.instrumentName || definition.jotformFormId });
+      const mapping = CqsMappingSchema.safeParse(definition.cqsMapping);
+      if (!mapping.success) continue;
+      for (const submission of definition.submissions) {
+        const answers = courseResultsAnswers(submission.rawJsonData, definition);
+        if (!answers) continue;
+        const groupValues = answers.get(mapping.data.groupQuestion) ?? [];
+        const group = groupValues.length === 1 && typeof groupValues[0] === "string" ? groupValues[0].trim() : "";
+        for (const slot of mapping.data.instructors) {
+          if (!slot.nameQuestion) continue;
+          const values = answers.get(slot.nameQuestion) ?? [];
+          if (values.length !== 1 || typeof values[0] !== "string" || !values[0].trim()) continue;
+          const name = values[0].trim();
+          const item = { name, group, siteId: definition.siteId, formId: definition.jotformFormId };
+          observations.set(JSON.stringify([instructorNameKey(name), group, item.siteId, item.formId]), item);
+        }
+      }
+    }
+    res.json(apiSuccess({ instruments: [...instruments.values()].sort((a, b) => a.name.localeCompare(b.name)), observations: [...observations.values()] }));
   } catch (error) { next(error); }
 });
 
@@ -71,7 +106,7 @@ async function scopedCqsObservations(courseId: string, access: Awaited<ReturnTyp
   if (!course) throw bad("Curso no disponible.", 404);
   const allowed = new Set(course.complements.map(item => item.definitionId));
   const rows = await prisma.submission.findMany({ where: { courseMembership: { application: { courseId } }, surveyDefinition: { AND: [scopeToDefinitionWhere(access) ?? {}, { id: { in: [...allowed] }, instrumentKind: "CQS" }] } }, include: { surveyDefinition: { include: { questions: { include: { weight: { select: { factor: true } } } } } }, courseMembership: { include: { application: true } } }, orderBy: { id: "asc" } });
-  const entries: { submissionId: string; date: string; name: string; participantType: string; definitionId: string; version: number; reportUses: { questionId: string; use: string }[]; answers: { questionId: string; values: unknown[] }[]; questions: { externalId: string; text: string; type: string; options: string[] }[] }[] = [];
+  const entries: { submissionId: string; date: string; name: string; group: string; participantType: string; definitionId: string; formId: string; version: number; reportUses: { questionId: string; use: string }[]; answers: { questionId: string; values: unknown[] }[]; questions: { externalId: string; text: string; type: string; options: string[] }[] }[] = [];
   let needsReview = 0;
   for (const row of rows) {
     const definition = row.surveyDefinition;
@@ -82,7 +117,7 @@ async function scopedCqsObservations(courseId: string, access: Awaited<ReturnTyp
     const issues = courseResponseIssues({ ...course, programName: course.primaryDefinition.programName }, { definitionId: definition.id, siteId: definition.siteId, programName: definition.programName, kind: definition.instrumentKind, moment: row.surveyMoment, excluded: row.reviewExcluded, linkedCourseId: row.courseMembership?.application.courseId ?? null, context }, allowed);
     const result = extractCqsObservations(definition, [{ definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: issues.some(issue => issue !== "Respuesta excluida") }], mapping.data);
     needsReview += result.review.contextPending + result.review.invalidSource + result.review.missingIdentifiers + result.review.ambiguousInstructor + result.review.wrongMoment;
-    for (const observation of result.observations) for (const instructor of observation.instructors) entries.push({ submissionId: row.id, date: row.courseMembership!.application.date, name: instructor.name, participantType: observation.participantType, definitionId: definition.id, version: definition.version, reportUses: mapping.data.reportUses ?? [], answers: instructor.answers, questions: definition.questions });
+    for (const observation of result.observations) for (const instructor of observation.instructors) entries.push({ submissionId: row.id, date: row.courseMembership!.application.date, name: instructor.name, group: observation.group, participantType: observation.participantType, definitionId: definition.id, formId: definition.jotformFormId, version: definition.version, reportUses: mapping.data.reportUses ?? [], answers: instructor.answers, questions: definition.questions });
   }
   return { course, entries, needsReview };
 }
@@ -140,15 +175,17 @@ instructorsRouter.get("/:id/cqs-results", requireAuth, requireFunctionality("sur
     const instructor = await prisma.instructor.findFirst({ where: { id: instructorId.data, sites: { some: access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } } } }, select: { id: true, name: true } });
     if (!instructor) throw bad("Instructor no disponible.", 404);
     const identities = await prisma.cqsInstructorIdentity.findMany({ where: { instructorId: instructor.id, course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { courseId: true, nameKey: true } });
-    const filters = z.object({ courseId: idSchema.optional(), participantType: z.string().trim().max(100).optional(), from: z.string().date().optional(), to: z.string().date().optional() }).strict().refine(value => !value.from || !value.to || value.from <= value.to).safeParse(req.query);
+    const filters = z.object({ courseId: idSchema.optional(), siteId: idSchema.optional(), formId: z.string().trim().max(200).optional(), group: z.string().trim().max(500).optional(), participantType: z.string().trim().max(100).optional(), from: z.string().date().optional(), to: z.string().date().optional() }).strict().refine(value => !value.from || !value.to || value.from <= value.to).safeParse(req.query);
     if (!filters.success) throw bad("Revisa los filtros de fecha, curso y participante.");
     const showComments = req.user!.role === "system_admin" || req.user!.role === "org_admin";
     const results = [];
     for (const courseId of [...new Set(identities.map(item => item.courseId))].filter(id => !filters.data.courseId || filters.data.courseId === id)) {
       const { course, entries, needsReview } = await scopedCqsObservations(courseId, access);
+      if (filters.data.siteId && filters.data.siteId !== course.siteId) continue;
       const confirmed = new Set(identities.filter(item => item.courseId === courseId).map(item => item.nameKey));
       const questions = new Map<string, { id: string; text: string; type: string; version: number; answered: number; counts: Record<string, number>; comments: string[]; reportUse: string | null; options: string[] }>();
-      const candidates = entries.filter(entry => confirmed.has(instructorNameKey(entry.name)) && (!filters.data.participantType || entry.participantType === filters.data.participantType) && (!filters.data.from || entry.date >= filters.data.from) && (!filters.data.to || entry.date <= filters.data.to));
+      const candidates = entries.filter(entry => confirmed.has(instructorNameKey(entry.name)) && (!filters.data.formId || entry.formId === filters.data.formId) && (!filters.data.group || entry.group === filters.data.group) && (!filters.data.participantType || entry.participantType === filters.data.participantType) && (!filters.data.from || entry.date >= filters.data.from) && (!filters.data.to || entry.date <= filters.data.to));
+      if ((filters.data.formId || filters.data.group) && !candidates.length) continue;
       const countsBySubmission = new Map<string, number>();
       for (const entry of candidates) countsBySubmission.set(entry.submissionId, (countsBySubmission.get(entry.submissionId) ?? 0) + 1);
       const duplicated = new Set([...countsBySubmission].filter(([, count]) => count > 1).map(([id]) => id));

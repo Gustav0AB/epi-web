@@ -786,6 +786,8 @@
   "interface.extra46": "Agregar instructor",
   "interface.extra47": "Sitios de la misma organización",
   "interface.extra48": "Guardar instructor",
+  "instructors.cqsInstrument": "Instrumento CQS",
+  "instructors.awaitingCourse": "Pendiente de vincular a un curso",
   "interface.extra49": "Buscar instructor",
   "interface.extra50": "Curso o grupo",
   "interface.extra51": "No hay instructores para esta búsqueda.",

@@ -786,6 +786,8 @@
   "interface.extra46": "Add instructor",
   "interface.extra47": "Sites within the same organization",
   "interface.extra48": "Save instructor",
+  "instructors.cqsInstrument": "CQS instrument",
+  "instructors.awaitingCourse": "Awaiting course assignment",
   "interface.extra49": "Find instructor",
   "interface.extra50": "Course or group",
   "interface.extra51": "No instructors match this search.",
