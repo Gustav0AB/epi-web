@@ -23,6 +23,11 @@ export async function groupMigratedCqsInstructors(tx: Prisma.TransactionClient, 
     if (identity) continue;
     const existing = await tx.instructor.findUnique({ where: { organizationId_nameKey: { organizationId, nameKey } } });
     if (existing && !existing.isActive) continue;
+    if (existing) {
+      const decisions = await tx.auditLog.findMany({ where: { targetType: "Instructor", targetId: existing.id, action: { in: ["CQS_INSTRUCTOR_REMOVE", "CQS_INSTRUCTOR_CONFIRM", "CQS_INSTRUCTOR_AUTO_LINK"] }, metadata: { path: ["courseId"], equals: course.id } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { action: true, metadata: true } });
+      const latest = decisions.find(item => { const data = item.metadata as { sourceName?: unknown } | null; return typeof data?.sourceName === "string" && data.sourceName.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("und") === nameKey; });
+      if (latest?.action === "CQS_INSTRUCTOR_REMOVE") continue;
+    }
     const instructor = existing ?? await tx.instructor.create({ data: { organizationId, name, nameKey } });
     await tx.instructorSite.upsert({ where: { instructorId_siteId: { instructorId: instructor.id, siteId: definition.siteId } }, create: { instructorId: instructor.id, siteId: definition.siteId }, update: {} });
     await tx.courseInstructor.upsert({ where: { instructorId_courseId: { instructorId: instructor.id, courseId: course.id } }, create: { instructorId: instructor.id, courseId: course.id, createdBy: "system" }, update: {} });

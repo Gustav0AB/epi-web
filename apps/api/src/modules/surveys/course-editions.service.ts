@@ -9,7 +9,7 @@ import { z } from "zod";
 import { complementaryResults } from "./complementary-results.js";
 import { aggregatePublishedCourses } from "./published-report-aggregate.js";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
-import { courseResultBases } from "./course-results.js";
+import { courseResultBases, courseResultsAnswers } from "./course-results.js";
 import { courseResponseIssues } from "./course-context.js";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -243,6 +243,7 @@ export async function setCourseMembership(id: string, input: unknown, userId: st
       const contextKey = createHash("sha256").update(JSON.stringify([row.surveyDefinitionId, value.context.date, row.surveyMoment])).digest("hex");
       const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: id, contextKey } }, create: { courseId: id, contextKey, definitionId: row.surveyDefinitionId!, date: value.context.date!, moment: row.surveyMoment }, update: {} });
       await tx.courseMembership.upsert({ where: { submissionId: row.id }, create: { submissionId: row.id, applicationId: application.id, contextRevision: row.contextRevision, createdBy: actor.id }, update: { applicationId: application.id, contextRevision: row.contextRevision, createdBy: actor.id } });
+      if (row.surveyDefinition?.instrumentKind === "CQS") await groupMigratedCqsInstructors(tx, row.jotformSubmissionId);
     }
     await audit(tx, actor, "COURSE_RESPONSES_LINK", id, { linked: data.linked, responseIds: data.responses.map(item => item.id), revision: data.expectedRevision + 1 });
     return { saved: true, revision: data.expectedRevision + 1 };
@@ -563,6 +564,30 @@ export async function reopenPublishedCourse(courseId: string, input: unknown, us
     await audit(tx, actor, "COURSE_REPORT_REOPEN", courseId, { publicationId: latest.id, version: latest.version, previousRevision: data.expectedRevision });
     return { courseId, revision: data.expectedRevision + 1 };
   }, { isolationLevel: "Serializable", timeout: 30000 });
+}
+
+// Reconcile only already-linked, accessible CQS responses. Existing identities and
+// explicit manual decisions are preserved by groupMigratedCqsInstructors.
+export async function syncCourseCqsInstructors(courseId: string, userId: string) {
+ const { scope } = await access(userId);
+ return prisma.$transaction(async tx => {
+  const course = await readCourse(courseId, scope, tx);
+  await tx.$queryRaw`SELECT "id" FROM "course_editions" WHERE "id" = ${course.id} FOR UPDATE`;
+  const allowed = await relations(course, tx);
+  const responses = await tx.submission.findMany({ where: { isDuplicate: false, reviewExcluded: false, courseMembership: { application: { courseId } }, surveyDefinition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, instrumentKind: "CQS" }] } }, select: { jotformSubmissionId: true, rawJsonData: true, surveyDefinition: { include: { questions: { include: { weight: { select: { factor: true } } } } } } }, orderBy: { id: "asc" } });
+  const allowedNames = new Set<string>();
+  for (const row of responses) {
+   await groupMigratedCqsInstructors(tx, row.jotformSubmissionId);
+   const definition = row.surveyDefinition;
+   const mapping = CqsMappingSchema.safeParse(definition?.cqsMapping), answers = definition ? courseResultsAnswers(row.rawJsonData, definition) : null;
+   if (mapping.success && answers) for (const slot of mapping.data.instructors) {
+    const values = answers.get(slot.nameQuestion) ?? [];
+    if (values.length === 1 && typeof values[0] === "string") allowedNames.add(values[0].normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("und"));
+   }
+  }
+  const identities = await tx.cqsInstructorIdentity.findMany({ where: { courseId, nameKey: { in: [...allowedNames] }, instructor: { isActive: true, sites: { some: { siteId: course.siteId } } } }, select: { instructor: { select: { id: true, name: true } } } });
+  return { instructors: [...new Map(identities.map(item => [item.instructor.id, item.instructor])).values()].sort((a, b) => a.name.localeCompare(b.name)) };
+ }, { timeout: 60000 });
 }
 
 export async function courseComplementResults(courseId: string, definitionId: string, userId: string) {

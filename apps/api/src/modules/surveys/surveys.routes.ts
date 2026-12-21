@@ -1,4 +1,4 @@
-import { pendingCourseCqs, attachPendingCourseCqs, reopenPublishedCourse } from "./course-editions.service.js";
+import { pendingCourseCqs, attachPendingCourseCqs, reopenPublishedCourse, syncCourseCqsInstructors } from "./course-editions.service.js";
 import { z } from "zod";
 import { followupCohort } from "./followup-cohort.js";
 import { JotformAccountLabelsSchema } from "@epi/shared";
@@ -58,6 +58,7 @@ surveysRouter.get("/courses/:id", requireAuth, requireFunctionality("surveys"), 
 surveysRouter.put("/courses/:id/expected-participants", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await setCourseExpectedParticipants(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.get("/courses/:id/report-draft", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await getCourseReportDraft(req.params.id!,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.put("/courses/:id/report-draft", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await saveCourseReportDraft(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
+surveysRouter.post("/courses/:id/cqs-instructors/sync", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await syncCourseCqsInstructors(req.params.id!, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses/:id/cqs-pending", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await pendingCourseCqs(req.params.id!,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.post("/courses/:id/cqs-pending", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await attachPendingCourseCqs(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.get("/courses/:id/complements/:definitionId/results", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await courseComplementResults(req.params.id!,req.params.definitionId!,req.user!.sub))); } catch(error) { next(error); } });

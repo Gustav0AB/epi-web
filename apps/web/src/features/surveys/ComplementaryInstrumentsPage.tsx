@@ -9,7 +9,7 @@ import { surveyApi } from "./api";
 export function ComplementResultsView({result}:{result:CourseComplementResultsDto}){
   const { t: translateScreen } = useScreenTranslations();
  const number=(value:number|null)=>value===null ? translateScreen("translationReview.noData") : formatDisplayNumber(value);
- const [category,setCategory]=useState("");const [level,setLevel]=useState("all");const [showPre,setShowPre]=useState(true);const [showPost,setShowPost]=useState(true);const [showFollow,setShowFollow]=useState(true);const [showAnswers,setShowAnswers]=useState(true);
+ const [category,setCategory]=useState("");const [level,setLevel]=useState("all");const [showPre,setShowPre]=useState(true);const [showPost,setShowPost]=useState(true);const [showFollow,setShowFollow]=useState(true);const [showAnswers,setShowAnswers]=useState(false);
  const categories=[...new Set([...result.comparison.map(row=>row.category),...result.distributions.flatMap(row=>row.category ? [row.category] : [])])];
  const comparison=result.comparison.filter(row=>(!category || row.category===category)&&(level==="all" || (level==="category" ? row.subcategory===null : row.subcategory!==null)));
  const distributions=result.distributions.filter(row=>!category || row.category===category);

@@ -41,11 +41,13 @@ instructorsRouter.get("/cqs-options", requireAuth, requireFunctionality("surveys
     const access = await scope(req.user!.sub);
     const definitions = await prisma.surveyDefinition.findMany({
       where: { AND: [scopeToDefinitionWhere(access) ?? {}, { instrumentKind: "CQS" }] },
-      include: { questions: { include: { weight: { select: { factor: true } } } }, site: { select: { id: true, name: true } }, submissions: { where: { isDuplicate: false, reviewExcluded: false }, select: { rawJsonData: true, surveyMoment: true } } },
+      include: { questions: { include: { weight: { select: { factor: true } } } }, site: { select: { id: true, name: true } }, submissions: { where: { isDuplicate: false, reviewExcluded: false }, select: { rawJsonData: true, reviewSchool: true, reviewDate: true, reviewActivity: true, reviewGender: true, reviewAge: true, courseMembership: { select: { application: { select: { date: true, course: { select: { id: true, primaryDefinitionId: true, siteId: true } } } } } } } } },
       orderBy: { version: "desc" },
     });
     const instruments = new Map<string, { id: string; name: string }>();
-    const observations = new Map<string, { name: string; group: string; siteId: string; formId: string }>();
+    const observations = new Map<string, { name: string; group: string; siteId: string; formId: string; date: string | null; courseId: string | null; instructorId: string | null }>();
+    const identities = await prisma.cqsInstructorIdentity.findMany({ where: { course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { courseId: true, nameKey: true, instructorId: true } });
+    const identityMap = new Map(identities.map(item => [JSON.stringify([item.courseId, item.nameKey]), item.instructorId]));
     for (const definition of definitions) {
       if (!instruments.has(definition.jotformFormId)) instruments.set(definition.jotformFormId, { id: definition.jotformFormId, name: definition.instrumentName || definition.jotformFormId });
       const mapping = CqsMappingSchema.safeParse(definition.cqsMapping);
@@ -53,6 +55,9 @@ instructorsRouter.get("/cqs-options", requireAuth, requireFunctionality("surveys
       for (const submission of definition.submissions) {
         const answers = courseResultsAnswers(submission.rawJsonData, definition);
         if (!answers) continue;
+        const linkedCourse = submission.courseMembership?.application.course;
+        const courseId = linkedCourse && !access.excludedSurveyDefinitionIds.includes(linkedCourse.primaryDefinitionId) && (access.siteIds === undefined || access.siteIds.includes(linkedCourse.siteId)) ? linkedCourse.id : null;
+        const date = submission.courseMembership?.application.date ?? responseGroupingContext({ ...submission, surveyDefinition: definition }).date;
         const groupValues = answers.get(mapping.data.groupQuestion) ?? [];
         const group = groupValues.length === 1 && typeof groupValues[0] === "string" ? groupValues[0].trim() : "";
         for (const slot of mapping.data.instructors) {
@@ -60,8 +65,8 @@ instructorsRouter.get("/cqs-options", requireAuth, requireFunctionality("surveys
           const values = answers.get(slot.nameQuestion) ?? [];
           if (values.length !== 1 || typeof values[0] !== "string" || !values[0].trim()) continue;
           const name = values[0].trim();
-          const item = { name, group, siteId: definition.siteId, formId: definition.jotformFormId };
-          observations.set(JSON.stringify([instructorNameKey(name), group, item.siteId, item.formId]), item);
+          const item = { name, group, siteId: definition.siteId, formId: definition.jotformFormId, date, courseId, instructorId: courseId ? identityMap.get(JSON.stringify([courseId, instructorNameKey(name)])) ?? null : null };
+          observations.set(JSON.stringify([instructorNameKey(name), group, item.siteId, item.formId, date, courseId]), item);
         }
       }
     }
