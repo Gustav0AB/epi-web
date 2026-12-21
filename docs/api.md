@@ -1,100 +1,206 @@
-# API
+# API HTTP
 
-No hay Swagger/OpenAPI generado en el proyecto actualmente. Esta referencia lista los endpoints reales por modulo; si se agrega Swagger, este documento debe enlazar a `/api/docs` o al archivo OpenAPI.
+La aplicación monta rutas en `apps/api/src/app.ts`. Salvo salud y el webhook, `/api` requiere sesión; cada ruta puede agregar rol, funcionalidad y alcance. Las respuestas usan `apiSuccess`/`apiError`; errores de validación, acceso, conflicto y servidor deben distinguirse. Las acciones de revisión concurrente usan revisiones y pueden responder conflicto; recargar antes de reintentar. Los esquemas de solicitud/respuesta están en `packages/shared/src/schemas` y los controladores/servicios correspondientes.
 
-Todas las respuestas usan el wrapper compartido de `@epi/shared` (`apiSuccess` / `apiError`). Salvo login y webhook, las rutas bajo `/api` requieren `Authorization: Bearer <token>`.
+`GET /health` comprueba que el proceso responde, no garantiza que Jotform o los datos sean correctos. `POST /api/webhooks/jotform` recibe el webhook (multipart) y aplica el secreto configurado; no usa el login de un usuario. Las rutas siguientes son inventario derivado de las declaraciones estáticas; para rutas montadas con routers distintos, comprueba el prefijo en `app.ts` y en el archivo fuente. No incluye necesariamente rutas compuestas dinámicamente.
 
-## Salud
+## Rutas principales de cursos y CQS
 
-| Metodo | Ruta | Auth | Uso |
-| --- | --- | --- | --- |
-| GET | `/health` | No | Estado de API. |
+- `GET /api/surveys/courses/:id/results`: resultados de aprendizaje con alcance.
+- `GET /api/surveys/courses/:id/cqs-pending`: grupos CQS no vinculados disponibles en el sitio/programa.
+- `POST /api/surveys/courses/:id/cqs-pending`: confirma un solo grupo con `groupId`, `signature`, `expectedRevision` y `expectedCount`; rechaza cambios concurrentes.
+- `GET /api/surveys/courses/:id/complements/:definitionId/results`: resultados del complemento ya vinculado.
+- `GET/PUT /api/surveys/courses/:id/report-draft`: lectura y guardado versionado del borrador; `POST .../publications` publica bajo las reglas del servidor.
+- `POST /api/surveys/followup-cohort`: comparación de cohortes y rangos autorizados.
+- `GET /api/surveys/jotform/forms/:formId/migration` y `POST /api/surveys/definitions/:id/migrate`: avance y reintento de importación.
 
-## Auth
+## Inventario por archivo
 
-| Metodo | Ruta | Auth | Uso |
-| --- | --- | --- | --- |
-| POST | `/api/auth/login` | No | Login por username/password. |
+### auth
 
-## Usuarios
+Fuente: `apps/api/src/modules/auth/auth.routes.ts`. Prefijo habitual: `/api/auth`.
 
-| Metodo | Ruta | Uso |
+| Router | Método | Ruta declarada |
 | --- | --- | --- |
-| GET | `/api/users` | Listar usuarios segun alcance. |
-| GET | `/api/users/:id` | Obtener usuario. |
-| POST | `/api/users` | Crear usuario (`system_admin`, `org_admin`). |
-| PATCH | `/api/users/:id` | Editar usuario. |
-| DELETE | `/api/users/:id` | Eliminar usuario (`system_admin`, `org_admin`). |
-| POST | `/api/users/:id/reset-password` | Resetear contrasena. |
-| POST | `/api/users/:id/force-logout` | Revocar sesiones anteriores. |
-| POST | `/api/users/me/change-password` | Cambiar contrasena propia. |
+| `authRouter` | `POST` | `/login` |
 
-## Catalogos
+### users
 
-| Metodo | Ruta | Uso |
+Fuente: `apps/api/src/modules/users/users.routes.ts`. Prefijo habitual: `/api/users`.
+
+| Router | Método | Ruta declarada |
 | --- | --- | --- |
-| GET/POST/PATCH/DELETE | `/api/organizations` | Organizaciones; escritura solo `system_admin`. |
-| GET/POST/PATCH/DELETE | `/api/sites` | Sitios. |
-| GET/POST/PATCH/DELETE | `/api/categories` | Categorias y subcategorias. |
-| POST | `/api/categories/import` | Importar CSV de categorias. |
-| GET | `/api/catalog-fields` | Campos catalogo derivados de Jotform. |
-| GET/POST/PATCH/DELETE | `/api/report-templates` | Plantillas/permisos de reporte. |
-| GET/POST | `/api/institutional-positions` | Cargos institucionales. |
-| GET | `/api/features` | Features disponibles. |
+| `usersRouter` | `POST` | `/me/change-password` |
+| `usersRouter` | `GET` | `/` |
+| `usersRouter` | `GET` | `/:id` |
+| `usersRouter` | `POST` | `/` |
+| `usersRouter` | `PATCH` | `/:id` |
+| `usersRouter` | `DELETE` | `/:id` |
+| `usersRouter` | `POST` | `/:id/reset-password` |
+| `usersRouter` | `POST` | `/:id/force-logout` |
 
-## Encuestas y ponderaciones
+### features
 
-| Metodo | Ruta | Uso |
+Fuente: `apps/api/src/modules/features/features.routes.ts`. Prefijo habitual: `/api/features`.
+
+| Router | Método | Ruta declarada |
 | --- | --- | --- |
-| GET | `/api/surveys` | Listar respuestas. |
-| GET | `/api/surveys/pending` | Pendientes. |
-| GET | `/api/surveys/count` | Conteo desde fecha. |
-| GET | `/api/surveys/summary` | Resumen por grupo. |
-| GET | `/api/surveys/group-search` | Busqueda de grupos por rango de fechas. |
-| GET | `/api/surveys/groups` | Grupos. |
-| POST | `/api/surveys/groups/complete` | Marcar grupo completado. |
-| POST | `/api/surveys/:id/reprocess` | Reprocesar respuesta. |
-| GET | `/api/surveys/definitions` | Instrumentos registrados. |
-| POST | `/api/surveys/definitions` | Registrar instrumento. |
-| GET | `/api/surveys/definitions/:id/questions` | Preguntas de instrumento. |
-| PATCH | `/api/surveys/definitions/:id/open-questions-summary` | Resumen general de abiertas. |
-| POST | `/api/surveys/definitions/:id/weights/import` | Importar ponderaciones CSV. |
-| POST | `/api/surveys/definitions/:id/reprocess-pending` | Reprocesar pendientes del instrumento. |
-| PUT | `/api/surveys/questions/:id/weight` | Guardar ponderacion. |
-| DELETE | `/api/surveys/questions/:id/weight` | Eliminar ponderacion. |
-| PATCH | `/api/surveys/questions/:id` | Editar pregunta. |
+| `featuresRouter` | `GET` | `/` |
 
-## Jotform
+### instructors
 
-| Metodo | Ruta | Uso |
+Fuente: `apps/api/src/modules/instructors/instructors.routes.ts`. Prefijo habitual: `/api/instructors`.
+
+| Router | Método | Ruta declarada |
 | --- | --- | --- |
-| POST | `/api/webhooks/jotform` | Webhook publico con secreto. |
-| GET | `/api/surveys/unregistered` | `system_admin` — formularios no registrados detectados por respuestas. |
-| GET | `/api/surveys/jotform/forms` | `system_admin` — catalogo sincronizado. |
-| POST | `/api/surveys/jotform/forms/sync?accountId=:id` | `system_admin` — sincronizar formularios de una cuenta; sin `accountId`, sincroniza todas. |
-| GET | `/api/surveys/jotform/forms/:formId/questions` | `system_admin` — previsualizar preguntas. |
-| GET | `/api/surveys/jotform/submissions` | Historicos disponibles. |
-| POST | `/api/surveys/jotform/submissions/import` | Importar historicos. |
-| GET/POST/DELETE | `/api/surveys/jotform/accounts` | `system_admin` — cuentas Jotform. |
+| `instructorsRouter` | `GET` | `/` |
+| `instructorsRouter` | `POST` | `/` |
+| `instructorsRouter` | `POST` | `/:id/courses/:courseId` |
+| `instructorsRouter` | `GET` | `/:id/courses/:courseId/cqs-candidates` |
+| `instructorsRouter` | `POST` | `/:id/courses/:courseId/cqs-identities` |
+| `instructorsRouter` | `POST` | `/:id/courses/:courseId/cqs-identities/remove` |
+| `instructorsRouter` | `GET` | `/:id/cqs-results` |
 
-## Reportes
+### surveys
 
-| Metodo | Ruta | Uso |
+Fuente: `apps/api/src/modules/surveys/surveys.routes.ts`. Prefijo habitual: `/api/surveys`.
+
+| Router | Método | Ruta declarada |
 | --- | --- | --- |
-| GET | `/api/reports/results` | Resultados agregados por categoria/subcategoria; acepta filtros de encuesta, sitio, tipo, escuela, categoria y fechas. |
-| GET | `/api/reports/detail` | Resultado total Pre/Post y detalle porcentual por pregunta; acepta los mismos filtros. |
-| GET | `/api/reports/filters` | Filtros disponibles. |
-| GET | `/api/reports/assigned` | Mis reportes asignados. |
-| GET/POST/PATCH/DELETE | `/api/reports/assignments` | Administrar asignaciones. |
-| GET | `/api/reports/assignments/:id/versions` | Versiones de una asignacion. |
-| GET | `/api/reports/:id/data` | Datos para reporte interactivo. |
+| `webhooksRouter` | `POST` | `/jotform` |
+| `surveysRouter` | `POST` | `/followup-cohort` |
+| `surveysRouter` | `GET` | `/home-summary` |
+| `surveysRouter` | `GET` | `/published-courses` |
+| `surveysRouter` | `GET` | `/published-report-aggregate` |
+| `surveysRouter` | `GET` | `/published-report-options` |
+| `surveysRouter` | `GET` | `/published-courses/:id` |
+| `surveysRouter` | `GET` | `/courses/:id/publications` |
+| `surveysRouter` | `POST` | `/courses/:id/publications` |
+| `surveysRouter` | `POST` | `/internal-course-report` |
+| `surveysRouter` | `GET` | `/courses` |
+| `surveysRouter` | `POST` | `/courses` |
+| `surveysRouter` | `GET` | `/courses/options` |
+| `surveysRouter` | `GET` | `/courses/:id` |
+| `surveysRouter` | `PUT` | `/courses/:id/expected-participants` |
+| `surveysRouter` | `GET` | `/courses/:id/report-draft` |
+| `surveysRouter` | `PUT` | `/courses/:id/report-draft` |
+| `surveysRouter` | `GET` | `/courses/:id/cqs-pending` |
+| `surveysRouter` | `POST` | `/courses/:id/cqs-pending` |
+| `surveysRouter` | `GET` | `/courses/:id/complements/:definitionId/results` |
+| `surveysRouter` | `POST` | `/courses/:id/version` |
+| `surveysRouter` | `GET` | `/courses/:id/results` |
+| `surveysRouter` | `GET` | `/courses/:id/candidates` |
+| `surveysRouter` | `PUT` | `/courses/:id/instruments` |
+| `surveysRouter` | `PUT` | `/courses/:id/responses` |
+| `surveysRouter` | `GET` | `/schools` |
+| `surveysRouter` | `GET` | `/jotform/forms/:formId/response-count` |
+| `surveysRouter` | `GET` | `/jotform/forms/:formId/migration` |
+| `surveysRouter` | `PATCH` | `/definitions/:id/migration-settings` |
+| `surveysRouter` | `POST` | `/definitions/:id/migrate` |
+| `surveysRouter` | `GET` | `/jotform/forms/:formId/reprocess-versions` |
+| `surveysRouter` | `POST` | `/jotform/forms/:formId/reprocess-versions` |
+| `surveysRouter` | `GET` | `/jotform/forms/:formId/course-versions` |
+| `surveysRouter` | `POST` | `/jotform/forms/:formId/course-versions/preview` |
+| `surveysRouter` | `GET` | `/jotform/labels` |
+| `surveysRouter` | `GET` | `/course-publications` |
+| `surveysRouter` | `POST` | `/course-publications` |
+| `surveysRouter` | `GET` | `/` |
+| `surveysRouter` | `GET` | `/pending` |
+| `surveysRouter` | `GET` | `/count` |
+| `surveysRouter` | `GET` | `/summary` |
+| `surveysRouter` | `GET` | `/group-search` |
+| `surveysRouter` | `DELETE` | `/:id/course-response` |
+| `surveysRouter` | `PUT` | `/:id/review-context` |
+| `surveysRouter` | `PUT` | `/:id/review-moment` |
+| `surveysRouter` | `PUT` | `/:id/review-exclusion` |
+| `surveysRouter` | `GET` | `/course-detail` |
+| `surveysRouter` | `PUT` | `/group-expectation` |
+| `surveysRouter` | `POST` | `/groups/complete` |
+| `surveysRouter` | `GET` | `/groups` |
+| `surveysRouter` | `GET` | `/definitions` |
+| `surveysRouter` | `GET` | `/definitions/:id/source-contract` |
+| `surveysRouter` | `GET` | `/reference-instruments` |
+| `surveysRouter` | `GET` | `/definitions/:id/reuse-configuration` |
+| `surveysRouter` | `GET` | `/definitions/:id/filters` |
+| `surveysRouter` | `GET` | `/definitions/:id/questions` |
+| `surveysRouter` | `PATCH` | `/definitions/:id/open-questions-summary` |
+| `surveysRouter` | `POST` | `/definitions/:id/weights/import` |
+| `surveysRouter` | `POST` | `/definitions/:id/reprocess-pending` |
+| `surveysRouter` | `PUT` | `/questions/:id/weight` |
+| `surveysRouter` | `DELETE` | `/questions/:id/weight` |
+| `surveysRouter` | `PATCH` | `/questions/:id` |
+| `surveysRouter` | `POST` | `/:id/reprocess` |
+| `surveysRouter` | `GET` | `/unregistered` |
+| `surveysRouter` | `POST` | `/definitions` |
+| `surveysRouter` | `GET` | `/jotform/forms/:formId/setup` |
+| `surveysRouter` | `PUT` | `/jotform/forms/:formId/setup` |
+| `surveysRouter` | `GET` | `/jotform/forms` |
+| `surveysRouter` | `POST` | `/jotform/forms/sync` |
+| `surveysRouter` | `GET` | `/jotform/forms/:formId/questions` |
+| `surveysRouter` | `GET` | `/jotform/submissions` |
+| `surveysRouter` | `POST` | `/jotform/submissions/import` |
+| `surveysRouter` | `GET` | `/jotform/accounts` |
+| `surveysRouter` | `POST` | `/jotform/accounts/labels-preview` |
+| `surveysRouter` | `GET` | `/jotform/accounts/:id/labels` |
+| `surveysRouter` | `PUT` | `/jotform/accounts/:id/labels` |
+| `surveysRouter` | `POST` | `/jotform/accounts` |
+| `surveysRouter` | `DELETE` | `/jotform/accounts/:id` |
+| `reportsRouter` | `GET` | `/results` |
+| `reportsRouter` | `GET` | `/detail` |
+| `reportsRouter` | `GET` | `/filters` |
+| `surveysRouter` | `POST` | `/courses/:id/applications/:applicationId/split` |
+| `surveysRouter` | `PUT` | `/courses/:id/main-school` |
+| `surveysRouter` | `POST` | `/course-selection/confirm` |
+| `surveysRouter` | `POST` | `/courses/:id/complete` |
 
-## Auditoria
+### catalog
 
-| Metodo | Ruta | Uso |
+Fuente: `apps/api/src/modules/catalog/catalog.routes.ts`. Prefijo habitual: `/api`.
+
+| Router | Método | Ruta declarada |
 | --- | --- | --- |
-| GET | `/api/audit-logs` | Bitacora paginada, solo `system_admin`. |
+| `catalogRouter` | `GET` | `/organizations` |
+| `catalogRouter` | `POST` | `/organizations` |
+| `catalogRouter` | `PATCH` | `/organizations/:id` |
+| `catalogRouter` | `DELETE` | `/organizations/:id` |
+| `catalogRouter` | `GET` | `/sites` |
+| `catalogRouter` | `POST` | `/sites` |
+| `catalogRouter` | `GET` | `/sites/:id/catalog-sources` |
+| `catalogRouter` | `POST` | `/sites/:id/duplicate-catalogs` |
+| `catalogRouter` | `PATCH` | `/sites/:id` |
+| `catalogRouter` | `DELETE` | `/sites/:id` |
+| `catalogRouter` | `GET` | `/categories` |
+| `catalogRouter` | `POST` | `/categories` |
+| `catalogRouter` | `PATCH` | `/categories/:id` |
+| `catalogRouter` | `DELETE` | `/categories/:id` |
+| `catalogRouter` | `POST` | `/categories/import/preview` |
+| `catalogRouter` | `POST` | `/categories/import` |
+| `catalogRouter` | `GET` | `/catalog-fields` |
+| `catalogRouter` | `GET` | `/report-templates` |
+| `catalogRouter` | `POST` | `/report-templates` |
+| `catalogRouter` | `PATCH` | `/report-templates/:id` |
+| `catalogRouter` | `DELETE` | `/report-templates/:id` |
+| `catalogRouter` | `GET` | `/institutional-positions` |
+| `catalogRouter` | `POST` | `/institutional-positions` |
 
-## Pendiente recomendado
+### audit
 
-Agregar OpenAPI desde las rutas/Zod para evitar mantener esta tabla a mano.
+Fuente: `apps/api/src/modules/audit/audit.routes.ts`. Prefijo habitual: `/api`.
+
+| Router | Método | Ruta declarada |
+| --- | --- | --- |
+| `auditRouter` | `GET` | `/audit-logs` |
+
+### assigned-reports
+
+Fuente: `apps/api/src/modules/reports-assignment/assigned-reports.routes.ts`. Prefijo habitual: `/api/reports`.
+
+| Router | Método | Ruta declarada |
+| --- | --- | --- |
+| `assignedReportsRouter` | `GET` | `/assigned` |
+| `assignedReportsRouter` | `GET` | `/assignments` |
+| `assignedReportsRouter` | `POST` | `/assignments` |
+| `assignedReportsRouter` | `PATCH` | `/assignments/:id` |
+| `assignedReportsRouter` | `DELETE` | `/assignments/:id` |
+| `assignedReportsRouter` | `GET` | `/assignments/:id/versions` |
+| `assignedReportsRouter` | `GET` | `/:id/data` |

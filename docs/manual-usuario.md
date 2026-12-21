@@ -1,86 +1,25 @@
 # Manual de usuario
 
-## Entrar al sistema
+## Acceder y orientarse
 
-1. Abrir `/login`.
-2. Ingresar username y contrasena.
-3. Si el sistema solicita cambio de contrasena, definir una nueva.
-4. Al entrar, el menu muestra solo las pantallas permitidas.
+Inicia sesión y selecciona español o inglés. Si una sección no aparece, revisa con tu administrador el rol, las funcionalidades y los sitios asignados. La información visible puede variar por organización y restricciones de instrumento.
 
-Si la cuenta esta inactiva, bloqueada por intentos fallidos o sin permisos, el sistema impide el acceso.
+## Consultar y revisar cursos
 
-## Evaluaciones recibidas
+1. En Cursos, selecciona los filtros de sitio, instrumento, fecha, escuela y estado que necesites; consulta la fila correspondiente.
+2. Para grupos que requieren unión manual, usa **Agrupar respuestas**, selecciona filas compatibles y continúa a la revisión del curso.
+3. En **Revisar respuestas**, verifica fecha, escuela, edad, momento y contenido. Corrige Pre/Post o contexto cuando corresponda; revisa los avisos de duplicados y fechas. Excluir una respuesta la retira de los cálculos sin eliminarla. La eliminación, donde esté disponible, es una acción distinta y depende del permiso.
+4. Confirma el curso y registra participantes esperados si corresponde. La cobertura compara envíos válidos con el número esperado; no representa necesariamente personas únicas.
+5. En aprendizaje elige categorías para el cálculo y revisa gráficas y valores. Las preguntas informativas o con un solo momento se consultan en la pestaña de otras preguntas.
 
-En `/surveys` se consultan respuestas recibidas desde Jotform.
+## Satisfacción CQS
 
-Usos principales:
+La pestaña de satisfacción muestra información de calidad separada del aprendizaje: distribuciones, actividades, citas e instructores cuando están configurados y vinculados. Si aparece **Agregar instrumento**, abre la tabla, identifica el grupo por fecha, nombre, respuestas e instructores, selecciona solo uno y confirma. La acción vincula sus respuestas al curso; verifica que realmente correspondan antes de confirmar. Un grupo ya asignado a otro curso no aparece como pendiente. Los datos incompletos o incompatibles pueden requerir revisión.
 
-- Filtrar por instrumento, sitio, tipo, estado, grupo, momento (`PRE`, `POST`, `CQS`) y fecha.
-- Ver respuestas pendientes de configuracion.
-- Ver errores de procesamiento.
-- Identificar posibles duplicados.
-- Reprocesar respuestas.
-- Completar grupos cuando ya existe informacion suficiente pre y post.
+## Seguimiento e instructores
 
-En `/survey-groups` se buscan grupos por rango de fechas y se revisan alumnos respondientes, conteos `PRE`/`POST`/`CQS` y mejora calculada.
-
-Estados:
-
-| Estado | Significado |
-| --- | --- |
-| `PENDIENTE_CONFIGURACION` | Falta instrumento o ponderacion. |
-| `PROCESADO` | La respuesta fue calculada. |
-| `ERROR` | Hubo un fallo inesperado; se puede reprocesar. |
-| `COMPLETADO` | El grupo fue cerrado y entra a reportes. |
-
-## Ponderaciones
-
-En `/scoring` se configura como puntua cada pregunta.
-
-Flujo:
-
-1. Elegir instrumento.
-2. Revisar preguntas.
-3. Asignar categoria, subcategoria y puntaje.
-4. Definir respuesta correcta cuando la pregunta lo requiera.
-5. Guardar o importar CSV.
-6. Reprocesar pendientes.
-
-## Preguntas abiertas
-
-En `/open-questions`:
-
-- Seleccionar instrumento.
-- Revisar cada pregunta abierta y sus respuestas recibidas.
-- Consultar preguntas abiertas y editar el resumen general del instrumento.
-- Guardar el resumen manual cuando sea necesario.
+En Seguimiento elige un sitio, instrumentos y rangos de cursos/evento. Se comparan clasificaciones y configuraciones compatibles; Pre y Post-Post se presentan por defecto y Post se puede incluir. Es una comparación de cohortes, no de las mismas personas. En Instructores consulta los cursos y resultados asociados disponibles para tu rol.
 
 ## Reportes
 
-En `/reports`:
-
-- Aplicar filtros por encuesta, sitio, tipo, escuela, categoria y fecha.
-- Consultar el resultado total Pre vs Post de la encuesta seleccionada.
-- Ver el porcentaje Pre, Post y el cambio por cada pregunta.
-- Consultar el cambio por categoria/subcategoria.
-- Revisar graficas y tablas.
-- Crear secciones con texto y visualizaciones.
-- Descargar cada gráfica visible como PNG o SVG transparente, conservando los datos actuales.
-- Exportar PDF.
-- Si eres administrador, usar **Completar plantilla dinamica** para conservar sitio, escuela y fechas, elegir las plantillas y capturar sus textos manuales.
-
-El cambio Pre/Post se calcula como `Post - Pre` en puntos porcentuales. Las
-respuestas en blanco y las preguntas abiertas no entran al calculo; solo las
-encuestas en estado `COMPLETADO` aparecen en el reporte.
-
-En `/interactive-reports`:
-
-- Ver reportes asignados.
-- Filtrar por estado.
-- Abrir documento interactivo.
-- Cambiar filtros permitidos, como sitio/global.
-- Descargar vista tipo documento.
-
-## Trabajo offline parcial
-
-El sistema mantiene cache local y cola de mutaciones para parte del modulo de usuarios. Si se pierde conexion, algunas acciones pueden quedar pendientes y sincronizarse al volver la red.
+Desde cursos revisados puedes seleccionar cursos para generar una consulta interna. Al preparar un reporte individual, edita y confirma textos, selecciona imágenes y revisa la vista previa antes de publicar. Fotos: JPG o PNG de hasta 5 MB; las proporciones sugeridas son 16:9 en portada y 4:3 en foto de curso, con posible recorte. La descarga PDF usa una maquetación institucional propia y puede diferir de la vista previa. Las publicaciones reflejan una instantánea, no cambios posteriores al borrador.

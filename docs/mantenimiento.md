@@ -1,71 +1,20 @@
-# Mantenimiento
+# Mantenimiento y operación
 
-## Checks antes de desplegar
+## Comprobaciones
 
-```bash
-npm run typecheck
-npm run test:unit
-npm run build
-```
+Desde la raíz, con dependencias instaladas: `npm run typecheck`, `npm run test:unit` y `npm run build`. Las pruebas de integración (`test:setup-integration`, `test:courses-integration`, `test:results-integration`, `test:publications-integration` en `apps/api`) necesitan una base apropiada y pueden crear/modificar datos. Ejecutarlas solo contra una base de pruebas aislada. Un self-check no sustituye una prueba de extremo a extremo con Jotform.
 
-Si hay migraciones:
+Revisar migraciones, cambios de contrato compartido, rutas/permisos y diferencias de versión antes de desplegar. Para Prisma, `npm run db:generate` regenera el cliente y `npm run db:migrate` aplica migraciones de desarrollo; en producción usar `npm run db:migrate:prod -w apps/api` dentro del procedimiento de despliegue. No ejecutar limpieza o reset en una base desconocida.
 
-```bash
-npm run db:migrate:prod -w apps/api
-```
+## Incidencias
 
-## Base de datos
+- **Falla al iniciar por administrador inicial:** si no existe administrador activo, definir `INITIAL_ADMIN_PASSWORD` de al menos 12 caracteres en el entorno correcto. No sobrescribe usuarios existentes. Si hay varios administradores de sistema o el único está inactivo, resolver la inconsistencia.
+- **Campo Prisma desconocido:** comprobar que esquema, migraciones y cliente generado correspondan a la misma versión; regenerar el cliente y reiniciar procesos tras revisar el estado de migraciones.
+- **No llegan respuestas:** comprobar formulario/cuenta/etiquetas, secreto y entrega del webhook, accesos, estado del instrumento y avance de migración. El worker de seis horas no sustituye la configuración del webhook.
+- **CQS sin datos:** revisar el mapeo, grupo y sitio/programa/actividad; verificar que instrumento y respuestas estén vinculados al curso. El enlace automático omite ambigüedades. Si hay pendientes, usar la selección en satisfacción. Una respuesta ya vinculada a otro curso no se presenta como pendiente.
+- **Resultados diferentes a una hoja:** revisar definición/versión, exclusiones, base válida, reglas de inversión, máximos, categorías y momentos. Diferenciar cambio relativo de diferencia absoluta.
+- **Pérdida de conexión al importar:** consultar el avance; el servidor puede continuar. Reintentar según el estado sin volver a asociar. Los checkpoints y la exclusión mutua reducen duplicados, pero no justifican borrar datos.
 
-Rutina recomendada:
+## Seguridad y respaldo
 
-- Revisar que las migraciones Prisma esten aplicadas.
-- Mantener backups automaticos del PostgreSQL del proveedor.
-- Probar restauracion periodicamente en una base temporal.
-- Revisar crecimiento de `submissions.rawJsonData`, `audit_logs` y reportes versionados.
-
-## Jotform
-
-Tareas operativas:
-
-- Validar que `JOTFORM_WEBHOOK_SECRET` este configurado en produccion.
-- Mantener al menos una cuenta Jotform conectada desde `/survey-settings` o `/jotform-accounts` como `system_admin`.
-- Revisar respuestas `PENDIENTE_CONFIGURACION` y `ERROR`.
-- Sincronizar formularios cuando se agreguen instrumentos nuevos.
-- Confirmar que `CATALOG_DATA` contenga las etiquetas correctas.
-- Rotar API keys cuando cambien responsables o cuentas.
-
-## Seguridad
-
-- `JWT_SECRET` debe ser largo y distinto por ambiente.
-- Usuarios inactivos no pueden usar tokens ya emitidos.
-- `force-logout` invalida tokens anteriores usando `sessionValidAfter`.
-- Cambios de contrasena tambien revocan sesiones previas.
-- Revisar `/audit-log` ante cambios administrativos o incidentes.
-
-## Reportes
-
-Solo respuestas `COMPLETADO` alimentan reportes agregados. Si un reporte parece incompleto:
-
-1. Revisar filtros.
-2. Confirmar que el grupo este completado.
-3. Revisar que las ponderaciones existan.
-4. Reprocesar pendientes/errores del instrumento.
-5. Validar alcance del usuario: organizacion, sitios excluidos e instrumentos excluidos.
-
-## Incidentes comunes
-
-| Sintoma | Revision rapida |
-| --- | --- |
-| API no inicia | Variables de entorno, especialmente `DATABASE_URL` y `JWT_SECRET`. |
-| Login falla | Usuario activo, password, bloqueo temporal, `mustChangePassword`. |
-| Webhook rechaza | Secreto incorrecto o ausente en produccion. |
-| Formulario no aparece | Ejecutar sincronizacion Jotform o revisar API key. |
-| Respuestas no puntuan | Faltan `SurveyDefinition`, preguntas o `Weight`. |
-| Reporte vacio | No hay submissions `COMPLETADO` dentro del alcance/filtros. |
-
-## Pendientes sanos
-
-- Definir RTO/RPO y responsables de incidentes.
-- Documentar politica de retencion/anonimizado.
-- Agregar Swagger/OpenAPI.
-- Automatizar backup restore test.
+No registrar tokens, credenciales Jotform, contraseñas ni respuestas personales en tickets. Verificar permisos y alcance en la API, no solo en React. Antes de una operación destructiva o de una migración sensible, identificar host/base/entorno, preparar respaldo y procedimiento de restauración y seguir las autorizaciones aplicables. Las publicaciones son instantáneas: proteger su integridad y trazabilidad.

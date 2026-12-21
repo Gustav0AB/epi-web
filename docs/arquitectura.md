@@ -1,94 +1,32 @@
-# Arquitectura
+# Arquitectura del sistema
 
-## Resumen
+## Vista general
 
-EPI Web es un monorepo TypeScript con tres piezas:
-
-```text
-apps/api       Express + Prisma + modulos de negocio
-apps/web       React + Vite
-packages/shared schemas Zod, tipos API y registro de features
-```
+EPI SGE administra instrumentos, envíos, cursos, resultados y reportes. El repositorio npm workspaces contiene `apps/web` (React, Vite, TypeScript), `apps/api` (Express, TypeScript, Prisma), `packages/shared` (esquemas Zod, tipos y lógica compartida), `epi-ui` (componentes genéricos) y `epi-login` (interfaz reutilizable de acceso). PostgreSQL es la fuente de persistencia; Jotform suministra formularios y respuestas.
 
 ```mermaid
-graph TD
-    Web["apps/web<br/>React + Vite"] --> Shared["packages/shared<br/>schemas + types"]
-    Api["apps/api<br/>Express + Prisma"] --> Shared
-    Web -->|"fetch /api/* + Bearer JWT"| Api
-    Api --> DB[("PostgreSQL")]
-    Jotform((Jotform)) -->|"webhook + API"| Api
+flowchart LR
+ U[Usuario] --> W[Web React]
+ W -->|JSON y sesión| A[API Express]
+ J[Jotform] -->|webhook| A
+ A -->|consulta formularios y envíos| J
+ A --> P[(PostgreSQL / Prisma)]
+ W -. tipos y esquemas .-> S[packages/shared]
+ A -. tipos y esquemas .-> S
+ A --> B[Worker de importación]
 ```
 
-## Frontend
+## Límites
 
-- React/Vite en `apps/web`.
-- Rutas protegidas con `RoleGate`.
-- Estado de sesion con Zustand en `auth.store.ts`.
-- Cache/offline parcial con Dexie/IndexedDB.
-- Reportes con Recharts y PDF con `@react-pdf/renderer`.
+`epi-ui` y `epi-login` son reutilizables; las reglas específicas EPI pertenecen a las aplicaciones o a `packages/shared`. El frontend construye experiencias y verifica permisos para navegación, pero la API es la autoridad de autenticación, permisos, validación y alcance. Las definiciones son versionadas: un curso puede seguir referenciando una versión anterior mientras otra está activa.
 
-Rutas principales:
+## Persistencia y publicación
 
-| Ruta | Uso |
-| --- | --- |
-| `/login` | Inicio de sesion. |
-| `/home` | Dashboard inicial. |
-| `/users` | Usuarios y permisos. |
-| `/organizations` | Organizaciones. |
-| `/sites` | Sitios. |
-| `/categories` | Categorias/subcategorias. |
-| `/surveys` | Encuestas recibidas. |
-| `/survey-groups` | Busqueda de grupos por rango de fechas. |
-| `/scoring` | Instrumentos y ponderaciones. |
-| `/survey-settings` | Instrumentos e historicos por alcance; catalogo Jotform y asociacion global para `system_admin`. |
-| `/jotform-accounts` | Administracion directa de cuentas Jotform. |
-| `/open-questions` | Consulta y edicion manual del resumen general de preguntas abiertas. |
-| `/reports` | Reportes agregados. |
-| `/interactive-reports` | Reportes asignados interactivos. |
-| `/report-assignments` | Administracion de reportes asignados. |
-| `/audit-log` | Bitacora. |
+La definición, preguntas, configuración, envíos, membresías de curso, instructores y auditoría se almacenan en PostgreSQL. El borrador del reporte se guarda en el curso; la publicación guarda una instantánea versionada. La vista HTML y el PDF son representaciones distintas. Las fotos de borrador admiten JPG/PNG de hasta 5 MB; también se aceptan URLs HTTP(S) validadas. Los data URL pueden guardarse en el borrador: no asumir almacenamiento externo.
 
-## Backend
+## Fuentes
 
-- Express en `apps/api`.
-- Validacion con Zod.
-- Prisma para PostgreSQL.
-- JWT Bearer en rutas bajo `/api`.
-- `POST /api/auth/login` y `/api/webhooks/jotform` son publicas; el resto requiere autenticacion.
-- En produccion sirve `apps/web/dist` desde el mismo proceso.
-
-## PostgreSQL
-
-Tablas centrales:
-
-- `users`, `features`, `user_features`, `report_templates`, `user_report_templates`.
-- `organizations`, `sites`, `categories`, `institutional_positions`.
-- `jotform_accounts`, `jotform_forms`, `catalog_fields`.
-- `survey_definitions`, `questions`, `weights`, `submissions`, `participants`, `answers`, `aggregated_results`.
-- `assigned_reports`, `assigned_report_versions`.
-- `audit_logs`.
-
-## Railway
-
-El despliegue esperado es single-service:
-
-1. Build de `packages/shared`, API y web.
-2. Migraciones Prisma contra PostgreSQL.
-3. `apps/api` inicia y sirve API + frontend estatico.
-
-Ver [instalacion y despliegue](./instalacion.md).
-
-## Jotform
-
-La integracion tiene dos entradas:
-
-- API de Jotform: sincroniza formularios por cuenta conectada, preguntas y respuestas historicas.
-- Webhook: recibe respuestas nuevas en `/api/webhooks/jotform`.
-
-El JSON crudo de cada respuesta se conserva en `Submission.rawJsonData`. Cada submission guarda `surveyMoment` (`PRE`, `POST`, `CQS`, `UNKNOWN`). Si falta configuracion o ponderacion, la respuesta queda pendiente y puede reprocesarse.
-
-## Documentos tecnicos detallados
-
-- [Arquitectura frontend/backend detallada](./arquitectura-front-backend.md)
-- [Administracion, usuarios y seguridad](./administracion-accesos-flujo.md)
-- [Evaluaciones y Jotform](./evaluaciones-flujo.md)
+- Entradas y componentes: `apps/web/src/App.tsx`, `apps/web/src/features`.
+- Montaje HTTP y ciclo de vida: `apps/api/src/app.ts`, `apps/api/src/server.ts`.
+- Relaciones y migraciones: `apps/api/prisma/schema.prisma` y `apps/api/prisma/migrations`.
+- Contratos y plantillas: `packages/shared/src`.
