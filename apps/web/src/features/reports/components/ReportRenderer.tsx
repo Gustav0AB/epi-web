@@ -37,10 +37,10 @@ export function ReportRenderer({ template, data, editContent, editImage, mode = 
   const { lang, t } = useI18n();
   const locale = lang === "es" ? "es-MX" : "en-US";
   if (template.category === "course-impacts") {
-    return <CourseImpactReportView template={template} data={data} mode={mode} {...(editContent ? { editContent } : {})} {...(editImage ? { editImage } : {})} noDataText={t("reportRenderer.noData")} />;
+    return <div className={mode === "interactive" ? "mx-auto w-full max-w-[794px]" : undefined}><CourseImpactReportView template={template} data={data} mode={mode} {...(editContent ? { editContent } : {})} {...(editImage ? { editImage } : {})} noDataText={t("reportRenderer.noData")} /></div>;
   }
   return (
-    <div className="space-y-6">
+    <div className={mode === "interactive" ? "mx-auto w-full max-w-[794px] space-y-6" : "space-y-6"}>
       {template.blocks.map((block) => (
         <ReportReveal key={block.id} enabled={mode !== "document"}>
           <ReportBlockView block={block} data={data} showExport={mode === "interactive"} locale={locale} noDataText={t("reportRenderer.noData")} />
@@ -125,7 +125,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
     yellowstone: { header: yellowstoneHeader, recommendation: yellowstoneRecommendation },
   };
   const siteArtwork = artwork[siteName];
-  const title = template.title.replace(/\s*-\s*Course Impacts?$/i, "");
+  const title = template.title.replace(/\s*[-–—]\s*Course Impacts?(?:\s*[-–—]\s*(?:Borrador|Draft))?\s*$/i, "");
   const subtitle = template.subtitle ?? "";
   const activity = template.blocks.find((block) => block.id === "course-activity-satisfaction");
   const categoryChart = template.blocks.find((block) => block.id === "environmental-literacy");
@@ -150,14 +150,13 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
 
   return (
     <div className="overflow-hidden bg-white text-[#242424]">
-      <ReportReveal enabled={mode !== "document"}><section className="bg-primary text-primary-contrast">
-        <div className="relative overflow-hidden px-6 pb-5 pt-4 sm:px-10">{siteArtwork && <img src={siteArtwork.header} alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full w-auto object-contain opacity-60" />}
-          <div className="text-[10px] font-semibold uppercase tracking-[0.28em] opacity-95">Ecology Project International</div>
-          <h1 className="relative mt-4 text-center text-3xl font-light uppercase tracking-wide sm:text-5xl">{title}</h1>
-          <div className="mx-auto mt-2 h-0.5 w-24 bg-white/70" />
+      <ReportReveal enabled={mode !== "document"}><section className="text-white">
+        <div className="relative overflow-hidden bg-[#75b2c5] px-6 pb-4 pt-4 sm:px-6">{siteArtwork && <img src={siteArtwork.header} alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full w-auto object-contain opacity-60" />}
+          <div className="relative flex items-center gap-2" aria-label="Ecology Project International"><img src={epiLogo} alt="" className="h-11 w-auto brightness-0 invert" /><img src={epiLogoText} alt="Ecology Project International" className="h-auto w-40 brightness-0 invert" /></div>
+          <h1 className="relative mt-2 text-center font-serif text-2xl font-bold leading-tight text-white sm:text-4xl"><span className="block">{title}</span><span className="block uppercase">- {t("report.impact.coverTitle")} -</span></h1>
         </div>
-        {image("heroPhotoUrl", t("report.impact.coverPhoto"), hero, "aspect-video w-full")}
-        <div className="bg-secondary px-4 py-2 text-center text-lg font-medium sm:text-2xl">{subtitle}</div>
+        {image("heroPhotoUrl", t("report.impact.coverPhoto"), hero, "aspect-[14/5] w-full")}
+        <div className="bg-secondary px-4 py-2 text-center text-lg font-medium text-white sm:text-2xl">{subtitle}</div>
       </section></ReportReveal>
 
       <ReportReveal enabled={mode !== "document"}><section className="grid gap-6 p-5 sm:grid-cols-2 sm:p-8">
@@ -169,10 +168,12 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             </div>
           </div>
           {manualText("studentQuote", t("report.impact.testimonial"), "mt-5 min-h-28 whitespace-pre-wrap border-t border-dashed border-secondary pt-4 text-base leading-relaxed text-gray-700")}
-          <div className={`relative mt-5 flex min-h-48 flex-col items-center justify-center px-8 py-6 text-center text-white ${siteArtwork ? "" : "rounded-[50%] bg-primary"}`}>
-            {siteArtwork && <img src={siteArtwork.recommendation} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-fill" />}
-            <div className="relative text-5xl font-light">{indicator(recommendation === "Pendiente" ? t("report.impact.noValue") : recommendation)}</div>
-            {data.texts.scientificTopOne !== undefined ? <p className="relative mt-1 max-w-64 text-xs font-semibold">{t("report.impact.recommendation")}</p> : manualText("recommendationText", "Recomendación", "relative mt-1 whitespace-pre-wrap text-xs font-semibold", typeof recommendation !== "number" ? noDataText : t("report.impact.recommendation"))}
+          <div className={`relative mt-5 h-56 w-full overflow-hidden text-center text-white sm:w-[120%] ${siteArtwork ? "" : "rounded-[50%] bg-primary"}`}>
+            {siteArtwork && <img src={siteArtwork.recommendation} alt="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-auto w-full" />}
+            <div className="absolute inset-0 flex flex-col items-center justify-center px-[12%] py-4">
+              <div className="max-w-full break-words text-[clamp(1.5rem,4vw,3rem)] font-light leading-tight">{indicator(recommendation === "Pendiente" ? t("report.impact.noValue") : recommendation)}</div>
+              {data.texts.scientificTopOne !== undefined ? <p className="mt-1 max-w-64 text-xs font-semibold leading-tight">{t("report.impact.recommendation")}</p> : manualText("recommendationText", "Recomendación", "mt-1 max-w-full whitespace-pre-wrap text-xs font-semibold leading-tight", typeof recommendation !== "number" ? noDataText : t("report.impact.recommendation"))}
+            </div>
           </div>
         </div>
 

@@ -72,7 +72,7 @@ describe("E6 course draft and existing templates", () => {
   const output = buildCourseReportPreview(result,draft);
   const html = renderToStaticMarkup(<ReportRenderer {...output} editContent={() => {}} editImage={() => {}} />);
   expect(html).toContain('type="file"'); expect(html).toContain('aria-label="Fotografía de portada"');
-  expect(html).toContain("máximo 5 MB"); expect(html).toContain("16:9"); expect(html).toContain("4:3"); expect(html).toContain('alt="Ecology Project International"');
+  expect(html).toContain("máximo 5 MB"); expect(html).toContain("14:5"); expect(html).toContain("4:3"); expect(html).toContain('alt="Ecology Project International"');
   expect(html).toContain('aria-label="Testimonio"'); expect(html).toContain('aria-label="Pie de foto"');
   for (const field of ["Testimonio", "Impactos de conservación", "Pie de foto"]) expect(html).toContain(`aria-label="Confirmar ${field}"`);
   expect(html).toContain("Impacto destacado: método científico"); expect(html).not.toContain('aria-label="Confirmar Impact Spotlight"');
