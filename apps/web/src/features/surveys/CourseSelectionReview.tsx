@@ -87,20 +87,20 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
   }, [publicationPreview, result]);
 
   async function saveCategories() {
-    if (!courseId || !result || !storedDraft || !publicationPreview) return;
+    if (!courseId || !result || !storedDraft || !publicationPreview || !comparablePreview) return;
     setSaving(true); setError(null);
     try {
-      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: includedCategories });
+      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: includedCategories.filter(category => !oneMomentCategories.has(category)) });
       setRevision(value => value + 1);
     } catch (error) { setError(error instanceof Error ? error.message : "No se pudieron guardar las categorías"); }
     finally { setSaving(false); }
   }
 
   async function complete() {
-    if (!courseId || !result || !storedDraft || !publicationPreview) return;
+    if (!courseId || !result || !storedDraft || !publicationPreview || !comparablePreview) return;
     setSaving(true); setError(null);
     try {
-      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: includedCategories, from: undefined, to: undefined });
+      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: includedCategories.filter(category => !oneMomentCategories.has(category)), from: undefined, to: undefined });
       navigate(`/reports/prepare/${encodeURIComponent(courseId)}`);
     } catch (error) {
       setError(error instanceof Error ? error.message : "No se pudo completar el curso");
@@ -173,7 +173,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
         </dl>
         <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
           <Button disabled={confirmed || loading || saving || selectionTooLarge || !pre || !post || !Number.isSafeInteger(Number(participants)) || Number(participants) < 1} onClick={() => setConfirmOpen(true)}>{completed ? "Curso completado" : confirmed ? "Curso revisado" : "Confirmar curso"}</Button>
-          {confirmed && !completed && (role === "system_admin" || role === "org_admin") && <Button disabled={loading || saving || !publicationPreview || !storedDraft} onClick={() => setCompleteOpen(true)}>{translateScreen("interface.extra30")}</Button>}
+          {confirmed && !completed && (role === "system_admin" || role === "org_admin") && <Button disabled={loading || saving || !comparablePreview || !storedDraft} onClick={() => setCompleteOpen(true)}>{translateScreen("interface.extra30")}</Button>}
           {publicationPreview && <><Button variant="ghost" onClick={() => setDetails("warnings")}>{translateScreen("interface.extra29")}</Button><Button variant="ghost" onClick={() => setDetails("methodology")}>{translateScreen("interface.extra6")}</Button></>}
         </div>
       </Card>
@@ -205,9 +205,9 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
       {confirmed && !result && !resultError && <Skeleton />}
       {result && <>
         {oneMomentCategories.size > 0 && <p className="text-sm">{translateScreen("interface.long6")}</p>}
-        <CourseCategorySelector available={availableCategories.filter(category => !oneMomentCategories.has(category))} included={includedCategories.filter(category => !oneMomentCategories.has(category))} onChange={categories => setIncludedCategories([...categories, ...includedCategories.filter(category => oneMomentCategories.has(category))])} disabled={saving || completed} />
+        <CourseCategorySelector available={availableCategories.filter(category => !oneMomentCategories.has(category))} included={includedCategories.filter(category => !oneMomentCategories.has(category))} onChange={setIncludedCategories} disabled={saving || completed} />
         {!includedCategories.length && <p role="alert" className="text-danger">{translateScreen("interface.long7")}</p>}
-        {!completed && <Button variant="secondary" disabled={saving || !publicationPreview || !storedDraft} onClick={() => void saveCategories()}>{translateScreen("interface.long8")}</Button>}
+        {!completed && <Button variant="secondary" disabled={saving || !comparablePreview || !storedDraft} onClick={() => void saveCategories()}>{translateScreen("interface.long8")}</Button>}
         {comparablePreview && <CourseResultsView result={{ ...comparablePreview, questions: comparablePreview.questions.filter(question => !otherQuestions.some(item => item.id === question.id)) }} availableCategories={availableCategories.filter(category => !oneMomentCategories.has(category))} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
       </>}
     </> : tab === "other" && confirmed && !result && !resultError ? <Skeleton /> : tab === "other" ? <Card><h2 className="font-semibold">{translateScreen("review.other")}</h2><p className="my-3 text-sm">{translateScreen("interface.long9")}</p><Table rows={otherQuestions} pageSize={10} keyExtractor={row => `${row.definitionId}-${row.id}`} emptyText="No hay preguntas en esta clasificación." columns={[{ key: "text", header: translateScreen("jotformCatalog.question"), render: row => jotformDisplayText(row.text) }, { key: "type", header: translateScreen("scoring.table.type"), render: row => row.role === "INFORMATIONAL" || row.type === "OPEN_TEXT" ? "Informativa (sin puntaje)" : ({ LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta correcta", FREQUENCY: "Frecuencia" } as Record<string, string>)[row.type] ?? row.type }, { key: "count", header: "Respuestas recibidas", render: row => row.pre + row.post }, { key: "moment", header: translateScreen("review.moment"), render: row => row.pre && row.post ? `Pre: ${row.pre} · Post: ${row.post}` : row.pre ? `Pre: ${row.pre}` : row.post ? `Post: ${row.post}` : "Sin respuestas" }]} /></Card> : tab === "quality" ? <CourseQualityResults courseId={courseId} completed={completed} onChanged={() => setRevision(value => value + 1)} /> : null}

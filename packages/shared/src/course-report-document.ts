@@ -1,4 +1,4 @@
-import { courseComparableImprovement, selectCourseResultCategories } from "./course-category-selection.js";
+import { courseComparableImprovement, courseResultCategories, selectCourseResultCategories } from "./course-category-selection.js";
 import { courseResponseCoverage } from "./schemas/course.schema.js";
 import { COURSE_REPORT_DRAFT_NOTICE, type CourseReportDraft } from "./schemas/course-report.schema.js";
 import type { CourseComplementResultsDto, CourseResultsDto } from "./schemas/course-results.schema.js";
@@ -10,7 +10,12 @@ export function mostImprovedKnowledge(result: CourseResultsDto) {
 }
 
 export function buildCourseReportPreview(sourceResult: CourseResultsDto, draft: CourseReportDraft, published = false, quality: CourseComplementResultsDto[] = []): { template: ReportDocumentTemplate; data: ReportData } {
-  const result = selectCourseResultCategories(sourceResult, draft.categories);
+  const observations = sourceResult.questionObservations?.filter(item => item.definitionId === sourceResult.primaryDefinitionId && item.role === "SCORED" && item.category);
+  const counts = new Map<string, { pre: number; post: number }>();
+  for (const item of observations ?? []) { const current = counts.get(item.category!) ?? { pre: 0, post: 0 }; current.pre += item.pre; current.post += item.post; counts.set(item.category!, current); }
+  const candidates = draft.categories ?? courseResultCategories(sourceResult);
+  const applicable = observations?.length ? candidates.filter(category => { const count = counts.get(category); return category.trim().toLowerCase() !== "other" && !!count && count.pre > 0 && count.post > 0; }) : candidates;
+  const result = applicable.length ? selectCourseResultCategories(sourceResult, applicable) : observations?.length ? { ...sourceResult, aggregates: [], questions: [], groups: [], categorySelection: { included: [], excluded: courseResultCategories(sourceResult) } } : selectCourseResultCategories(sourceResult, draft.categories);
   const coverageText = (receipts: number, expected: number | null) => { const coverage = courseResponseCoverage(receipts, expected); return coverage.percent === null ? "Sin definir" : `${new Intl.NumberFormat("es", { maximumFractionDigits: 2 }).format(coverage.percent)}% (${coverage.meetsThreshold ? "alcanza" : "no alcanza"} 80%)`; };
   const source = getReportTemplate(draft.templateKey);
   if (!source) throw new Error("Plantilla de curso no disponible");

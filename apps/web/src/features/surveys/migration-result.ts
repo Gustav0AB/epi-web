@@ -1,10 +1,10 @@
 import type { AssistantMigrationProgress } from "@epi/shared";
 
 export function migrationResult(result: { total: number; updated: number; pending: number; errors: number; skipped: number }) {
-  const complete = result.updated === result.total;
-  const message = complete ? `Se actualizaron ${result.updated} respuestas` : result.updated > 0 ? `Solo se actualizaron ${result.updated} de ${result.total} respuestas` : result.pending > 0 ? `Se guardaron ${result.pending} de ${result.total} envíos para revisión. Consulta Cursos para ver las ediciones agrupadas.` : result.skipped > 0 ? "No hubo envíos nuevos para actualizar." : "No se pudieron migrar las encuestas.";
-  const detail = complete ? "" : ` Pendientes de configuración: ${result.pending}. Omitidas para conservar respuestas completadas o de otro instrumento: ${result.skipped}. Errores: ${result.errors}.`;
-  return { message: message + detail, retry: !complete };
+  const changes = result.updated + result.pending;
+  const message = `Respuestas nuevas o modificadas: ${changes}. Revisadas: ${result.total}.`;
+  const detail = ` Sin cambios o protegidas: ${result.skipped}. Pendientes de configuración: ${result.pending}. Errores: ${result.errors}.`;
+  return { message: message + detail, retry: result.errors > 0 };
 }
 
 export function migrationProgress(progress: AssistantMigrationProgress) {

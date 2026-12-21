@@ -99,3 +99,15 @@ it("populates the radar and spotlight from the selected instrument and categorie
  expect(data.series.courseImpactRows).toEqual([{name:"Ecology",pre:40,post:60},{name:"Ask questions",pre:70,post:80},{name:"Analyze",pre:null,post:75}]);
  expect(data.series.spotlightRows).toEqual([{name:"Ask questions",pre:70,post:80},{name:"Analyze",pre:null,post:75}]);
 });
+
+it("omits categories without both moments from the course report even if the draft includes them", () => {
+ const output = buildCourseReportPreview({ ...result, questionObservations: [
+  { id: "a", definitionId: "v1", text: "A", type: "LIKERT", role: "SCORED", category: "Knowledge", pre: 3, post: 3 },
+  { id: "b", definitionId: "v1", text: "B", type: "LIKERT", role: "SCORED", category: "Behaviors", pre: 3, post: 0 },
+ ], questions: ["Knowledge", "Behaviors"].map(category => ({ definitionId: "v1", category } as any)) }, { ...draft, categories: ["Knowledge", "Behaviors"] });
+ expect(output.data.texts.overallChangeLabel).toBeDefined();
+ const context = output.template.blocks.find(block => block.id === "course-review-context");
+ if (!context || context.type !== "text") throw new Error("Missing context");
+ expect(context.content).toContain("Categorías incluidas: Knowledge");
+ expect(context.content).toContain("Categorías excluidas: Behaviors");
+});

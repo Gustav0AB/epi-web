@@ -1,3 +1,4 @@
+import { sameJotformAnswers } from "./answer-change-comparison.js";
 import type { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "../../db/prisma.js";
@@ -135,11 +136,12 @@ export async function migrateAssistantResponses(definitionId: string, automatic 
         const fingerprint = createHash("sha256").update(JSON.stringify(row)).digest("hex");
         const key = { definitionId, submissionId: row.id };
         let outcome: "updated" | "pending" | "errors" | "skipped";
+        let unchanged = false;
         try {
-          const existing = await prisma.submission.findUnique({ where: { jotformSubmissionId: row.id }, select: { status: true, surveyDefinitionId: true } });
+          const existing = await prisma.submission.findUnique({ where: { jotformSubmissionId: row.id }, select: { status: true, surveyDefinitionId: true, rawJsonData: true } });
           // Completed responses may already support published results; preserve them.
           if (existing?.status === "COMPLETADO" || (existing?.surveyDefinitionId && existing.surveyDefinitionId !== definitionId)) outcome = "skipped";
-          else if (existing?.status === "PROCESADO" && previous?.fingerprint === fingerprint && previous.outcome === "updated") outcome = "updated";
+          else if (existing?.surveyDefinitionId === definitionId && (existing.status === "PROCESADO" || existing.status === "PENDIENTE_CONFIGURACION") && (sameJotformAnswers(existing.rawJsonData, row) || (existing.rawJsonData === undefined && previous?.fingerprint === fingerprint && ["updated", "unchanged"].includes(previous.outcome)))) { unchanged = true; outcome = "skipped"; }
           else {
             const processed = await surveysService.ingest(row);
             outcome = processed.status === "PROCESADO" ? "updated" : processed.status === "PENDIENTE_CONFIGURACION" ? "pending" : "errors";
@@ -150,11 +152,11 @@ export async function migrateAssistantResponses(definitionId: string, automatic 
         await prisma.$transaction(async tx => {
           const owned = await tx.assistantImport.updateMany({ where: { definitionId, owner }, data: { ...result, leaseUntil: new Date(Date.now() + leaseMs) } });
           if (!owned.count) throw busy();
-          if (outcome === "updated" || outcome === "pending") {
+          if (outcome === "updated" || outcome === "pending" || unchanged) {
             if (definition.instrumentKind === "LEARNING") await groupMigratedCourseResponse(tx, definitionId, row.id);
             if (definition.instrumentKind === "CQS") { await groupMigratedCqsResponse(tx, definitionId, row.id); await groupMigratedCqsInstructors(tx, row.id); }
           }
-          await tx.assistantImportItem.upsert({ where: { definitionId_submissionId: key }, create: { ...key, fingerprint, outcome }, update: { fingerprint, outcome } });
+          await tx.assistantImportItem.upsert({ where: { definitionId_submissionId: key }, create: { ...key, fingerprint, outcome: unchanged ? "unchanged" : outcome }, update: { fingerprint, outcome: unchanged ? "unchanged" : outcome } });
         }, definition.instrumentKind === "CQS" ? { isolationLevel: "Serializable" } : undefined);
       }
       after = batch[batch.length - 1]!.submissionId;
