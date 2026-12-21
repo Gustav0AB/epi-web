@@ -2,7 +2,7 @@ import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useI18n } from "../../lib/i18n";
 import { Skeleton } from "@epi/ui";
 import { CourseQualityResults } from "./CourseQualityResults";
-import { classifyCourseQuestions, comparableCourseResults } from "./course-other-questions";
+import { classifyCourseQuestions, comparableCourseResults, visibleCourseCategorySelection } from "./course-other-questions";
 import { jotformDisplayText } from "./jotform-display";
 import { courseReviewWarnings, submittedDay } from "./review-warnings";
 import { tabClass } from "../../shared/components/TabNavigation";
@@ -71,14 +71,15 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     return () => { cancelled = true; };
   }, [courseId, confirmed, revision]);
 
-  const { hiddenCategories: oneMomentCategories, otherQuestions } = classifyCourseQuestions(result?.questionObservations ?? []);
+  const { hiddenCategories: oneMomentCategories, otherQuestions } = classifyCourseQuestions(result?.questionObservations?.filter(item => item.definitionId === result.primaryDefinitionId) ?? []);
   const availableCategories = result?.categorySelection ? [...result.categorySelection.included, ...result.categorySelection.excluded].sort((a, b) => a.localeCompare(b)) : result ? courseResultCategories(result) : [];
+  const categorySelection = visibleCourseCategorySelection(availableCategories, includedCategories, oneMomentCategories);
   const publicationPreview = useMemo(() => {
-    if (!result || !includedCategories.length) return null;
+    if (!result || !categorySelection.included.length) return null;
     if (completed) return result;
-    try { return selectCourseResultCategories(result, includedCategories); }
+    try { return selectCourseResultCategories(result, categorySelection.included); }
     catch { return null; }
-  }, [result, includedCategories, completed]);
+  }, [result, includedCategories, completed, oneMomentCategories.size]);
 
   const comparablePreview = useMemo(() => {
     if (!publicationPreview) return null;
@@ -90,7 +91,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     if (!courseId || !result || !storedDraft || !publicationPreview || !comparablePreview) return;
     setSaving(true); setError(null);
     try {
-      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: includedCategories.filter(category => !oneMomentCategories.has(category)) });
+      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: categorySelection.included });
       setRevision(value => value + 1);
     } catch (error) { setError(error instanceof Error ? error.message : "No se pudieron guardar las categorías"); }
     finally { setSaving(false); }
@@ -100,7 +101,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     if (!courseId || !result || !storedDraft || !publicationPreview || !comparablePreview) return;
     setSaving(true); setError(null);
     try {
-      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: includedCategories.filter(category => !oneMomentCategories.has(category)), from: undefined, to: undefined });
+      await surveyApi.saveCourseReportDraft(courseId, result.revision, { ...storedDraft.draft, categories: categorySelection.included, from: undefined, to: undefined });
       navigate(`/reports/prepare/${encodeURIComponent(courseId)}`);
     } catch (error) {
       setError(error instanceof Error ? error.message : "No se pudo completar el curso");
@@ -205,10 +206,10 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
       {confirmed && !result && !resultError && <Skeleton />}
       {result && <>
         {oneMomentCategories.size > 0 && <p className="text-sm">{translateScreen("interface.long6")}</p>}
-        <CourseCategorySelector available={availableCategories.filter(category => !oneMomentCategories.has(category))} included={includedCategories.filter(category => !oneMomentCategories.has(category))} onChange={setIncludedCategories} disabled={saving || completed} />
-        {!includedCategories.length && <p role="alert" className="text-danger">{translateScreen("interface.long7")}</p>}
+        <CourseCategorySelector available={categorySelection.visible} included={categorySelection.included} onChange={setIncludedCategories} disabled={saving || completed} />
+        {!categorySelection.included.length && <p role="alert" className="text-danger">{translateScreen("interface.long7")}</p>}
         {!completed && <Button variant="secondary" disabled={saving || !comparablePreview || !storedDraft} onClick={() => void saveCategories()}>{translateScreen("interface.long8")}</Button>}
-        {comparablePreview && <CourseResultsView result={{ ...comparablePreview, questions: comparablePreview.questions.filter(question => !otherQuestions.some(item => item.id === question.id)) }} availableCategories={availableCategories.filter(category => !oneMomentCategories.has(category))} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
+        {comparablePreview && <CourseResultsView result={{ ...comparablePreview, questions: comparablePreview.questions.filter(question => !otherQuestions.some(item => item.id === question.id)) }} availableCategories={categorySelection.visible} hideCategorySelector details={details} onDetailsClose={() => setDetails(null)} />}
       </>}
     </> : tab === "other" && confirmed && !result && !resultError ? <Skeleton /> : tab === "other" ? <Card><h2 className="font-semibold">{translateScreen("review.other")}</h2><p className="my-3 text-sm">{translateScreen("interface.long9")}</p><Table rows={otherQuestions} pageSize={10} keyExtractor={row => `${row.definitionId}-${row.id}`} emptyText="No hay preguntas en esta clasificación." columns={[{ key: "text", header: translateScreen("jotformCatalog.question"), render: row => jotformDisplayText(row.text) }, { key: "type", header: translateScreen("scoring.table.type"), render: row => row.role === "INFORMATIONAL" || row.type === "OPEN_TEXT" ? "Informativa (sin puntaje)" : ({ LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta correcta", FREQUENCY: "Frecuencia" } as Record<string, string>)[row.type] ?? row.type }, { key: "count", header: "Respuestas recibidas", render: row => row.pre + row.post }, { key: "moment", header: translateScreen("review.moment"), render: row => row.pre && row.post ? `Pre: ${row.pre} · Post: ${row.post}` : row.pre ? `Pre: ${row.pre}` : row.post ? `Post: ${row.post}` : "Sin respuestas" }]} /></Card> : tab === "quality" ? <CourseQualityResults courseId={courseId} completed={completed} onChanged={() => setRevision(value => value + 1)} /> : null}
     <Modal open={deleting !== null} title={t("review.deleteTitle")} onClose={() => { if (!saving) setDeleting(null); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setDeleting(null)}>{t("review.cancel")}</Button><Button loading={saving} onClick={() => void deleteResponse()}>{t("review.remove")}</Button></>}><p>{t("review.deletePrompt")}</p><p>Submission ID: {deleting?.jotformSubmissionId}</p></Modal>
@@ -216,8 +217,8 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
       <CourseAnswerReview submissions={responses} submissionId={answerReview?.submissionId ?? null} onlyBlanks={answerReview?.onlyBlanks ?? false} />
     </Modal>
     <Modal open={completeOpen} width="60rem" title="Completar y publicar curso" onClose={() => { if (!saving) setCompleteOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setCompleteOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button loading={saving} onClick={() => void complete()}>{translateScreen("interface.extra30")}</Button></>}>
-      <p className="font-semibold">{translateScreen("interface.long10")}</p><p>{includedCategories.join(", ") || "Ninguna"}</p>
-      <p className="mt-3 font-semibold">{translateScreen("interface.long11")}</p><p>{availableCategories.filter(category => !includedCategories.includes(category)).join(", ") || "Ninguna"}</p>
+      <p className="font-semibold">{translateScreen("interface.long10")}</p><p>{categorySelection.included.join(", ") || "Ninguna"}</p>
+      <p className="mt-3 font-semibold">{translateScreen("interface.long11")}</p><p>{categorySelection.excluded.join(", ") || "Ninguna"}</p>
       <p className="my-3">{translateScreen("interface.long12")}</p>
       <p>{translateScreen("interface.long13")}</p>
     </Modal>

@@ -728,7 +728,7 @@ export async function updateCourseVersion(courseId: string, input: unknown, user
     const previousApplications = new Set<string>();
     for (const row of rows) {
       const parsed = JotformPayloadSchema.parse(row.rawJsonData);
-      const expanded = expandMatrixAnswers(parsed.answers, target.questions);
+      const expanded = expandMatrixAnswers(parsed.answers, target.questions, parsed.sourceAnswers);
       const app = row.courseMembership!.application;
       const contextKey = createHash("sha256").update(JSON.stringify([target.id, app.date, app.moment])).digest("hex");
       const nextApplication = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId, contextKey } }, create: { courseId, contextKey, definitionId: target.id, date: app.date, moment: app.moment }, update: {} });

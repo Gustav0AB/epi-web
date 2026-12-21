@@ -64,7 +64,7 @@ export async function reprocessEarlierVersions(formId: string, actorId: string) 
           const parsed = JotformPayloadSchema.safeParse(row.rawJsonData);
           if (!parsed.success || parsed.data.unresolvedAnswers?.length) throw new Error("La respuesta original requiere revisión");
           const payload = parsed.data;
-          const expanded = expandMatrixAnswers(payload.answers, target.questions);
+          const expanded = expandMatrixAnswers(payload.answers, target.questions, payload.sourceAnswers);
           const school = configuredSchoolContext(expanded.answers, target.questions);
           const activity = configuredActivityContext(expanded.answers, target.questions);
           const demographics = configuredDemographics(expanded.answers, target.questions);

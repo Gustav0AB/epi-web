@@ -17,3 +17,9 @@ export function comparableCourseResults(result: CourseResultsDto, hiddenCategori
   if (!comparable.length) return null;
   return selectCourseResultCategories(result, comparable);
 }
+
+/** One selection for the visible controls, confirmation and saved report draft. */
+export function visibleCourseCategorySelection(available: string[], included: string[], hidden: Set<string>) {
+  const visible = available.filter(category => !hidden.has(category));
+  return { visible, included: visible.filter(category => included.includes(category)), excluded: visible.filter(category => !included.includes(category)) };
+}

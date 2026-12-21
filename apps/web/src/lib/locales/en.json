@@ -1182,5 +1182,7 @@
   "version.review": "requires review",
   "version.updateError": "Could not update",
   "nav.evaluations": "Assessments",
-  "instrument.progress": "View progress"
+  "instrument.progress": "View progress",
+  "cqs.noCourseQuestions": "No course evaluation questions are configured. Review the CQS instrument assignments.",
+  "cqs.noEvaluableQuestions": "No evaluable questions in the selected instrument."
 }

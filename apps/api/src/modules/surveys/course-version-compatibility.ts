@@ -32,7 +32,7 @@ export function inspectCourseVersion(source: VersionDefinition, target: VersionD
     if (receipt.reviewExcluded) excluded++;
     const parsed = JotformPayloadSchema.safeParse(receipt.rawJsonData);
     if (!parsed.success || parsed.data.unresolvedAnswers?.length) { issues.push({ question: "", issue: "Hay respuestas originales que requieren revisión" }); continue; }
-    const expanded = expandMatrixAnswers(parsed.data.answers, target.questions);
+    const expanded = expandMatrixAnswers(parsed.data.answers, target.questions, parsed.data.sourceAnswers);
     if (expanded.warnings.length) issues.push({ question: "", issue: "Hay respuestas de matriz que no se pueden relacionar sin ambigüedad" });
     for (const question of added) {
       const answer = expanded.answers.find(item => item.questionId === question.id)?.value;

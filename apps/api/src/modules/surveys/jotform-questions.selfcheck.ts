@@ -189,6 +189,24 @@ const singleAnswers = expandMatrixAnswers([{ questionId: "opinions", value: ["Ag
 assert.equal(singleAnswers.warnings.length, 0);
 assert.equal(singleAnswers.answers.find(answer => answer.questionId.startsWith("matrix:"))?.value, "Agree");
 assert.ok(expandMatrixAnswers([{ questionId: "opinions", value: ["Agree", "Neutral"] }], singleSlider.scoredQuestions).warnings.length);
+// A Jotform single-slider submission can carry mrows="0" and a one-element array.
+const zeroRowSlider = mapJotformQuestions([{ ...matrixSource[1]!, text: "How was your trip’s length?", inputType: "Slider", mrows: "0", mcolumns: "Way too short|Just Right|Way too Long" }], []);
+const zeroRowAnswer = expandMatrixAnswers([{ questionId: "opinions", value: ["Just Right"] }], zeroRowSlider.scoredQuestions);
+assert.deepEqual(zeroRowAnswer.warnings, []);
+assert.equal(zeroRowAnswer.answers.find(answer => answer.questionId === zeroRowSlider.scoredQuestions.find(q => q.sourceContext?.matrix)!.externalId)?.value, "Just Right");
+assert.ok(expandMatrixAnswers([{ questionId: "opinions", value: ["Just Right", "Way too short"] }], zeroRowSlider.scoredQuestions).warnings.length);
+const multiRowZero = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Slider", mrows: "0|Other" }], []);
+assert.ok(expandMatrixAnswers([{ questionId: "opinions", value: ["Just Right"] }], multiRowZero.scoredQuestions).warnings.length);
+// Five-face emoji matrices can return seven-scale codes in row order.
+const transportMatrix = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Emoji Slider", emojiCount: "5", reverseSliderValues: "No", mrows: "Vehicles|Driver" }], []);
+const transportRows = transportMatrix.scoredQuestions.filter(q => q.sourceContext?.matrix);
+const rawEmoji = { "matrix-id": { name: "opinions", inputType: "Emoji Slider", emojiCount: "5", mrows: "Vehicles|Driver", answer: ["6", "7"] } };
+const expandedEmoji = expandMatrixAnswers([{ questionId: "opinions", value: ["6", "7"] }], transportRows, rawEmoji);
+assert.deepEqual(expandedEmoji.warnings, []);
+assert.deepEqual(transportRows.map(q => expandedEmoji.answers.find(answer => answer.questionId === q.externalId)?.value), ["4", "5"]);
+assert.equal(expandMatrixAnswers([{ questionId: "opinions", value: ["6", "7"] }], transportRows).warnings.length, 1);
+assert.equal(expandMatrixAnswers([{ questionId: "opinions", value: ["6", "7"] }], transportRows, { "matrix-id": { ...rawEmoji["matrix-id"], mrows: "Driver|Vehicles" } }).warnings.length, 1);
+assert.equal(expandMatrixAnswers([{ questionId: "opinions", value: ["6", "3"] }], transportRows, { "matrix-id": { ...rawEmoji["matrix-id"], answer: ["6", "3"] } }).warnings.length, 1);
 const slider = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Slider" }], []);
 assert.deepEqual(slider.scoredQuestions.filter(q => q.sourceContext?.matrix).map(q => q.options), [["Agree", "Neutral", "Disagree"], ["Agree", "Neutral", "Disagree"]]);
 const emoji = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Emoji Slider", emojiCount: "5", reverseSliderValues: "No" }], []);

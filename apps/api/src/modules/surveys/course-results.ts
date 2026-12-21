@@ -2,14 +2,14 @@ import { assistantScoringReady, configuredForAnalysis, prePostOptionPoints, scor
 import { z } from "zod";
 import { AnswerJsonSchema } from "./surveys.schema.js";
 import { expandMatrixAnswers } from "./matrix-answers.js";
-const sourceSchema = z.object({ answers: z.array(z.object({ questionId: z.string(), value: AnswerJsonSchema })), unresolvedAnswers: z.array(z.unknown()).optional() });
-export type ResultsDefinition = { id: string; instrumentName: string | null; version: number; configurationVersion: number | null; instrumentKind: string | null; analysisWeights?: unknown; questions: { id: string; externalId: string; text: string; type: string; role: string; options: string[]; classification: unknown; analysisParticipation: unknown; analysisScoring: unknown; sourceContext: unknown; weight: { factor: number } | null }[] };
+const sourceSchema = z.object({ sourceAnswers: z.record(AnswerJsonSchema).optional(), answers: z.array(z.object({ questionId: z.string(), value: AnswerJsonSchema })), unresolvedAnswers: z.array(z.unknown()).optional() });
+export type ResultsDefinition = { id: string; instrumentName: string | null; version: number; configurationVersion: number | null; instrumentKind: string | null; cqsMapping?: unknown; analysisWeights?: unknown; questions: { id: string; externalId: string; text: string; type: string; role: string; options: string[]; classification: unknown; analysisParticipation: unknown; analysisScoring: unknown; sourceContext: unknown; weight: { factor: number } | null }[] };
 export type ResultsReceipt = { submissionId?: string; definition: ResultsDefinition; rawJsonData: unknown; moment: string; excluded: boolean; contextPending: boolean; gender?: string | null };
 const emptyBase = (): PrePostBase => ({ valid: 0, blank: 0, nonScorable: 0, invalid: 0, configurationPending: 0, zeroMaximum: 0, points: 0, applicableMaximum: 0 });
 const emptyGroup = () => ({ receipts: 0, complete: 0, incomplete: 0, withoutData: 0, validAnswers: 0 });
 export function courseResultsAnswers(raw: unknown, definition: ResultsDefinition): Map<string,unknown[]> | null {
   const parsed = sourceSchema.safeParse(raw); if (!parsed.success || parsed.data.unresolvedAnswers?.length) return null;
-  const expanded = expandMatrixAnswers(parsed.data.answers, definition.questions); if (expanded.warnings.length) return null;
+  const expanded = expandMatrixAnswers(parsed.data.answers, definition.questions, parsed.data.sourceAnswers); if (expanded.warnings.length) return null;
   const answers = new Map<string,unknown[]>();
   for (const answer of expanded.answers) answers.set(answer.questionId,[...(answers.get(answer.questionId) ?? []),answer.value]);
   return answers;

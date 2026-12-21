@@ -105,6 +105,7 @@ try {
     return { forms: [], meta: { total: 0, page: 1, pageSize: 10, totalPages: 0 } };
   };
   surveysRepository.registeredJotformFormIds = async () => new Set();
+  prisma.surveyDefinition.findMany = (async () => []) as unknown as typeof prisma.surveyDefinition.findMany;
   const catalog = await request("/api/surveys/jotform/forms?search=School&page=2&accountId=00000000-0000-4000-8000-000000000001");
   assert.equal(catalog.status, 200);
   assert.deepEqual(seenCatalogQuery, { search: "School", page: 2, accountId: "00000000-0000-4000-8000-000000000001" });

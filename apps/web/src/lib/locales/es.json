@@ -1182,5 +1182,7 @@
   "version.review": "requiere revisión",
   "version.updateError": "No se pudo actualizar",
   "nav.evaluations": "Evaluaciones",
-  "instrument.progress": "Ver avance"
+  "instrument.progress": "Ver avance",
+  "cqs.noCourseQuestions": "No hay preguntas de evaluación del curso configuradas. Revisa las asignaciones del instrumento CQS.",
+  "cqs.noEvaluableQuestions": "Sin preguntas evaluables del instrumento seleccionado."
 }

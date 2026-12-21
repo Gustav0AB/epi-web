@@ -271,7 +271,7 @@ export async function processSubmission(submissionId: string): Promise<ProcessOu
   }
 
 
-  const matrixAnswers = expandMatrixAnswers(payload.answers, def.questions);
+  const matrixAnswers = expandMatrixAnswers(payload.answers, def.questions, payload.sourceAnswers);
   payload = { ...payload, answers: matrixAnswers.answers };
   const mapping = def.instrumentKind === "CQS" ? CqsMappingSchema.safeParse(def.cqsMapping) : null;
   const cqsGroup = mapping?.success ? def.questions.filter(question => question.externalId === mapping.data.groupQuestion).map(question => ({ ...question, role: "SCHOOL_GROUP" })) : [];
