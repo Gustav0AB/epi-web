@@ -1,3 +1,4 @@
+import { WorkspaceTabs } from "../../shared/components/TabNavigation";
 import { useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import type { SurveyDefinitionDto } from "@epi/shared";
@@ -37,6 +38,7 @@ export function SurveySettingsPage() {
         </p>
       </div>}
 
+      <WorkspaceTabs />
       {currentUser?.role === "system_admin" && (
         <>
           <JotformFormsCatalog onRegistered={loadDefinitions} configureFormId={search.get("configureForm") ?? undefined} onViewChange={setConfiguring} />

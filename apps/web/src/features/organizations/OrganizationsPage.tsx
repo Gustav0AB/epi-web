@@ -1,3 +1,4 @@
+import { WorkspaceTabs } from "../../shared/components/TabNavigation";
 import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
@@ -103,7 +104,7 @@ export function OrganizationsPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="sge-admin-page space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Label variant="title" className="block">{t("organizations.title")}</Label>
@@ -112,6 +113,7 @@ export function OrganizationsPage() {
         <Button onClick={openCreate}>{t("organizations.add")}</Button>
       </div>
 
+      <WorkspaceTabs />
       <Table
         columns={columns}
         rows={orgs}

@@ -45,15 +45,21 @@ export function Table<T extends Record<string, unknown>>({
 
   return (
     <div className="min-w-0 space-y-2">
-      <div className="w-full max-w-full overflow-x-auto rounded-lg border border-gray-200">
-        <table className="min-w-full divide-y divide-gray-200 bg-white text-sm" aria-busy={loading} aria-label={loading ? t("table.loading") : undefined}>
-          <thead className="bg-gray-50">
+      <div className="w-full max-w-full overflow-x-auto rounded-xl border border-[#e0dfd7]">
+        {!loading && rows.length === 0 && (
+          <div className="p-5 text-center text-sm text-gray-600 md:hidden" role="status">
+            {emptyText ?? t("table.noData")}
+          </div>
+        )}
+        <table role="table" className={["epi-responsive-table min-w-full divide-y divide-gray-200 bg-white text-sm", !loading && rows.length === 0 ? "hidden md:table" : ""].join(" ")} aria-busy={loading} aria-label={loading ? t("table.loading") : undefined}>
+          <thead className="bg-[#eef3f3]">
             <tr>
               {columns.map((col) => (
                 <th
+                  scope="col"
                   key={col.key}
                   className={[
-                    "px-4 py-3 font-medium text-gray-600",
+                    "px-4 py-3.5 font-semibold text-[#405761]",
                     alignClass[col.align ?? "left"],
                   ].join(" ")}
                 >
@@ -77,9 +83,10 @@ export function Table<T extends Record<string, unknown>>({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={["px-4 py-3 text-gray-700", alignClass[col.align ?? "left"]].join(" ")}
+                      className={["px-4 py-3.5 text-gray-700", alignClass[col.align ?? "left"]].join(" ")}
                     >
-                      {col.render ? col.render(row, index) : String(row[col.key] ?? "")}
+                      {col.header && <span className="epi-table-label" aria-hidden="true">{col.header}</span>}
+                      <div className="epi-table-value">{col.render ? col.render(row, index) : String(row[col.key] ?? "")}</div>
                     </td>
                   ))}
                 </tr>

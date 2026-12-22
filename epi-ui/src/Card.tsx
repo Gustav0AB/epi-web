@@ -20,7 +20,7 @@ export function Card({
   return (
     <div
       className={[
-        "rounded-xl border border-gray-200 bg-white shadow-sm",
+        "rounded-xl border border-[#e0dfd7] bg-white shadow-sm",
         paddingClasses[padding],
         className,
       ].join(" ")}

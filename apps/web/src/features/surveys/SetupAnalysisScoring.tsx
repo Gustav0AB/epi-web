@@ -100,7 +100,7 @@ export function SetupAnalysisScoring({ questions, onChange, weights = [], onWeig
     const field = document.getElementById(`scoring-question-${focusRequest.id}`);
     if (field) { field.focus(); onFocusHandled?.(); }
   }, [focusRequest, status, category, currentPage]);
-  return <section className="space-y-3 rounded border p-3">
+  return <section className="sge-scoring-panel space-y-4 rounded-xl border p-4">
     <h3 className="font-semibold">{view === "groups" ? "Ponderaciones por categoría" : view === "questions" ? "Ponderaciones por pregunta" : instrumentMode ? "Puntuación y ponderaciones del instrumento" : "Puntuación y ponderaciones por análisis"}</h3>
     {view !== "groups" && <><p className="text-sm">{translateScreen("interface.long20")}</p>
     <p className="text-sm">{translateScreen("interface.long21")}</p></>}
@@ -113,7 +113,7 @@ export function SetupAnalysisScoring({ questions, onChange, weights = [], onWeig
     <ReuseAnalysisScoring key={`${analysisType}-${reuseScope?.organizationId}-${reuseScope?.surveyType}-${reuseScope?.formId}`} scope={reuseScope} questions={questions} target={analysisType} onApply={onChange} instrumentMode={instrumentMode} />
     <div className="rounded border p-3 text-sm"><p>{translateScreen("interface.long23")}</p><Button className="mt-2" variant="secondary" disabled={!inverseCandidates} onClick={() => setConfirmInverse(true)}>Usar puntuación inversa en todas las escalas ({inverseCandidates})</Button>{inverseMessage && <p role="status" className="mt-2">{inverseMessage}</p>}</div>
     <Modal open={confirmInverse} title="Aplicar puntuación inversa" onClose={() => setConfirmInverse(false)} footer={<><Button variant="ghost" onClick={() => setConfirmInverse(false)}>{translateScreen("unregistered.cancel")}</Button><Button onClick={() => { const next = invertAllCompatibleScales(questions, analysisType); const count = next.filter((question, index) => question !== questions[index]).length; if (count) onChange(next); setInverseMessage(`Se actualizaron ${count} escalas en el borrador. Guarda y registra la nueva versión para aplicar los cambios.`); setConfirmInverse(false); }}>Aplicar a {inverseCandidates} escalas</Button></>}><p>Se cambiará la dirección de {inverseCandidates} escalas compatibles. Las escalas que deban ser descendentes también cambiarán: revisa sus opciones. Las respuestas correctas y reglas incompatibles no se modificarán.</p></Modal>
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="sge-scoring-filters">
       <Dropdown label={translateScreen("surveySetup.weightCategory")} value={category} options={[{ value: "", label: translateScreen("reports.allCategories") }, ...categories.map(value => ({ value, label: value }))]} onChange={value => { setCategory(value); setPage(1); setEditingId(null); }} />
       <Dropdown label={translateScreen("assistant.extra18")} value={status} options={[{ value: "all", label: translateScreen("interface.extra5") }, { value: "ready", label: translateScreen("assistant.extra19") }, { value: "pending", label: translateScreen("interface.extra39") }]} onChange={value => { setStatus(value); setPage(1); setEditingId(null); }} />
       <p role="status" className="pb-1 text-sm">{ready.size} configuradas · {pending} pendientes de puntuación · {visibleRows.length} visibles{!instrumentMode && <> en {labels[analysisType]}</>}</p>

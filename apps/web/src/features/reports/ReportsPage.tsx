@@ -441,7 +441,7 @@ export function ReportsPage() {
 
 
   return (
-    <div className="space-y-6">
+    <div className="sge-report-builder space-y-6">
       <div>
         <Label variant="title" className="block">{t("nav.reports")}</Label>
         <p className="mt-0.5 text-sm text-gray-500">
@@ -450,7 +450,7 @@ export function ReportsPage() {
       </div>
 
       {/* Search / filter card */}
-      <Card>
+      <Card className="sge-filter-panel">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Dropdown label={t("reports.site")} options={siteOptions} value={filters.siteId} onChange={(v) => set({ siteId: v })} />
           <Dropdown label={t("surveys.filter.localVisiting")} options={typeOptions} value={filters.type} onChange={(v) => set({ type: v })} />

@@ -109,7 +109,7 @@ export function InstructorsPage() {
     const chosen = result && courses.find(course => course.courseId === selectedCourse);
     const display = result && chosen ? [{ ...result, courses: [chosen] }] : [];
     const range = [from, to].filter(Boolean).join(" – ");
-    return <div className="space-y-5"><Link className="inline-flex items-center gap-1 text-primary underline" to={`/instructors${filters ? `?${filters}` : ""}`}>← {t("instructors.back")}</Link>
+    return <div className="sge-instructors space-y-5"><Link className="inline-flex items-center gap-1 text-primary underline" to={`/instructors${filters ? `?${filters}` : ""}`}>← {t("instructors.back")}</Link>
       <Label variant="title">{season ? t("instructors.seasonReport") : selected?.name ?? result?.instructor.name ?? t("nav.instructors")}</Label>
       {error && <p role="alert" className="text-danger">{error}</p>}
       {(loading || resultsLoading) && <Skeleton />}
@@ -123,8 +123,8 @@ export function InstructorsPage() {
       {chosen && <InstructorReport results={display} title={t("instructors.individualReport")} subtitle={`${chosen.courseName} · ${chosen.school}`} filename={`${result!.instructor.name}_${chosen.school}`} />}</>)}
     </div>;
   }
-  return <div className="space-y-4"><Label variant="title">{t("nav.instructors")}</Label><p className="text-sm">{t("interface.extra45")}</p>{error && <p role="alert" className="text-danger">{error}</p>}
-    <Card><h2 className="mb-3 font-semibold">{t("interface.extra49")}</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+  return <div className="sge-instructors space-y-4"><Label variant="title">{t("nav.instructors")}</Label><p className="text-sm">{t("interface.extra45")}</p>{error && <p role="alert" className="text-danger">{error}</p>}
+    <Card className="sge-filter-panel"><h2 className="mb-3 font-semibold">{t("interface.extra49")}</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <SearchableFilter placeholder={t("reports.all")} label={t("users.table.name")} value={search} options={[{ value: "", label: t("reports.all") }, ...names.map(value => ({ value, label: value }))]} onChange={setSearch} />
       <SearchableFilter placeholder={t("reports.all")} label={t("reports.site")} value={filterSite} options={[{ value: "", label: t("reports.all") }, ...sites.filter(site => cqsOptions.observations.some(item => item.siteId === site.id)).map(site => ({ value: site.id, label: site.name }))]} onChange={setFilterSite} />
       <SearchableFilter placeholder={t("reports.all")} label={t("interface.extra50")} value={filterCourse} options={[{ value: "", label: t("reports.all") }, ...groups.map(value => ({ value, label: value }))]} onChange={setFilterCourse} />

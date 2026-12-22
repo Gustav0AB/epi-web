@@ -1,3 +1,4 @@
+import { WorkspaceTabs } from "../../shared/components/TabNavigation";
 import { onlineRequest } from "../../lib/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CategoryDto, CategoryImportPreview, CategoryImportResult, OrganizationDto } from "@epi/shared";
@@ -238,7 +239,7 @@ export function CategoriesPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="sge-admin-page space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Label variant="title" className="block">{t("settings.categories.title")}</Label>
@@ -247,6 +248,7 @@ export function CategoriesPage() {
         <Button onClick={openCreate}>{t("categories.add")}</Button>
       </div>
 
+      <WorkspaceTabs />
       {error && <p className="text-sm text-danger">{error}</p>}
 
       <Table

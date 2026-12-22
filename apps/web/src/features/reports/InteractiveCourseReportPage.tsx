@@ -3,7 +3,7 @@ import { Skeleton } from "@epi/ui";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { courseImpactsGeneralTemplate, type CourseReportPublication, type ReportData } from "@epi/shared";
-import { Card, DatePicker, Dropdown } from "@epi/ui";
+import { Card, DatePicker, Dropdown, Label } from "@epi/ui";
 import { surveyApi, type PublishedReportFilterOptions } from "../surveys/api";
 import { ReportPdfDownload } from "./DocumentReportPage";
 import { ReportRenderer } from "./components/ReportRenderer";
@@ -78,8 +78,9 @@ export function InteractiveCourseReportPage() {
   const resetSelection = () => navigate(reportPath(""), { replace: true });
 
   return (
-    <div className="w-full space-y-4">
-      <Card><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="sge-interactive-reports w-full space-y-5">
+      <Label variant="title" as="h1">{translateScreen("nav.reports")}</Label>
+      <Card className="sge-filter-panel"><div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {(options?.sites.length ?? 0) > 1 && <Dropdown label={translateScreen("reports.site")} value={site} options={[{ value: "", label: translateScreen("courses.screen2") }, ...(options?.sites ?? []).map(item => ({ value: item.id, label: item.name }))]} onChange={value => { setSite(value); setProgram(""); setSchool(""); resetSelection(); }} />}
         <DatePicker label="Desde" value={from} onChange={value => { setFrom(value); resetSelection(); }} />
         <DatePicker label={translateScreen("surveys.filter.to")} value={to} onChange={value => { setTo(value); resetSelection(); }} />

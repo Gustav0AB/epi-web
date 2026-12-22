@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect } from "react";
+import { useMemo, useState, useRef, useEffect, useLayoutEffect, useId } from "react";
 import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
@@ -51,6 +51,32 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [position, setPosition] = useState({ left: 8, top: 8 });
+  useLayoutEffect(() => {
+    if (!open) return;
+    function place() {
+      if (!trigger.current || !popup.current) return;
+      const anchor = trigger.current.getBoundingClientRect();
+      const box = popup.current.getBoundingClientRect();
+      const left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8));
+      const below = anchor.bottom + 4;
+      const top = Math.max(8, Math.min(
+        below + box.height <= window.innerHeight - 8 ? below : anchor.top - box.height - 4,
+        window.innerHeight - box.height - 8
+      ));
+      setPosition(previous => previous.left === left && previous.top === top ? previous : { left, top });
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, cursor]);
 
   useEffect(() => {
     if (!open) return;
@@ -81,6 +107,7 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
   function select(day: number) {
     onChange(toISO(new Date(year, month, day)));
     setOpen(false);
+    trigger.current?.focus();
   }
 
   const displayValue = value
@@ -88,17 +115,30 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
     : "";
 
   return (
-    <div className="relative flex flex-col gap-1" ref={ref}>
+    <div className="relative flex min-w-0 flex-col gap-1" ref={ref} onKeyDown={event => {
+      if (open && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }}>
       {label && (
-        <label className="text-sm font-medium text-gray-700">{label}</label>
+        <label htmlFor={id} className="text-sm font-medium text-gray-700">{label}</label>
       )}
 
       <button
         type="button"
+        ref={trigger}
+        id={id}
         aria-label={label}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center justify-between rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        aria-controls={open ? `${id}-calendar` : undefined}
+        onClick={() => {
+          if (!open && value) setCursor(parseLocal(value));
+          setOpen(!open);
+        }}
+        className="flex min-h-11 items-center justify-between border border-gray-300 bg-white px-3.5 py-2.5 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
       >
         <span className={displayValue ? "text-gray-900" : "text-gray-400"}>
           {displayValue || placeholder || t("datePicker.placeholder")}
@@ -107,11 +147,12 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-72 rounded-xl border border-gray-200 bg-white p-4 shadow-lg">
+        <div ref={popup} id={`${id}-calendar`} style={{ position: "fixed", left: position.left, top: position.top, width: "min(18rem, calc(100vw - 16px))", maxHeight: "calc(100vh - 16px)", overflowY: "auto" }} className="z-50 rounded-xl border border-gray-200 bg-white p-4 shadow-lg">
           {/* Month navigation */}
           <div className="mb-3 flex items-center justify-between">
             <button
               type="button"
+              aria-label={lang === "es" ? "Mes anterior" : "Previous month"}
               onClick={() => setCursor(new Date(year, month - 1, 1))}
               className="rounded p-1 text-gray-500 hover:bg-gray-100"
             >
@@ -122,6 +163,7 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
             </span>
             <button
               type="button"
+              aria-label={lang === "es" ? "Mes siguiente" : "Next month"}
               onClick={() => setCursor(new Date(year, month + 1, 1))}
               className="rounded p-1 text-gray-500 hover:bg-gray-100"
             >
@@ -143,9 +185,11 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
                 {day !== null && (
                   <button
                     type="button"
+                    aria-label={new Date(year, month, day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+                    aria-pressed={isSelected(day)}
                     onClick={() => select(day)}
                     className={[
-                      "h-full w-full rounded-full text-sm font-medium transition-colors",
+                      "h-full w-full text-sm font-medium transition-colors",
                       isSelected(day)
                         ? "bg-primary-hover text-white"
                         : isToday(day)
@@ -163,7 +207,7 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
           {value && (
             <button
               type="button"
-              onClick={() => { onChange(""); setOpen(false); }}
+              onClick={() => { onChange(""); setOpen(false); trigger.current?.focus(); }}
               className="mt-3 w-full text-center text-xs text-gray-400 hover:text-gray-600"
             >
               {t("datePicker.clear")}

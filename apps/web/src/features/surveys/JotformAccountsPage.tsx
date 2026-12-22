@@ -1,3 +1,4 @@
+import { WorkspaceTabs } from "../../shared/components/TabNavigation";
 import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import type { JotformAccountDto, JotformLabelDto } from "@epi/shared";
@@ -56,7 +57,7 @@ export function JotformAccountsPage() {
     catch (e) { setError(e instanceof Error ? e.message : t("common.genericError")); }
     finally { setSaving(false); }
   }
-  const labelChoices = labels && <div className="space-y-2"><p className="text-sm">Selecciona las etiquetas que quieres incluir. Solo se mostrarán formularios con al menos una etiqueta seleccionada; los formularios sin etiqueta no se incluyen.</p>{labels.length ? labels.map(label => <label key={label.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={included.includes(label.id)} onChange={event => setIncluded(current => event.target.checked ? [...current, label.id] : current.filter(id => id !== label.id))} />{label.name}</label>) : <p>No se encontraron etiquetas.</p>}</div>;
+  const labelChoices = labels && <div className="space-y-2"><p className="text-sm">Selecciona las etiquetas que quieres incluir. Solo se mostrarán formularios con al menos una etiqueta seleccionada; los formularios sin etiqueta no se incluyen.</p>{labels.length ? labels.map(label => <label key={label.id} className="sge-account-label flex items-center gap-2 text-sm"><input type="checkbox" checked={included.includes(label.id)} onChange={event => setIncluded(current => event.target.checked ? [...current, label.id] : current.filter(id => id !== label.id))} />{label.name}</label>) : <p>No se encontraron etiquetas.</p>}</div>;
 
   async function save() {
     if (!name.trim() || !apiKey.trim() || !labels) return;
@@ -108,7 +109,7 @@ export function JotformAccountsPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="sge-accounts space-y-6">
       <div>
         <Label variant="title" className="block">
           {t("jotformAccounts.title")}
@@ -116,11 +117,12 @@ export function JotformAccountsPage() {
         <p className="mt-0.5 text-sm text-gray-500">{t("jotformAccounts.subtitle")}</p>
       </div>
 
+      <WorkspaceTabs />
       {error && <p className="text-sm text-danger">{error}</p>}
       {success && <p className="text-sm text-green-700">{success}</p>}
 
       <Card>
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="sge-account-form">
           <TextField label={t("users.table.name")} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
           <TextField
             label={t("jotformAccounts.apiKey")}
@@ -129,10 +131,10 @@ export function JotformAccountsPage() {
             value={apiKey}
             onChange={(e) => { setApiKey(e.target.value); setLabels(null); setIncluded([]); }}
           />
-          <Button variant="secondary" disabled={!apiKey.trim()} loading={saving} onClick={() => void previewLabels()}>Consultar etiquetas</Button>
+          <div className="sge-account-actions"><Button variant="secondary" disabled={!apiKey.trim()} loading={saving} onClick={() => void previewLabels()}>Consultar etiquetas</Button>
           <Button loading={saving} disabled={!labels} onClick={save}>
             {t("common.add")}
-          </Button>
+          </Button></div>
         </div>
         {!editing && labelChoices}
       </Card>

@@ -108,7 +108,7 @@ export function AuditLogPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="sge-admin-page space-y-6">
       <div>
         <Label variant="title" className="block">{t("auditLog.title")}</Label>
         <p className="mt-0.5 text-sm text-gray-500">{t("auditLog.subtitle")}</p>

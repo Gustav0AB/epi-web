@@ -62,7 +62,7 @@ function useClickOutside(onOutside: () => void) {
   return ref;
 }
 
-export function Header() {
+export function Header({ onOpenNavigation, navigationOpen = false }: { onOpenNavigation?: () => void; navigationOpen?: boolean }) {
   const currentUser = useAuthStore((s) => s.currentUser);
   const mustChangePassword = useAuthStore((s) => s.mustChangePassword);
   const logout = useAuthStore((s) => s.logout);
@@ -94,9 +94,15 @@ export function Header() {
   return (
     <>
       <header className="sge-header flex h-16 shrink-0 items-center justify-between px-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2 pr-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {onOpenNavigation && <button type="button" className="sge-mobile-menu" onClick={onOpenNavigation} aria-expanded={navigationOpen} aria-label={t("nav.navigation")}>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+          </button>}
+        <div className="sge-brand-lockup flex min-w-0 items-center gap-2">
           <img src={Logo} alt="" className="h-8 w-auto shrink-0 sm:h-10" />
-          <img src={LogoText} alt={t("app.name")} className="h-5 min-w-0 object-contain object-left sm:h-7" />
+          <img src={LogoText} alt={t("app.name")} className="sge-logo-text h-5 min-w-0 object-contain object-left sm:h-7" />
+          <span className="sge-mobile-brand">SGE</span>
+        </div>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-3">

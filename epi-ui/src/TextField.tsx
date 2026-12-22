@@ -33,8 +33,8 @@ export function TextField({
         aria-invalid={error ? true : invalid}
         aria-describedby={[describedBy, messageId].filter(Boolean).join(" ") || undefined}
         className={[
-          "rounded-md border px-3 py-2 text-sm text-gray-900 placeholder-gray-400",
-          "focus:outline-none focus:ring-1",
+          "rounded-lg border px-3.5 py-2.5 text-base text-gray-900 placeholder-gray-400",
+          "focus:outline-none focus:ring-2",
           error
             ? "border-danger focus:border-danger focus:ring-danger"
             : "border-gray-300 focus:border-primary focus:ring-primary",

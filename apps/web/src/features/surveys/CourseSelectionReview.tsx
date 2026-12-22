@@ -154,9 +154,9 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
   const warnings = courseReviewWarnings(responses);
   const blanks = responses.filter(row => !row.reviewExcluded).reduce((sum, row) => sum + row.answers.filter(answer => !answer.value.trim()).length, 0);
 
-  return <div className="space-y-4">
+  return <div className="sge-course-review space-y-4">
+    <Label variant="title" as="h1" className="block">{confirmed ? result?.name ?? "Curso confirmado" : courseId ? "Curso pendiente de revisión" : "Revisión de la selección"}</Label>
     <Button variant="ghost" disabled={saving} onClick={onBack}>← Volver a Cursos</Button>
-    <Label variant="title">{confirmed ? result?.name ?? "Curso confirmado" : courseId ? "Curso pendiente de revisión" : "Revisión de la selección"}</Label>
       <Card>
         <div className="flex flex-wrap items-end gap-4">
           <TextField label="Total de alumnos" disabled={confirmed || saving} type="number" min={1} step={1} value={participants} onChange={event => setParticipants(event.target.value)} />

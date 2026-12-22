@@ -109,3 +109,272 @@ h1, h2, h3, h4, h5, h6 {
 @media (max-width: 640px) {
   .sge-watermark { width: 220px; height: 170px; opacity: .1; }
 }
+
+/* Inicio: superficies y acentos de la paleta EPI. */
+.sge-summary-card { border-top: 3px solid var(--sge-accent); }
+.sge-summary-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  color: #29445f;
+  background: var(--sge-tint);
+}
+.sge-tone-ocean { --sge-accent: #4197b5; --sge-tint: #e5f2f7; }
+.sge-tone-sand { --sge-accent: #ef8200; --sge-tint: #fef3e2; }
+.sge-tone-turquoise { --sge-accent: #55bab7; --sge-tint: #e0f2ef; }
+.sge-tone-purple { --sge-accent: #766a8a; --sge-tint: #eeeaf3; }
+.sge-recent-table thead { background: #f1f3f2; color: #42535c; }
+.sge-recent-table th { padding: .75rem .6rem; }
+.sge-recent-table td { padding: .8rem .6rem; }
+.sge-recent-table tbody tr { border-color: #e5e6e1; }
+
+/* Filtros de Cursos e Instrumentos. */
+.sge-filter-panel {
+  background: #fffefa;
+  border-color: #dedfd6;
+  box-shadow: 0 2px 8px #29445f08;
+}
+
+/* Revisión de cursos, instrumentos y seguimiento. */
+.sge-course-review [role="tablist"] {
+  border-bottom: 1px solid #dcded7;
+  gap: .25rem;
+}
+.sge-instrument-wizard .sge-wizard-steps {
+  padding: .5rem .75rem;
+  background: #eef3f3;
+  border: 1px solid #dce6e6;
+  border-radius: 10px;
+}
+.sge-wizard-steps button { border-radius: 0; }
+.sge-wizard-steps button:focus-visible {
+  outline: 2px solid var(--color-primary-ink, #35587d);
+  outline-offset: 3px;
+}
+.sge-followup h2, .sge-instructors h2, .sge-course-review h2 {
+  color: #29445f;
+}
+@media (max-width: 640px) {
+  .sge-instrument-wizard .sge-wizard-steps {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+/* Administración y reportes. La vista de documento conserva sus estilos de impresión. */
+.sge-admin-page > div:first-child,
+.sge-report-builder > div:first-child {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e2e2d9;
+}
+.sge-published-reports > h2,
+.sge-report-builder h2,
+.sge-admin-page h2 { color: #29445f; }
+.sge-report-layout { background: #faf9f6; }
+.sge-login {
+  background:
+    radial-gradient(ellipse at 12% 90%, #dcece7 0%, transparent 42%),
+    radial-gradient(ellipse at 90% 10%, #e0edf2 0%, transparent 40%),
+    #faf9f6;
+}
+@media print {
+  .sge-report-layout, .sge-report-layout main {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+}
+
+/* Contraste del logotipo sobre el encabezado oscuro. */
+.sge-brand-lockup {
+  background: white;
+  padding: .25rem .65rem;
+}
+.sge-sidebar .sge-nav-item > svg {
+  width: 2rem;
+  height: 2rem;
+  padding: .3rem;
+  border-radius: .45rem;
+  background: #e7e4da;
+  color: #425d67;
+}
+.sge-sidebar .sge-nav-active > svg {
+  background: #35587d;
+  color: white;
+}
+@media (max-width: 640px) {
+  .sge-brand-lockup { padding: .2rem .35rem; }
+}
+
+/* Navegación adaptable. */
+.sge-mobile-menu, .sge-mobile-backdrop, .sge-mobile-brand { display: none; }
+@media (max-width: 767px) {
+  .sge-sidebar { display: none; }
+  .sge-sidebar.sge-sidebar-open {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(280px, 85vw);
+    height: 100dvh;
+    z-index: 41;
+    box-shadow: 4px 0 20px #20354f25;
+  }
+  .sge-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #20354f66;
+    z-index: 40;
+    border: 0;
+  }
+  .sge-mobile-menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    color: white;
+    border: 1px solid #ffffff55;
+    background: transparent;
+  }
+  .sge-header { gap: .5rem; padding-inline: .75rem; }
+}
+@media (max-width: 479px) {
+  .sge-logo-text { display: none; }
+  .sge-mobile-brand { display: inline; color: #29445f; font-weight: 700; }
+  .sge-brand-lockup { gap: .3rem; padding: .2rem .4rem; }
+  .sge-header-control { padding-inline: .35rem; }
+}
+
+/* Navegación de las secciones de instrumentos y administración. */
+.sge-workspace-tabs > nav {
+  border-top: 1px solid #e2e2d9;
+  padding-top: .35rem;
+}
+.sge-workspace-tabs > nav a {
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.sge-workspace-tabs > nav a:focus-visible {
+  outline: 2px solid #35587d;
+  outline-offset: 2px;
+}
+.sge-workspace-tabs + h2 {
+  color: #29445f;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sge-workspace-tabs > nav a { transition: none; }
+}
+
+/* Conexión de cuentas de instrumentos. */
+.sge-account-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+.sge-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  grid-column: 1 / -1;
+}
+.sge-account-label {
+  padding: .65rem .75rem;
+  border: 1px solid #e0dfd7;
+  border-radius: .5rem;
+  background: #faf9f6;
+}
+.sge-account-label input { accent-color: #35587d; }
+.sge-accounts .sge-account-form + .space-y-2 { margin-top: 1.25rem; }
+@media (max-width: 640px) {
+  .sge-account-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Filtros y resultados de cursos e instrumentos. */
+.sge-courses .sge-summary-card,
+.sge-scoring-panel {
+  min-width: 0;
+}
+.sge-scoring-panel {
+  border-color: #dce3df;
+  background: #fafbf8;
+}
+.sge-scoring-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: .75rem;
+}
+.sge-scoring-filters > p { grid-column: 1 / -1; }
+.sge-course-review [role="tablist"] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.sge-course-review [role="tab"] { flex-shrink: 0; }
+.sge-interactive-reports .sge-filter-panel { min-width: 0; }
+.sge-admin-page textarea,
+.sge-scoring-panel input,
+.sge-scoring-panel select,
+.sge-workspace select,
+.sge-interactive-reports select {
+  max-width: 100%;
+}
+.sge-shell :is(a, button, input, select, textarea, summary):focus-visible,
+.sge-report-layout :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #35587d;
+  outline-offset: 2px;
+}
+.sge-header :is(a, button, input, select):focus-visible {
+  outline-color: #ffd451;
+}
+@media (max-width: 640px) {
+  .sge-scoring-filters { grid-template-columns: minmax(0, 1fr); }
+  .sge-scoring-panel { padding: .75rem; }
+  .sge-course-review .sge-filter-panel,
+  .sge-interactive-reports .sge-filter-panel { padding: 1rem; }
+}
+
+/* En pantallas estrechas, cada fila conserva sus acciones y muestra sus etiquetas. */
+.epi-table-label { display: none; }
+@media (max-width: 639px) {
+  .epi-responsive-table:not(.hidden) { display: block; min-width: 0; width: 100%; }
+  .epi-responsive-table:not(.hidden) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .epi-responsive-table:not(.hidden) tbody { display: block; }
+  .epi-responsive-table:not(.hidden) tbody tr { display: block; padding: .65rem .85rem; }
+  .epi-responsive-table:not(.hidden) td {
+    display: grid;
+    grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+    align-items: start;
+    gap: .5rem;
+    padding: .35rem 0;
+    text-align: left;
+  }
+  .epi-responsive-table:not(.hidden) td:not(:has(.epi-table-label)) { display: block; }
+  .epi-responsive-table .epi-table-label {
+    display: block;
+    color: #405761;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .epi-responsive-table .epi-table-value { min-width: 0; overflow-wrap: anywhere; }
+  .epi-responsive-table .epi-table-value > * { max-width: 100%; min-width: 0; }
+  .epi-responsive-table .epi-table-value > .flex {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: .35rem;
+  }
+  .epi-responsive-table .epi-table-value button { overflow-wrap: normal; }
+  .sge-summary-card { min-width: 0; padding: .85rem; }
+}

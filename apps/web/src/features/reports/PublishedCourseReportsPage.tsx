@@ -65,9 +65,9 @@ export function PublishedCourseReportsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      {canPrepare && <ReportTabs />}
+    <div className="sge-published-reports space-y-4">
       <Label variant="title">{translateScreen("nav.reports")}</Label>
+      {canPrepare && <ReportTabs />}
       <div className="flex flex-wrap items-center gap-3">
         {publicationId && <Link className="text-primary underline" to="/reports">← Ver todos los reportes</Link>}
       </div>

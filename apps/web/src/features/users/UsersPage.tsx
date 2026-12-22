@@ -1,3 +1,4 @@
+import { WorkspaceTabs } from "../../shared/components/TabNavigation";
 import { Skeleton } from "@epi/ui";
 import { useEffect, useState, useCallback } from "react";
 import { FEATURES_REGISTRY } from "@epi/shared";
@@ -143,7 +144,7 @@ export function UsersPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="sge-admin-page space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Label variant="title" className="block">{t("users.title")}</Label>
@@ -152,6 +153,7 @@ export function UsersPage() {
         <Button onClick={() => setModalOpen(true)}>{t("users.addUser")}</Button>
       </div>
 
+      <WorkspaceTabs />
       <Table
         columns={columns}
         rows={users}

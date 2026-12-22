@@ -3,7 +3,7 @@ import type { HTMLAttributes } from "react";
 type Variant = "title" | "subtitle" | "label" | "caption";
 
 const variantClasses: Record<Variant, string> = {
-  title: "text-xl font-semibold text-gray-900",
+  title: "text-2xl font-semibold text-[#29445f]",
   subtitle: "text-base font-medium text-gray-700",
   label: "text-sm font-medium text-gray-700",
   caption: "text-xs text-gray-500",

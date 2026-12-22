@@ -1,3 +1,4 @@
+import { WorkspaceTabs } from "../../shared/components/TabNavigation";
 import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
@@ -160,7 +161,7 @@ export function SitesPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="sge-admin-page space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Label variant="title" className="block">{t("sites.title")}</Label>
@@ -169,6 +170,7 @@ export function SitesPage() {
         <Button onClick={openCreate}>{t("sites.add")}</Button>
       </div>
 
+      <WorkspaceTabs />
       {isSystemAdmin && <Dropdown label="Filtrar sitios por organización" value={filterOrganization} options={[{ value: "", label: "Todas las organizaciones" }, ...orgs.map(org => ({ value: org.id, label: org.name }))]} onChange={id => setParams(id ? { organizationId: id } : {})} />}
       <Table
         columns={columns}

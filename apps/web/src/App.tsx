@@ -1,6 +1,6 @@
 import { FollowupPage } from "./features/followup/FollowupPage";
 import { InstructorsPage } from "./features/instructors/InstructorsPage";
-import { TabNavigation } from "./shared/components/TabNavigation";
+import { TabNavigation, WorkspaceNavigationProvider } from "./shared/components/TabNavigation";
 import { ReferenceInstrumentsPage } from "./features/surveys/ReferenceInstrumentsPage";
 import { InternalCourseReportPage } from "./features/reports/InternalCourseReportPage";
 import { InteractiveCourseReportPage } from "./features/reports/InteractiveCourseReportPage";
@@ -55,11 +55,11 @@ function Workspace({ area }: { area: "courses" | "instruments" | "organizations"
     ["/organization-management/users", t("nav.users"), admin],
     ["/organization-management/categories", t("nav.categories"), admin],
   ];
-  return <div className="space-y-4">
+  const navigation = <>
     {area === "organizations" && user?.role === "org_admin" && <span aria-disabled="true" title={t("workspace.organizationsOnly")} className="cursor-not-allowed px-3 py-2 text-sm text-gray-400">{t("nav.organizations")}</span>}
     <TabNavigation label={area === "instruments" ? t("workspace.instruments") : t("nav.organizationManagement")} items={tabs.filter(([, , allowed]) => allowed).map(([to, label]) => ({ to: String(to), label: String(label) }))} />
-    <Outlet />
-  </div>;
+  </>;
+  return <WorkspaceNavigationProvider navigation={navigation}><Outlet /></WorkspaceNavigationProvider>;
 }
 
 function WorkspaceIndex({ area }: { area: "courses" | "instruments" }) {

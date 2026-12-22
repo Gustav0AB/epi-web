@@ -90,9 +90,9 @@ export function SurveyGroupsPage() {
   const allReportSelected = reportableIds.length > 0 && reportableIds.every(id => selectedReportIds.includes(id));
   const schoolOptions = [...new Set(rows.filter(row => !row.isOpenPublic).map(row => row.school))].sort((a, b) => a.localeCompare(b));
   if (reviewGroups) return <CourseSelectionReview groups={reviewGroups} sites={sites} onBack={() => { setReviewGroups(null); setGrouping(false); setSelectedIds([]); setRefresh(value => value + 1); }} />;
-  return <div className="space-y-6">
-    <Label variant="title">{t("courses.screen0")}</Label>
-    <Card><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  return <div className="sge-courses space-y-6">
+    <Label variant="title" as="h1">{t("courses.screen0")}</Label>
+    <Card className="sge-filter-panel"><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       <Dropdown label={t("courses.screen1")} value={siteId} options={[{ value: "", label: t("courses.screen2") }, ...available.sites.map(site => ({ value: site.id, label: site.name }))]} onChange={value => { setSiteId(value); setDefinitionId(""); setQuestionId(""); setAnswerValue(""); }} />
       <Dropdown label={t("courses.screen3")} value={definitionId} options={[{ value: "", label: t("courses.screen4") }, ...available.definitions.map(definition => ({ value: definition.id, label: `${definition.title} (v${definition.version})` }))]} onChange={value => { setDefinitionId(value); setQuestionId(""); setAnswerValue(""); }} />
       <Dropdown label={t("courses.screen5")} value={entryType} options={[{ value: "", label: t("courses.screen6") }, { value: "courses", label: t("courses.screen0") }, { value: "individual", label: t("courses.screen7") }]} onChange={setEntryType} />
@@ -105,8 +105,8 @@ export function SurveyGroupsPage() {
       {questionId && <Dropdown label={t("courses.screen21")} value={answerValue} options={[{ value: "", label: t("courses.screen9") }, ...(fields.find(field => field.id === questionId)?.options ?? [])]} onChange={setAnswerValue} />}
     </div><div className="mt-4 flex gap-2"><Button loading={loading} onClick={() => setRefresh(value => value + 1)}>{t("courses.screen22")}</Button><Button variant="ghost" onClick={clear}>{t("courses.screen23")}</Button></div></Card>
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Card><p>{t("courses.screen24")}</p><p className="text-2xl font-semibold">{visibleRows.length}</p></Card>
-      <Card><p>{t("courses.screen25")}</p><p className="text-2xl font-semibold">{Math.max(visibleRows.reduce((sum, row) => sum + row.preCount, 0), visibleRows.reduce((sum, row) => sum + row.postCount, 0))}</p><p className="text-sm text-gray-500">{t("courses.screen26")}</p></Card>
+      <Card className="sge-summary-card sge-tone-ocean"><p>{t("courses.screen24")}</p><p className="text-2xl font-semibold">{visibleRows.length}</p></Card>
+      <Card className="sge-summary-card sge-tone-turquoise"><p>{t("courses.screen25")}</p><p className="text-2xl font-semibold">{Math.max(visibleRows.reduce((sum, row) => sum + row.preCount, 0), visibleRows.reduce((sum, row) => sum + row.postCount, 0))}</p><p className="text-sm text-gray-500">{t("courses.screen26")}</p></Card>
     </div>
     {(error || filterError) && <p role="alert" className="text-danger">{error || filterError}</p>}
     <div className="flex flex-wrap items-center gap-2">{grouping ? <><Button disabled={loading || !selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>{t("courses.confirmGrouping")} ({selectedRows.length})</Button><Button variant="secondary" onClick={() => { setGrouping(false); setSelectedIds([]); }}>{t("courses.cancelGrouping")}</Button></> : <><Button onClick={() => { setSelectedIds([]); setGrouping(true); }}>{t("courses.groupResponses")}</Button><Button disabled={!selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>{t("i18nPass.consultSelection")} ({selectedRows.length})</Button></>}<Button variant="secondary" disabled={loading || !reportableIds.length || (!allReportSelected && reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT)} onClick={() => setReportIds(allReportSelected ? [] : reportableIds)}>{allReportSelected ? t("courses.screen38") : t("courses.screen39")}</Button><Button disabled={loading || !selectedReportIds.length} onClick={() => navigate("/reports/internal", { state: { courseIds: selectedReportIds, from, to } })}>{t("i18nPass.createReport")} ({selectedReportIds.length}/{INTERNAL_REPORT_COURSE_LIMIT})</Button></div>
