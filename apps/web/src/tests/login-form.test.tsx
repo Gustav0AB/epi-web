@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LoginForm } from "@epi/login";
+import { LoginPage } from "../features/auth/LoginPage";
 
 describe("reusable login form", () => {
   it("defaults to Spanish and retains accessible credential fields", () => {
@@ -20,5 +21,19 @@ describe("reusable login form", () => {
     expect(html).toContain('disabled=""');
     expect(html).toContain('role="alert"');
     expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+
+describe("login page", () => {
+  it("shows the accessible login with both site illustrations and no previous ocean animation", () => {
+    const html = renderToStaticMarkup(<LoginPage />);
+    expect(html).toContain('for="username"');
+    expect(html).toContain('autoComplete="current-password"');
+    expect(html).toContain('id="login-language"');
+    expect(html).toContain("header-icon-mexico");
+    expect(html).toContain("satisfactory-icon-yell");
+    expect(html).not.toContain("login-ocean");
+    expect(html).not.toContain("Activar animación");
   });
 });

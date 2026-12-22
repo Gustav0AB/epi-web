@@ -1279,5 +1279,13 @@
   "instructors.comparisonNote": "Porcentaje favorable por instructor para la misma pregunta configurada; respuestas válidas sumadas entre cursos.",
   "reports.selectFilters": "Selecciona filtros para poder ver información.",
   "report.season": "Temporada",
-  "report.seasonQualityIncomplete": "Algunos reportes publicados no conservaron los datos detallados de CQS. Los porcentajes solo incluyen los cursos con datos disponibles."
+  "report.seasonQualityIncomplete": "Algunos reportes publicados no conservaron los datos detallados de CQS. Los porcentajes solo incluyen los cursos con datos disponibles.",
+  "login.natureLabel": "Nuestros sitios y su biodiversidad",
+  "login.storyTitle": "La naturaleza nos conecta.",
+  "login.storyDescription": "Educación y experiencias que inspiran una conexión más profunda con nuestro planeta.",
+  "login.siteCaption": "Cinco sitios. Una conexión con la naturaleza.",
+  "login.formEyebrow": "BIENVENIDO A EPI",
+  "login.welcome": "Qué gusto verte de nuevo",
+  "login.formDescription": "Ingresa tus datos para acceder a tu cuenta.",
+  "login.footer": "Sistema de gestión educativa"
 }

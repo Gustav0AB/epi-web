@@ -1279,5 +1279,13 @@
   "instructors.comparisonNote": "Favorable percentage per instructor for the same configured question; valid responses combined across courses.",
   "reports.selectFilters": "Select filters to see information.",
   "report.season": "Season",
-  "report.seasonQualityIncomplete": "Some published reports did not retain detailed CQS data. Percentages only include courses with available data."
+  "report.seasonQualityIncomplete": "Some published reports did not retain detailed CQS data. Percentages only include courses with available data.",
+  "login.natureLabel": "Our sites and their biodiversity",
+  "login.storyTitle": "Nature connects us.",
+  "login.storyDescription": "Education and experiences that inspire a deeper connection with our planet.",
+  "login.siteCaption": "Five sites. One connection to nature.",
+  "login.formEyebrow": "WELCOME TO EPI",
+  "login.welcome": "Welcome back",
+  "login.formDescription": "Enter your details to access your account.",
+  "login.footer": "Education management system"
 }
