@@ -1277,5 +1277,7 @@
   "instructors.loadError": "Could not load instructors.",
   "instructors.reportError": "Could not generate the report.",
   "instructors.comparisonNote": "Favorable percentage per instructor for the same configured question; valid responses combined across courses.",
-  "reports.selectFilters": "Select filters to see information."
+  "reports.selectFilters": "Select filters to see information.",
+  "report.season": "Season",
+  "report.seasonQualityIncomplete": "Some published reports did not retain detailed CQS data. Percentages only include courses with available data."
 }

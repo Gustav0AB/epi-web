@@ -73,7 +73,7 @@ export function InteractiveCourseReportPage() {
   const combined = !publicationId && !school && aggregate?.key === aggregateKey ? aggregate.value : null;
   const baseTemplate = selected?.snapshot.document.template ?? combined?.template ?? courseImpactsGeneralTemplate;
   const years = [...new Set([from.slice(0, 4), to.slice(0, 4)].filter(year => /^\d{4}$/.test(year)))];
-  const reportTemplate = combined && combined.courseCount > 1 ? { ...baseTemplate, title: `${translateScreen("report.seasonTitle")}${years.length ? ` ${years.join("–")}` : ""} - Course Impacts` } : baseTemplate;
+  const reportTemplate = combined && combined.courseCount > 1 ? { ...baseTemplate, subtitle: translateScreen("report.season"), title: `${translateScreen("report.seasonTitle")}${years.length ? ` ${years.join("–")}` : ""} - Course Impacts` } : baseTemplate;
   const reportData = selected?.snapshot.document.data ?? combined?.data ?? emptyReport;
   const resetSelection = () => navigate(reportPath(""), { replace: true });
 

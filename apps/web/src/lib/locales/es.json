@@ -1277,5 +1277,7 @@
   "instructors.loadError": "No se pudo cargar el catálogo de instructores.",
   "instructors.reportError": "No se pudo generar el reporte.",
   "instructors.comparisonNote": "Porcentaje favorable por instructor para la misma pregunta configurada; respuestas válidas sumadas entre cursos.",
-  "reports.selectFilters": "Selecciona filtros para poder ver información."
+  "reports.selectFilters": "Selecciona filtros para poder ver información.",
+  "report.season": "Temporada",
+  "report.seasonQualityIncomplete": "Algunos reportes publicados no conservaron los datos detallados de CQS. Los porcentajes solo incluyen los cursos con datos disponibles."
 }

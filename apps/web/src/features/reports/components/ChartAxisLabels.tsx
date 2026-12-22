@@ -18,9 +18,9 @@ export function wrapAxisLabel(value: string, maxLength = 14): string[] {
 }
 
 type TickProps = { x?: number; y?: number; payload?: { value?: unknown } };
-export function WrappedHorizontalTick({ x = 0, y = 0, payload }: TickProps) {
+export function WrappedHorizontalTick({ x = 0, y = 0, payload, maxLength = 12 }: TickProps & { maxLength?: number }) {
   const label = String(payload?.value ?? "");
-  return <text x={x} y={y + 8} textAnchor="middle" fill="#687072" fontSize={10} aria-label={label}>{wrapAxisLabel(label, 12).map((line, index) => <tspan key={index} x={x} dy={index === 0 ? 0 : 12}>{line}</tspan>)}</text>;
+  return <text x={x} y={y + 8} textAnchor="middle" fill="#687072" fontSize={10} aria-label={label}>{wrapAxisLabel(label, maxLength).map((line, index) => <tspan key={index} x={x} dy={index === 0 ? 0 : 12}>{line}</tspan>)}</text>;
 }
 export function WrappedVerticalTick({ x = 0, y = 0, payload }: TickProps) {
   const label = String(payload?.value ?? "");
