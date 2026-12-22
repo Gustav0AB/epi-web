@@ -19,7 +19,7 @@ import {
 import type { ChartBlock } from "../templates/types";
 import { exportChartAsPng, exportChartAsSvg } from "../lib/chart-export";
 import { useI18n } from "../../../lib/i18n";
-import { WrappedVerticalTick, verticalAxisHeight } from "./ChartAxisLabels";
+import { WrappedHorizontalTick, wrapAxisLabel } from "./ChartAxisLabels";
 
 const PIE_COLORS = [brandColors.blue, brandColors.orange, brandColors.darkTurquoise, brandColors.red, brandColors.purple, brandColors.gold];
 const INK = brandColors.gray;
@@ -54,7 +54,21 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
   const containerRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   const filename = block.id;
-  const barHeight = verticalAxisHeight(data.map(row => String(row[block.xKey] ?? "")), block.height ?? 300);
+  const [chartWidth, setChartWidth] = useState(0);
+  const labelWidth = Math.max(4, Math.min(12, Math.floor(((chartWidth || 320) - 80) / Math.max(data.length, 1) / 5.8)));
+  const labelHeight = Math.max(28, ...data.map(row => wrapAxisLabel(String(row[block.xKey] ?? ""), labelWidth).length * 12 + 10));
+  const barHeight = Math.max(block.height ?? 300, 210 + labelHeight);
+
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node || !data.length) return;
+    const update = () => setChartWidth(node.getBoundingClientRect().width);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [data.length]);
 
   useEffect(() => {
     const node = containerRef.current;
@@ -84,14 +98,14 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
       <div ref={containerRef}>
         <ResponsiveContainer width="100%" height={block.chartType === "bar" ? barHeight : block.height ?? 300}>
           {block.chartType === "bar" ? (
-            <BarChart data={data} layout="vertical" margin={{ right: 16 }}>
-              <CartesianGrid horizontal={false} stroke="#eceae4" />
-              <XAxis type="number" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
-              <YAxis type="category" dataKey={block.xKey} width={150} interval={0} tick={<WrappedVerticalTick />} tickLine={false} axisLine={false} />
+            <BarChart data={data} margin={{ right: 16 }}>
+              <CartesianGrid vertical={false} stroke="#eceae4" />
+              <XAxis dataKey={block.xKey} interval={0} height={labelHeight} tick={<WrappedHorizontalTick maxLength={labelWidth} />} tickLine={false} axisLine={false} />
+              <YAxis tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
               <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
               <Legend />
               {block.series.map((s) => (
-                <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[0, 4, 4, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900}>{barColors?.length ? data.map((_, index) => <Cell key={index} fill={barColors[index % barColors.length] ?? s.color} />) : null}</Bar>
+                <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900}>{barColors?.length ? data.map((_, index) => <Cell key={index} fill={barColors[index % barColors.length] ?? s.color} />) : null}</Bar>
               ))}
             </BarChart>
           ) : block.chartType === "line" ? (

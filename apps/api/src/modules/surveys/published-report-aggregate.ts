@@ -1,6 +1,7 @@
-import { buildCourseReportPreview, type CourseResultsDto, type PrePostBase } from "@epi/shared";
+import { buildCourseReportPreview, type CourseComplementResultsDto, type CourseResultsDto, type PrePostBase } from "@epi/shared";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
 import type { ResultsDefinition } from "./course-results.js";
+import { aggregateSeasonQuality } from "./season-quality.js";
 
 function sumBase(bases: PrePostBase[]): PrePostBase {
   const sum = (key: "valid" | "blank" | "nonScorable" | "invalid" | "configurationPending" | "zeroMaximum") =>
@@ -14,7 +15,7 @@ function sumBase(bases: PrePostBase[]): PrePostBase {
   };
 }
 
-export function aggregatePublishedCourses(results: CourseResultsDto[]) {
+export function aggregatePublishedCourses(results: CourseResultsDto[], quality: CourseComplementResultsDto[] = []) {
   if (!results.length) throw new Error("No hay cursos publicados para los filtros elegidos");
   const first = results[0]!;
   const questionConfiguration = (result: CourseResultsDto) => JSON.stringify(result.questions.map(({ pre, post, ...configuration }) => configuration).sort((a, b) => a.id.localeCompare(b.id)));
@@ -56,7 +57,7 @@ export function aggregatePublishedCourses(results: CourseResultsDto[]) {
     return { ...group, pre: sumMoment("pre"), post: sumMoment("post") };
   });
   const merged: CourseResultsDto = {
-    ...first, ...(results.length > 1 ? { courseId: "", name: "Cursos del periodo", school: "Todas las escuelas", activity: "Varias actividades" } : {}),
+    ...first, ...(results.length > 1 ? { courseId: "", name: "Cursos del periodo", school: "Temporada", activity: "Varias actividades" } : {}),
     questions, groups, aggregates: aggregateCourseQuestions(questions, [definition], true),
     preReceipts: sumCount("preReceipts"), postReceipts: sumCount("postReceipts"),
     excludedReceipts: sumCount("excludedReceipts"), contextPendingReceipts: sumCount("contextPendingReceipts"),
@@ -67,7 +68,7 @@ export function aggregatePublishedCourses(results: CourseResultsDto[]) {
     expectedParticipantsPost: sumExpected("expectedParticipantsPost"),
     pending: [...new Set(results.flatMap(result => result.pending))],
   };
-  const report = buildCourseReportPreview(merged, { templateKey: "course-impacts-general", textContent: {} }, true);
+  const report = buildCourseReportPreview(merged, { templateKey: "course-impacts-general", textContent: {} }, true, aggregateSeasonQuality(quality));
   report.template.blocks = report.template.blocks.map(block => block.id === "course-review-context" ? {
     ...block, content: `Resultados de ${results.length} cursos publicados.\nEnvíos Pre: ${merged.preReceipts}; Post: ${merged.postReceipts}.\nCategorías incluidas: ${merged.categorySelection?.included.join(", ") ?? "Todas"}.\nLos envíos no representan necesariamente personas únicas.`,
   } : block);

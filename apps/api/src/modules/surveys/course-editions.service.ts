@@ -8,12 +8,13 @@ import { addCourseStandardDeviations } from "./course-standard-deviation.js";
 import { z } from "zod";
 import { complementaryResults } from "./complementary-results.js";
 import { aggregatePublishedCourses } from "./published-report-aggregate.js";
+import { snapshotSeasonQuality } from "./season-quality.js";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
 import { courseResultBases, courseResultsAnswers } from "./course-results.js";
 import { courseResponseIssues } from "./course-context.js";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { buildCourseReportPreview, courseResponseCoverage, PublishCourseEditionSchema, type CourseReportPublication, CourseExpectationUpdateSchema, CourseReportDraftSchema, SaveCourseReportDraftSchema, type CourseReportDraftDto, AnalysisWeightsSchema, CourseResultsQuerySchema, CourseListQuerySchema, CourseResponseQuerySchema, CreateCourseEditionSchema, CourseInstrumentLinkSchema, CourseMembershipSchema, type CourseResultsDto, type CourseEditionDto, type CourseEditionDetailDto, type CourseResponseDto } from "@epi/shared";
+import { buildCourseReportPreview, courseResponseCoverage, PublishCourseEditionSchema, type CourseReportPublication, CourseExpectationUpdateSchema, CourseReportDraftSchema, SaveCourseReportDraftSchema, type CourseReportDraftDto, AnalysisWeightsSchema, CourseResultsQuerySchema, CourseListQuerySchema, CourseResponseQuerySchema, CreateCourseEditionSchema, CourseInstrumentLinkSchema, CourseMembershipSchema, type CourseResultsDto, type CourseComplementResultsDto, type CourseEditionDto, type CourseEditionDetailDto, type CourseResponseDto } from "@epi/shared";
 import { prisma } from "../../db/prisma.js";
 import { allowedSiteIds } from "../../shared/site-scope.js";
 import { scopeToDefinitionWhere, surveysRepository } from "./surveys.repository.js";
@@ -449,10 +450,28 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
     throw fail("El rango incluye parcialmente un curso publicado. Amplía las fechas para incluir todas sus aplicaciones.", 400);
   }
   try {
-    return { ...aggregatePublishedCourses(matching.map(row => publicationDto(row).snapshot.result)), courseDates: matching.length === 1 ? matching[0]!.course.applications.map(app => app.date) : [] };
+    const snapshots = matching.map(row => publicationDto(row).snapshot);
+    if (snapshots.length === 1 && !snapshots[0]!.quality) {
+      return { ...snapshots[0]!.document, courseCount: 1, courseDates: matching[0]!.course.applications.map(app => app.date) };
+    }
+    const report = aggregatePublishedCourses(snapshots.map(snapshot => snapshot.result), snapshots.flatMap(snapshot => snapshot.quality ?? []));
+    if (snapshots.some(snapshot => !snapshot.quality)) report.data.texts.seasonQualityIncomplete = "true";
+    return { ...report, courseDates: matching.length === 1 ? matching[0]!.course.applications.map(app => app.date) : [] };
   } catch (error) {
     throw fail(error instanceof Error ? error.message : "No se pudo calcular el reporte", 400);
   }
+}
+
+async function readSeasonQuality(courseId: string, primary: CourseResultsDto, scope: Awaited<ReturnType<typeof access>>["scope"]): Promise<CourseComplementResultsDto[]> {
+  return prisma.$transaction(async tx => {
+    const course = await readCourse(courseId, scope, tx);
+    const allowed = await relations(course, tx);
+    const definitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
+    return Promise.all(definitions.map(async definition => {
+      const rows = await tx.submission.findMany({ where: { surveyDefinitionId: definition.id, courseMembership: { application: { courseId } } }, include: responseInclude, orderBy: { id: "asc" } });
+      return complementaryResults(primary, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), false);
+    }));
+  }, { isolationLevel: "RepeatableRead", timeout: 30000 });
 }
 
 export async function internalCourseReport(input: unknown, userId: string) {
@@ -462,8 +481,12 @@ export async function internalCourseReport(input: unknown, userId: string) {
   if (courses.length !== courseIds.length) throw fail("Uno o más cursos no están revisados o no están disponibles en tu alcance", 403);
   const results: CourseResultsDto[] = [];
   for (const id of courseIds) results.push(await courseResults(id, {}, userId));
+  const quality: CourseComplementResultsDto[] = [];
+  for (let index = 0; index < results.length; index += 5) {
+    quality.push(...(await Promise.all(results.slice(index, index + 5).map(result => readSeasonQuality(result.courseId, result, scope)))).flat());
+  }
   let report;
-  try { report = aggregatePublishedCourses(results); }
+  try { report = aggregatePublishedCourses(results, quality); }
   catch (error) { throw fail(error instanceof Error ? error.message : "No se pudieron combinar los cursos"); }
   report.template = { ...report.template, blocks: report.template.blocks.map(block => block.id === "course-review-context" ? { ...block, title: "Consulta interna", content: `Consulta temporal de ${courses.length} cursos revisados. No es una publicación.\nCursos: ${courses.map(course => `${course.name} (${course.school})`).join(", ")}\nEnvíos Pre: ${results.reduce((sum, result) => sum + result.preReceipts, 0)}; Post: ${results.reduce((sum, result) => sum + result.postReceipts, 0)}.` } : block) };
   return { ...report, courses: courses.map(course => ({ id: course.id, name: course.name, school: course.school, dates: course.applications.map(application => application.date) })) };
@@ -535,7 +558,7 @@ export async function publishCourseEdition(courseId: string, input: unknown, use
         const rows = await tx.submission.findMany({ where: { surveyDefinitionId: definition.id, courseMembership: { application: { courseId } } }, include: responseInclude, orderBy: { id: "asc" } });
         return complementaryResults(result, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), true);
       }));
-      const snapshot: CourseReportPublication["snapshot"] = { schemaVersion: 1, component: "learning", result, draft: draft.draft, document: buildCourseReportPreview(result, draft.draft, true, quality) };
+      const snapshot: CourseReportPublication["snapshot"] = { schemaVersion: 1, component: "learning", quality: snapshotSeasonQuality(quality), result, draft: draft.draft, document: buildCourseReportPreview(result, draft.draft, true, quality) };
       const row = await tx.courseEditionPublication.create({ data: { courseId, version: data.expectedVersion + 1, actorId: actor.id, name: result.name, school: result.school, surveyDefinitionIds: definitions.map(definition => definition.id), snapshot: snapshot as unknown as Prisma.InputJsonValue }, include: publicationInclude });
       if (complete) {
         await tx.courseEdition.update({ where: { id: courseId }, data: { status: "COMPLETED", revision: { increment: 1 } } });

@@ -45,7 +45,7 @@ export function InternalCourseReportPage() {
   }
   async function generate() { setBusy(true); setError(null); setReport(null); try { setReport(await surveyApi.internalCourseReport(selected)); setTexts({}); } catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo generar el reporte."); } finally { setBusy(false); } }
   const years = [...new Set([from.slice(0, 4), to.slice(0, 4)].filter(year => /^\d{4}$/.test(year)))];
-  const reportTemplate = report && selected.length > 1 ? { ...report.template, title: `${translateScreen("report.seasonTitle")}${years.length ? ` ${years.join("–")}` : ""} - Course Impacts` } : report?.template;
+  const reportTemplate = report && selected.length > 1 ? { ...report.template, subtitle: translateScreen("report.season"), title: `${translateScreen("report.seasonTitle")}${years.length ? ` ${years.join("–")}` : ""} - Course Impacts` } : report?.template;
   const data = report ? { ...report.data, texts: { ...report.data.texts, ...texts } } : null;
   return <div className="space-y-5"><ReportTabs /><Label variant="title">{translateScreen("interface.extra10")}</Label><p className="text-sm">{translateScreen("i18nPass.selecciona_cursos_revisados_o_completados_la_54")}</p>
     <Card><fieldset disabled={busy}><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
