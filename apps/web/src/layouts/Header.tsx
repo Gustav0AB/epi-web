@@ -93,7 +93,7 @@ export function Header() {
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center justify-between bg-white px-3 sm:px-6">
+      <header className="sge-header flex h-16 shrink-0 items-center justify-between px-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 pr-2">
           <img src={Logo} alt="" className="h-8 w-auto shrink-0 sm:h-10" />
           <img src={LogoText} alt={t("app.name")} className="h-5 min-w-0 object-contain object-left sm:h-7" />
@@ -103,7 +103,7 @@ export function Header() {
           <button
             onClick={() => setLang(lang === "es" ? "en" : "es")}
             title={lang === "es" ? "Switch to English" : "Cambiar a español"}
-            className="flex h-9 items-center rounded-md px-2.5 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+            className="sge-header-control flex h-9 items-center rounded-md px-2.5 text-sm font-semibold transition-colors"
           >
             {lang === "es" ? "EN" : "ES"}
           </button>
@@ -115,7 +115,7 @@ export function Header() {
                 markSeen();
                 navigate("/courses/responses");
               }}
-              className="relative flex h-9 w-9 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+              className="sge-header-control relative flex h-9 w-9 items-center justify-center rounded-md transition-colors"
             >
               <BellIcon />
               {count > 0 && (
@@ -129,7 +129,7 @@ export function Header() {
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setMenuOpen((v) => !v)}
-              className="flex items-center gap-2.5 rounded-md px-1.5 py-1 transition-colors hover:bg-gray-100"
+              className="sge-header-control flex items-center gap-2.5 rounded-md px-1.5 py-1 transition-colors"
             >
               <span
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-hover text-xs font-semibold text-white"
@@ -137,13 +137,13 @@ export function Header() {
               >
                 {initials}
               </span>
-              <span className="hidden text-sm font-medium text-gray-800 sm:inline">
+              <span className="hidden text-sm font-medium sm:inline">
                 {currentUser?.name ?? "—"}
               </span>
             </button>
 
             {menuOpen && (
-              <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-md border border-gray-200 bg-white py-1 shadow-lg">
+              <div className="sge-profile-menu absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
                 <button
                   onClick={() => {
                     setMenuOpen(false);

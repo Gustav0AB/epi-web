@@ -69,7 +69,7 @@ export function Sidebar() {
   return (
     <aside
       className={[
-        "flex h-screen shrink-0 flex-col bg-white transition-all duration-200",
+        "sge-sidebar flex h-screen shrink-0 flex-col transition-all duration-200",
         expanded ? "w-56" : "w-16",
       ].join(" ")}
     >
@@ -93,9 +93,9 @@ export function Sidebar() {
         <ul className="space-y-1">
           {visibleItems.map(item => <li key={item.to}>
             <NavLink to={item.to} title={!expanded ? t(item.label) : undefined} className={({ isActive }) => [
-              "flex items-center rounded-md px-2.5 py-2.5 text-base font-medium transition-colors",
+              "sge-nav-item flex items-center rounded-lg px-2.5 py-2.5 text-base font-medium transition-colors",
               expanded ? "gap-3" : "justify-center",
-              isActive ? "bg-primary-muted text-primary" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
+              isActive ? "sge-nav-active text-primary" : "text-gray-600",
             ].join(" ")}>
               {item.icon}{expanded && <span>{t(item.label)}</span>}
             </NavLink>

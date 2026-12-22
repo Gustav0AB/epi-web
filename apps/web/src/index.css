@@ -72,3 +72,40 @@ h1, h2, h3, h4, h5, h6 {
     break-inside: avoid;
   }
 }
+
+/* SGE shell: visual treatment only. */
+.sge-shell { background: #faf9f6; }
+.sge-header {
+  color: white;
+  background: linear-gradient(110deg, #29445f, var(--color-brand-dark-blue, #35587d));
+}
+.sge-header-control { color: #fff; }
+.sge-header-control:hover { background: #ffffff20; }
+.sge-header-control:focus-visible, .sge-sidebar a:focus-visible {
+  outline: 2px solid var(--color-brand-gold, #ffd451);
+  outline-offset: 2px;
+}
+.sge-profile-menu { color: #263846; }
+.sge-sidebar { background: #f3f1eb; border-right: 1px solid #e0ded5; }
+.sge-nav-item:hover { background: #e8e8df; color: #29445f; }
+.sge-nav-active, .sge-nav-active:hover { background: #dce9ed; color: #29445f; }
+.sge-main { background: #faf9f6; }
+.sge-view { position: relative; isolation: isolate; min-height: 100%; }
+.sge-view-content { position: relative; z-index: 1; }
+.sge-watermark {
+  position: absolute;
+  z-index: 0;
+  right: 0;
+  bottom: 0;
+  width: clamp(230px, 38vw, 560px);
+  height: clamp(190px, 29vw, 410px);
+  object-fit: contain;
+  object-position: right bottom;
+  opacity: .12;
+  pointer-events: none;
+  user-select: none;
+}
+@media print { .sge-watermark { display: none; } }
+@media (max-width: 640px) {
+  .sge-watermark { width: 220px; height: 170px; opacity: .1; }
+}
