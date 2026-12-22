@@ -123,6 +123,8 @@ const { configuredActivityContext } = await import("./activity-context.js");
 const activityFields = [{ externalId: "customActivity", role: "ACTIVITY" }];
 assert.deepStrictEqual(configuredActivityContext([{ questionId: "customActivity", value: "  Rancho   Cacachilas  " }], activityFields), { original: "  Rancho   Cacachilas  ", activity: "Rancho Cacachilas", needsReview: false });
 assert.strictEqual(configuredActivityContext([], []), undefined);
+assert.deepStrictEqual(configuredActivityContext([{ questionId: "cqsActivity", value: "  Curso  Azul " }], [{ externalId: "cqsActivity", role: "INFORMATIONAL" }], "cqsActivity"), { original: "  Curso  Azul ", activity: "Curso Azul", needsReview: false });
+assert.deepStrictEqual(configuredActivityContext([], [{ externalId: "legacy", role: "ACTIVITY" }], "missing"), { original: null, activity: null, needsReview: true });
 for (const answers of [[], [{ questionId: "customActivity", value: " " }], [{ questionId: "customActivity", value: ["A", "B"] }], [{ questionId: "customActivity", value: "A" }, { questionId: "customActivity", value: "B" }], [{ questionId: "activity", value: "Wrong fallback" }]]) assert.strictEqual(configuredActivityContext(answers, activityFields)?.needsReview, true);
 assert.strictEqual(configuredActivityContext([], [...activityFields, ...activityFields])?.needsReview, true);
 

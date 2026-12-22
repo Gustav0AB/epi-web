@@ -57,8 +57,8 @@ export type PublishedReportFilterOptions = {
 
 export const surveyApi = {
   followupCohort: (input: { siteId: string; learningId: string; followupId: string; courseFrom: string; courseTo: string; eventFrom: string; eventTo: string }) => call<{ courses: number; pre: number; post: number; followup: number; excludedForReview: number; matches: { category: string; subcategory: string }[]; comparisons: { category: string; subcategory: string; pre: number | null; post: number | null; followup: number | null; preN: number; postN: number; followupN: number; issue: string | null }[]; categories: { category: string; pre: number | null; post: number | null; followup: number | null; issue: string | null }[] }>("/api/surveys/followup-cohort", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) }),
-  publishedReportAggregate: (filters: { definitionId: string; siteId?: string; program?: string; from: string; to: string }) =>
-    call<{ template: import("@epi/shared").ReportDocumentTemplate; data: import("@epi/shared").ReportData } | null>(`/api/surveys/published-report-aggregate?${new URLSearchParams(filters)}`),
+  publishedReportAggregate: (filters: { definitionId?: string; siteId?: string; program?: string; from: string; to: string }) =>
+    call<{ template: import("@epi/shared").ReportDocumentTemplate; data: import("@epi/shared").ReportData; courseCount: number } | null>(`/api/surveys/published-report-aggregate?${new URLSearchParams(filters)}`),
   publishedReportFilterOptions: () => call<PublishedReportFilterOptions>("/api/surveys/published-report-options"),
   publishedCourseReports: (page = 1, school = "") => {
     const query = new URLSearchParams({ page: String(page), ...(school ? { school } : {}) });

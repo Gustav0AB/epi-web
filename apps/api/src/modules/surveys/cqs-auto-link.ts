@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { CqsMappingSchema } from "@epi/shared";
+import { ActivityContextSchema, CqsMappingSchema } from "@epi/shared";
 import { JotformPayloadSchema } from "./surveys.schema.js";
 import { schoolContext } from "./school-context.js";
 import { responseGroupingContext } from "./response-context.js";
@@ -16,7 +16,7 @@ export async function groupMigratedCqsResponse(tx: Prisma.TransactionClient, def
   await tx.$queryRaw`SELECT "id" FROM "survey_definitions" WHERE "id" = ${definitionId} FOR UPDATE`;
   const row = await tx.submission.findUnique({ where: { jotformSubmissionId: remoteId }, include: { surveyDefinition: { select: { id: true, siteId: true, instrumentKind: true, programName: true, activityName: true, cqsMapping: true } }, courseMembership: true } });
   const definition = row?.surveyDefinition;
-  if (!row || definition?.id !== definitionId || definition.instrumentKind !== "CQS" || !definition.programName || !definition.activityName || row.surveyMoment !== "CQS" || row.courseMembership || row.autoCourseDisabled || row.reviewExcluded || row.isDuplicate || !row.responseFingerprint) return "skipped" as const;
+  if (!row || definition?.id !== definitionId || definition.instrumentKind !== "CQS" || !definition.programName || row.surveyMoment !== "CQS" || row.courseMembership || row.autoCourseDisabled || row.reviewExcluded || row.isDuplicate || !row.responseFingerprint) return "skipped" as const;
   const mapping = CqsMappingSchema.safeParse(definition.cqsMapping);
   const payload = JotformPayloadSchema.safeParse(row.rawJsonData);
   if (!mapping.success || !payload.success || payload.data.unresolvedAnswers?.length) return "review" as const;
@@ -25,14 +25,16 @@ export async function groupMigratedCqsResponse(tx: Prisma.TransactionClient, def
   const group = schoolContext(groupAnswers[0]!.value);
   if (!group?.school || group.needsReview) return "review" as const;
   const context = responseGroupingContext(row);
-  if (normalized(context.school) !== normalized(group.school) || !context.date || (group.extractedDate && context.date !== group.extractedDate) || normalized(context.activity) !== normalized(definition.activityName)) return "review" as const;
+  const selectedActivity = ActivityContextSchema.safeParse(payload.data.activityContext);
+  if (mapping.data.activityQuestion && !row.reviewActivity && (!selectedActivity.success || !selectedActivity.data.activity || normalized(context.activity) !== normalized(selectedActivity.data.activity))) return "review" as const;
+  if (normalized(context.school) !== normalized(group.school) || !context.date || !context.activity || (group.extractedDate && context.date !== group.extractedDate)) return "review" as const;
   const candidates = await tx.courseEdition.findMany({
     where: { siteId: definition.siteId, status: { in: ["DRAFT", "REVIEWED"] }, isOpenPublic: false,
       primaryDefinition: { programName: definition.programName },
       applications: { some: { ...(group.extractedDate ? { date: group.extractedDate } : {}), moment: { in: ["PRE", "POST"] } } } },
     select: { id: true, school: true, activity: true },
   });
-  const matching = uniqueCqsCourse(candidates, group.school, definition.activityName);
+  const matching = uniqueCqsCourse(candidates, group.school, context.activity);
   if (!matching) return "review" as const;
   const courseId = matching.id;
   await tx.$queryRaw`SELECT "id" FROM "course_editions" WHERE "id" = ${courseId} FOR UPDATE`;

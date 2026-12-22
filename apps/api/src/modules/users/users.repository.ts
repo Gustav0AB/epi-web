@@ -88,7 +88,7 @@ export const usersRepository = {
       data: {
         name: dto.name,
         username: dto.username,
-        email: dto.email,
+        email: dto.email ?? null,
         password: hashed,
         role,
         institutionalPosition: dto.institutionalPosition ?? null,

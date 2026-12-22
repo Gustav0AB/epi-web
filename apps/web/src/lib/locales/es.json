@@ -572,6 +572,7 @@
   "interactiveReports.loading": "Cargando reportes…",
   "interactiveReports.noneAssigned": "No tienes reportes asignados con este filtro.",
   "documentReport.printSave": "Imprimir / Guardar como PDF",
+  "documentReport.captureError": "No se pudo generar el PDF. Revisa las imágenes y vuelve a intentarlo.",
   "documentReport.downloadPdf": "Descargar PDF",
   "documentReport.generatingPdf": "Generando PDF…",
   "documentReport.generatedOn": "Generado el",
@@ -1132,6 +1133,9 @@
   "cqs.unassignedQuestion": "Preguntas sin asignar",
   "cqs.unassignedExplanation": "Estas preguntas tienen respuestas, pero todavía no están asignadas a la evaluación del curso. Se muestran para consulta; configura sus roles y usos en el instrumento CQS para calcular los indicadores del reporte.",
   "cqs.courseInstructors": "Consultar instructores del curso",
+  "wizard.activityQuestion": "Pregunta que identifica la actividad",
+  "wizard.activityQuestionHelp": "La respuesta se usa para identificar la actividad del curso y el título del reporte.",
+  "cqs.activityIdentifier": "Pregunta que identifica la actividad (opcional)",
   "cqs.pendingApproval": "Pendiente de aprobación",
   "cqs.responses": "Respuestas",
   "cqs.review": "Por revisar",
@@ -1248,5 +1252,12 @@
   "translationReview.editMainSchool": "Corregir tipo o escuela principal",
   "translationReview.none": "Ninguna",
   "translationReview.openPublic": "Abierto al público",
-  "translationReview.selectConfirm": "Selecciona al confirmar"
+  "translationReview.selectConfirm": "Selecciona al confirmar",
+  "createUserModal.optional": "opcional",
+  "createUserModal.invalidName": "El nombre debe tener entre 2 y 100 caracteres.",
+  "createUserModal.invalidUsername": "El usuario debe tener entre 3 y 30 caracteres y solo letras minúsculas, números o guiones bajos.",
+  "createUserModal.invalidEmail": "Ingresa un correo válido o déjalo vacío.",
+  "createUserModal.invalidPassword": "La contraseña debe tener entre 8 y 72 caracteres.",
+  "createUserModal.invalidTemplates": "Selecciona solo una opción de visualización de reportes.",
+  "report.seasonTitle": "Reporte de temporada"
 }

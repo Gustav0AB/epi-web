@@ -23,6 +23,7 @@ const course = (pre: PrePostBase, post: PrePostBase): CourseResultsDto => ({
 });
 const first = course(base(1, 1), base(1, 1));
 const second = course(base(0, 3), base(2, 3));
+assert.match(aggregatePublishedCourses([first]).template.title, /^Actividad - Course Impacts/);
 const report = aggregatePublishedCourses([first, second]);
 assert.equal(report.data.series.categoryComparison?.[0]?.pre, 25);
 assert.equal(report.data.series.categoryComparison?.[0]?.post, 75);

@@ -56,7 +56,7 @@ export function aggregatePublishedCourses(results: CourseResultsDto[]) {
     return { ...group, pre: sumMoment("pre"), post: sumMoment("post") };
   });
   const merged: CourseResultsDto = {
-    ...first, courseId: "", name: "Cursos del periodo", school: "Todas las escuelas", activity: "Varias actividades",
+    ...first, ...(results.length > 1 ? { courseId: "", name: "Cursos del periodo", school: "Todas las escuelas", activity: "Varias actividades" } : {}),
     questions, groups, aggregates: aggregateCourseQuestions(questions, [definition], true),
     preReceipts: sumCount("preReceipts"), postReceipts: sumCount("postReceipts"),
     excludedReceipts: sumCount("excludedReceipts"), contextPendingReceipts: sumCount("contextPendingReceipts"),
@@ -71,5 +71,5 @@ export function aggregatePublishedCourses(results: CourseResultsDto[]) {
   report.template.blocks = report.template.blocks.map(block => block.id === "course-review-context" ? {
     ...block, content: `Resultados de ${results.length} cursos publicados.\nEnvíos Pre: ${merged.preReceipts}; Post: ${merged.postReceipts}.\nCategorías incluidas: ${merged.categorySelection?.included.join(", ") ?? "Todas"}.\nLos envíos no representan necesariamente personas únicas.`,
   } : block);
-  return report;
+  return { ...report, courseCount: results.length };
 }

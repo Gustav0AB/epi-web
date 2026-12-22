@@ -103,14 +103,22 @@ function EditableReportText({ label, value, onChange, className, singleLine = fa
   </div>;
 }
 
+const ACTIVITY_COLORS = [brandColors.blue, brandColors.lightTurquoise, brandColors.orange, brandColors.purple, brandColors.gold];
 const IMPACT_COLORS = [brandColors.orange, brandColors.blue, brandColors.lightGreen, brandColors.purple];
-function impactCategoryColor(name: string, index: number) {
+export function impactCategoryRank(name: string) {
   const normalized = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (/knowledge|conocimiento/.test(normalized)) return IMPACT_COLORS[0];
-  if (/disposition|disposicion/.test(normalized)) return IMPACT_COLORS[1];
-  if (/competenc|scientific|cientific|habilidades cientificas/.test(normalized)) return IMPACT_COLORS[2];
-  if (/socio.?emotional|social.?emotional|socioemocional/.test(normalized)) return IMPACT_COLORS[3];
-  return [brandColors.darkTurquoise, brandColors.gold, brandColors.gray][index % 3];
+  if (/knowledge|conocimiento/.test(normalized)) return 0;
+  if (/disposition|disposicion/.test(normalized)) return 1;
+  if (/competenc|scientific|cientific|habilidades cientificas/.test(normalized)) return 2;
+  if (/socio.?emotional|social.?emotional|socioemocional/.test(normalized)) return 3;
+  return 4;
+}
+export function impactCategoryColor(name: string, index: number) {
+  const rank = impactCategoryRank(name);
+  return rank < IMPACT_COLORS.length ? IMPACT_COLORS[rank]! : [brandColors.darkTurquoise, brandColors.gold, brandColors.gray][index % 3]!;
+}
+export function orderedImpactCategories(rows: Record<string, unknown>[]) {
+  return rows.map((row, index) => ({ row, index })).sort((a, b) => impactCategoryRank(String(a.row.name ?? "")) - impactCategoryRank(String(b.row.name ?? "")) || a.index - b.index);
 }
 
 function CourseImpactReportView({ template, data, mode, noDataText, editContent, editImage }: ReportRendererProps & { noDataText: string }) {
@@ -133,6 +141,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
   const hero = data.texts.heroPhotoUrl;
   const coursePhoto = data.texts.coursePhotoUrl;
   const categoryRows = data.series.categoryComparison ?? [];
+  const orderedCategories = orderedImpactCategories(categoryRows);
   const spotlightRows = data.series.spotlightRows ?? [];
   const courseImpactRows = data.series.courseImpactRows ?? spotlightRows;
   const satisfaction = data.kpis.overallSatisfaction;
@@ -150,7 +159,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
 
   return (
     <div className="overflow-hidden bg-white text-[#242424]">
-      <ReportReveal enabled={mode !== "document"}><section className="text-white">
+      <div data-report-page="1"><ReportReveal enabled={mode !== "document"}><section className="text-white">
         <div className="relative overflow-hidden bg-[#75b2c5] px-6 pb-4 pt-4 sm:px-6">{siteArtwork && <img src={siteArtwork.header} alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full w-auto object-contain opacity-60" />}
           <div className="relative flex items-center gap-2" aria-label="Ecology Project International"><img src={epiLogo} alt="" className="h-11 w-auto brightness-0 invert" /><img src={epiLogoText} alt="Ecology Project International" className="h-auto w-40 brightness-0 invert" /></div>
           <h1 className="relative mt-2 text-center font-serif text-2xl font-bold leading-tight text-white sm:text-4xl"><span className="block">{title}</span><span className="block uppercase">- {t("report.impact.coverTitle")} -</span></h1>
@@ -178,15 +187,15 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
         </div>
 
         <div>
-          {activity?.type === "chart" && <ChartBlockView block={{ ...activity, title: t("report.impact.activitySatisfaction") }} headingClassName="text-xl" data={data.series[activity.dataKey] ?? []} showExport={mode === "interactive"} />}<p className="mt-3 text-center text-sm text-gray-700">{t("report.impact.activityExplanation")}</p>
+          {activity?.type === "chart" && <ChartBlockView block={{ ...activity, title: t("report.impact.activitySatisfaction") }} headingClassName="text-xl" data={data.series[activity.dataKey] ?? []} barColors={ACTIVITY_COLORS} showExport={mode === "interactive"} />}<p className="mt-3 text-center text-sm text-gray-700">{t("report.impact.activityExplanation")}</p>
           <div className="mt-5 border-t border-dashed border-secondary pt-4">
             <h2 className="text-xl font-bold">{t("report.impact.conservation")}</h2>
             {manualText("conservationImpacts", t("report.impact.conservation"), "mt-3 whitespace-pre-wrap text-lg leading-relaxed text-primary")}
           </div>
         </div>
-      </section></ReportReveal>
+      </section></ReportReveal></div>
 
-      <ReportReveal enabled={mode !== "document"}><section className="border-t-8 border-secondary">
+      <div data-report-page="2"><ReportReveal enabled={mode !== "document"}><section className="border-t-8 border-secondary">
         <div className="bg-primary px-5 py-3 text-center text-3xl font-light text-primary-contrast sm:text-4xl">{t("report.impact.environmentalLiteracy")}</div>
         <div className="bg-secondary px-4 py-1 text-center text-sm text-primary-contrast">{subtitle}</div>
         <div className="p-5 sm:p-8">
@@ -197,7 +206,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             ))}
           </div><div className="flex flex-col items-center justify-center text-center"><div className="text-4xl font-semibold text-primary sm:text-5xl">{indicator(improvement)}</div><div className="mt-1 text-xs font-bold uppercase text-primary">{data.texts.overallChangeLabel === "Cambio general (categorías comparables)" ? t("report.impact.comparableImprovement") : t("report.impact.overallImprovement")}</div></div></div>
           <div className="mt-5 border-b border-gray-300 pb-4">
-            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend />{categoryRows.map((row, index) => <Bar key={String(row.name)} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={impactCategoryColor(String(row.name), index)} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={{ ...categoryChart, title: t("report.impact.categoryChart") }} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode === "interactive"} />)}
+            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ left: 8, right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend itemSorter={null} />{orderedCategories.map(({ row, index }) => <Bar key={`${String(row.name)}-${index}`} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={impactCategoryColor(String(row.name), index)} isAnimationActive={mode !== "document"} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={{ ...categoryChart, title: t("report.impact.categoryChart") }} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode === "interactive"} />)}
           </div>
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
@@ -217,8 +226,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
           </div>
           <div className="mt-6 flex justify-end"><div className="flex flex-col items-center gap-1" aria-label="Ecology Project International"><img src={epiLogo} alt="" className="h-12 w-auto" /><img src={epiLogoText} alt="Ecology Project International" className="h-auto w-24" /></div></div>
         </div>
-      </section></ReportReveal>
-      {template.blocks.filter(block => block.id === "course-review-methodology").map(block => <ReportBlockView key={block.id} block={block} data={data} showExport={false} locale="es-MX" noDataText={noDataText} />)}
+      </section></ReportReveal></div>
     </div>
   );
 }

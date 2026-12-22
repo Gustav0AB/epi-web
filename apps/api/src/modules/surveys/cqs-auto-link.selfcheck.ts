@@ -31,3 +31,16 @@ candidates = [courses[0]!, { ...courses[0]!, id: "other" }];
 assert.equal(await groupMigratedCqsResponse(tx, "cqs", "submission"), "review");
 assert.equal(membershipCreated, false);
 console.log("✓ CQS without a group date links only when the course is unambiguous");
+
+// A configured response activity takes precedence over the legacy fixed name.
+Object.assign(definition.cqsMapping, { activityQuestion: "activity" });
+raw.answers.push({ questionId: "activity", value: "Excursión" });
+Object.assign(raw, { activityContext: { original: "Excursión", activity: "Excursión", needsReview: false } });
+candidates = [{ ...courses[0]!, activity: "Excursión" }];
+membershipCreated = false;
+assert.equal(await groupMigratedCqsResponse(tx, "cqs", "submission"), "linked");
+assert.equal(membershipCreated, true);
+Object.assign(raw, { activityContext: { original: null, activity: null, needsReview: true } });
+membershipCreated = false;
+assert.equal(await groupMigratedCqsResponse(tx, "cqs", "submission"), "review");
+assert.equal(membershipCreated, false);

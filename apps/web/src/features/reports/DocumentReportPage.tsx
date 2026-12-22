@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import DownloadIcon from "@mui/icons-material/Download";
 import { Button } from "@epi/ui";
 import type { ReportData, ReportTemplate } from "./templates/types";
@@ -24,23 +25,33 @@ export function ReportPdfDownload({ template, data, appliedFilters, notice }: Do
   const { t, lang } = useI18n();
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [capture, setCapture] = useState(false);
+  const captureRef = useRef<HTMLDivElement>(null);
 
   async function handleDownloadPdf() {
     setGenerating(true); setError(null);
     try {
-      const { downloadDocumentPdf } = await import("./lib/document-pdf");
-      const localized = localizeCoursePdf(template, data, t);
-      await downloadDocumentPdf({
-        template: localized.template,
-        data: localized.data,
-        locale: lang === "es" ? "es-MX" : "en-US",
-        appliedFilters,
-        ...(notice ? { notice } : {}),
-        generatedOnLabel: t("documentReport.generatedOn"),
-        noDataText: t("reportRenderer.noData"),
-      });
-    } catch (error) { setError(error instanceof Error ? error.message : "No se pudo generar el PDF; vuelve a intentarlo"); } finally {
-      setGenerating(false);
+      if (template.category === "course-impacts") {
+        flushSync(() => setCapture(true));
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        if (!captureRef.current) throw new Error(t("documentReport.captureError"));
+        const { downloadVisualCoursePdf } = await import("./lib/visual-course-pdf");
+        await downloadVisualCoursePdf(captureRef.current, template.title);
+      } else {
+        const { downloadDocumentPdf } = await import("./lib/document-pdf");
+        const localized = localizeCoursePdf(template, data, t);
+        await downloadDocumentPdf({
+          template: localized.template,
+          data: localized.data,
+          locale: lang === "es" ? "es-MX" : "en-US",
+          appliedFilters,
+          ...(notice ? { notice } : {}),
+          generatedOnLabel: t("documentReport.generatedOn"),
+          noDataText: t("reportRenderer.noData"),
+        });
+      }
+    } catch (error) { setError(error instanceof Error ? error.message : t("documentReport.captureError")); } finally {
+      setCapture(false); setGenerating(false);
     }
   }
 
@@ -51,6 +62,7 @@ export function ReportPdfDownload({ template, data, appliedFilters, notice }: Do
         {generating ? t("documentReport.generatingPdf") : t("documentReport.downloadPdf")}
       </Button>
       {error && <p role="alert" className="text-danger">{error}</p>}
+      {capture && <div aria-hidden="true" className="pointer-events-none fixed left-[-10000px] top-0 w-[794px] bg-white"><div ref={captureRef}><ReportRenderer template={template} data={data} mode="document" /></div></div>}
     </>
   );
 }
@@ -74,13 +86,12 @@ export function localizeCoursePdf(template: ReportTemplate, data: ReportData, t:
 export function DocumentReportPage(props: DocumentReportPageProps) {
   const { template, data, appliedFilters, notice } = props;
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className={template.category === "course-impacts" ? "mx-auto w-full max-w-[794px]" : "mx-auto max-w-3xl"}>
       <div className="print:hidden mb-4 flex flex-col items-end gap-2">
         <ReportPdfDownload {...props} />
       </div>
-      <div id="report-document" className="rounded-lg border border-gray-200 bg-white p-10 print:border-0 print:p-0">
-        {notice && <p className="mb-4 rounded border border-amber-500 p-3 font-semibold">{notice}</p>}
-        <ReportPrintHeader title={template.title} subtitle={template.subtitle} appliedFilters={appliedFilters} />
+      <div id="report-document" className={`bg-white ${template.category === "course-impacts" ? "" : "rounded-lg border border-gray-200 p-10 print:border-0 print:p-0"}`}>
+        {template.category !== "course-impacts" && <>{notice && <p className="mb-4 rounded border border-amber-500 p-3 font-semibold">{notice}</p>}<ReportPrintHeader title={template.title} subtitle={template.subtitle} appliedFilters={appliedFilters} /></>}
         <ReportRenderer template={template} data={data} mode="document" />
       </div>
     </div>

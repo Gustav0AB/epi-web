@@ -45,7 +45,7 @@ export const UserSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(2).max(100),
   username: usernameSchema,
-  email: z.string().email(),
+  email: z.string().email().nullable(),
   role: roleSchema.default("functionality_user"),
   institutionalPosition: z.string().max(100).nullable().default(null),
   isActive: z.boolean().default(true),
@@ -63,7 +63,7 @@ export const CreateUserSchema = z
   .object({
     name: z.string().min(2).max(100),
     username: usernameSchema,
-    email: z.string().email(),
+    email: z.string().email().nullable().optional(),
     password: z.string().min(8).max(72),
     role: roleSchema.default("functionality_user"),
     institutionalPosition: z.string().max(100).nullable().optional(),
@@ -80,7 +80,7 @@ export const UpdateUserSchema = z
   .object({
     name: z.string().min(2).max(100).optional(),
     username: usernameSchema.optional(),
-    email: z.string().email().optional(),
+    email: z.string().email().nullable().optional(),
     role: roleSchema.optional(),
     institutionalPosition: z.string().max(100).nullable().optional(),
     isActive: z.boolean().optional(),

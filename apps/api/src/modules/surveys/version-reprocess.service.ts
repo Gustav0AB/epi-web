@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { learningContextIssues } from "@epi/shared";
+import { CqsMappingSchema, learningContextIssues } from "@epi/shared";
 import { prisma } from "../../db/prisma.js";
 import { JotformPayloadSchema } from "./surveys.schema.js";
 import { expandMatrixAnswers } from "./matrix-answers.js";
@@ -66,7 +66,8 @@ export async function reprocessEarlierVersions(formId: string, actorId: string) 
           const payload = parsed.data;
           const expanded = expandMatrixAnswers(payload.answers, target.questions, payload.sourceAnswers);
           const school = configuredSchoolContext(expanded.answers, target.questions);
-          const activity = configuredActivityContext(expanded.answers, target.questions);
+          const mapping = target.instrumentKind === "CQS" ? CqsMappingSchema.safeParse(target.cqsMapping) : null;
+          const activity = configuredActivityContext(expanded.answers, target.questions, mapping?.success ? mapping.data.activityQuestion : undefined);
           const demographics = configuredDemographics(expanded.answers, target.questions);
           const detected = resolveSurveyMoment({ ...payload, answers: expanded.answers }, target.questions);
           const moment = row.reviewMoment ?? (target.questions.some(question => question.role === "MOMENT") ? detected : target.instrumentKind === "FOLLOW_UP" ? "POST_POST" : target.instrumentKind === "CQS" ? "CQS" : detected);

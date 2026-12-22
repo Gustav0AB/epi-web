@@ -10,6 +10,7 @@ prisma.user.create = (async ({ data }: { data: { username: string; email: string
   rows = [{ id: "admin", isActive: true, password: data.password, mustChangePassword: data.mustChangePassword }];
   return rows[0];
 }) as unknown as typeof prisma.user.create;
+delete process.env.INITIAL_ADMIN_PASSWORD;
 await assert.rejects(() => ensureDefaultAdmin(), /Define INITIAL_ADMIN_PASSWORD/);
 assert.equal(rows.length, 0);
 process.env.INITIAL_ADMIN_PASSWORD = "test-bootstrap-password";

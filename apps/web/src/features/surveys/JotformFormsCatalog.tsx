@@ -23,7 +23,6 @@ import { Menu, MenuItem } from "@mui/material";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router-dom";
 import type { JotformLabelDto, CategoryDto, SurveySetupDto, FormQuestionsPreviewDto, JotformAccountDto, JotformFormDto, JotformFormsPage, SiteDto } from "@epi/shared";
 import { Badge, Button, Card, Dropdown, Label, Modal, Pagination, Table, TextField } from "@epi/ui";
-import { CatalogNameField } from "../../shared/components";
 import type { Column } from "@epi/ui";
 import { surveyApi } from "./api";
 import { useI18n } from "../../lib/i18n";
@@ -401,7 +400,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const multipleIdentifiers = questionEdits.filter((question) => question.role === "IDENTIFIER").length > 1;
   const multipleMoments = questionEdits.filter((question) => question.role === "MOMENT").length > 1;
   const incompleteMoment = configuredQuestions.some(incompleteQuestionMoment);
-  const contextIssues = instrumentKind === "LEARNING" ? learningContextIssues(configuredQuestions.filter(question => !question.sourceContext?.matrixParent)) : [];
+  const contextIssues = instrumentKind === "LEARNING" ? learningContextIssues(configuredQuestions.filter(question => !question.sourceContext?.matrixParent), true) : [];
   const includeIaa = instrumentKind !== "CQS" && instrumentKind !== "FOLLOW_UP";
   const participationReady = instrumentKind === "CQS" || configuredQuestions.every(question => !canConfigureAnalysis(question) || question.analysisParticipation != null);
   const weightsReady = instrumentKind === "CQS" || (participationReady && analysisWeightsReady(configuredQuestions, analysisWeights, includeIaa));
@@ -413,7 +412,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
 
   const mappingErrors = cqsMappingIssues(cqsMapping, configuredQuestions.map(question => question.externalId));
   const stepState = {
-    generalReady: !!setup && !!siteId && !!instrumentName.trim() && !!activityName.trim() && !!instrumentKind && !!programName && !!activityType && !!selectedSite?.programs?.includes(programName) && !!selectedSite?.activityTypes?.includes(activityType) && !optionsError,
+    generalReady: !!setup && !!siteId && !!instrumentName.trim() && !!instrumentKind && !!programName && !!activityType && !!selectedSite?.programs?.includes(programName) && !!selectedSite?.activityTypes?.includes(activityType) && !optionsError,
     questionsReady: (instrumentKind === "CQS" || catalogQuestionsReady) && !!preview && !preview.skipped.some(question => question.type === "control_matrix") && !previewError && !invalidQuestions && !incompleteMoment && !invalidFilter && !contextIssues.length,
     weightsReady: weightsReady && (instrumentKind !== "CQS" || mappingErrors.length === 0),
     scoringReady,
@@ -430,7 +429,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const generalErrors = [
     !siteId && "Selecciona un sitio.", !instrumentKind && "Selecciona el tipo de instrumento.",
     !programName && "Selecciona un programa.", !activityType && "Selecciona el tipo de actividad.",
-    !activityName.trim() && "Indica la actividad.",
     !!programName && !!selectedSite && !selectedSite.programs?.includes(programName) && "El programa no pertenece al sitio seleccionado.",
     !!activityType && !!selectedSite && !selectedSite.activityTypes?.includes(activityType) && "El tipo de actividad no pertenece al sitio seleccionado.",
   ].filter((value): value is string => Boolean(value));
@@ -556,7 +554,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
             <Dropdown label={"* " + t("surveySetup.program")} error={showStepErrors ? (!programName ? "Selecciona un programa." : selectedSite && !selectedSite.programs?.includes(programName) ? "El programa no pertenece al sitio." : undefined) : undefined} value={programName} options={[{ value: "", label: t("i18nPass.selecciona_el_programa_93") }, ...(selectedSite?.programs ?? []).map(name => ({ value: name, label: name }))]} onChange={value => { setProgramName(value); setType(value === "Local" ? "LOCAL" : value === "Visiting" ? "VISITING" : "OTHER"); }} />
             <Dropdown label={"* " + t("surveySetup.activityType")} error={showStepErrors ? (!activityType ? "Selecciona el tipo de actividad." : selectedSite && !selectedSite.activityTypes?.includes(activityType) ? "El tipo de actividad no pertenece al sitio." : undefined) : undefined} value={activityType} options={[{ value: "", label: t("i18nPass.selecciona_el_tipo_de_actividad_94") }, ...(selectedSite?.activityTypes ?? []).map(name => ({ value: name, label: name }))]} onChange={setActivityType} />
             {siteId && !selectedSite?.activityTypes?.length && <p role="status" className="text-sm">{translateScreen("interface.long32")}</p>}
-            <CatalogNameField key={`${target?.id}-activity`} label={"* " + t("surveySetup.activity")} error={showStepErrors && !activityName.trim() ? "Indica la actividad." : undefined} value={activityName} onChange={(name) => { setActivityName(name); setSavedMessage(false); }} options={selectedSite?.activities ?? []} />
             </>}
             {(step === 2 || step === 3 || step === 4) && instrumentKind !== "CQS" && <>
             {categoriesLoading && <Skeleton />}
@@ -569,6 +566,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
               {(step === 3 || step === 4) && instrumentKind !== "CQS" && <SetupAnalysisScoring showErrors={showStepErrors} key={`${target?.id}-${step}`} view={step === 3 ? "groups" : "questions"} focusRequest={scoringTarget} onFocusHandled={() => setScoringTarget(null)} reuseScope={organizationId && target ? { organizationId, surveyType: type, formId: target.id } : undefined} instrumentMode questions={configuredQuestions} onChange={editQuestions} weights={analysisWeights} includeIaa={includeIaa} onWeightsChange={weights => { setAnalysisWeights(weights); setSavedMessage(false); }} />}
               {step === 3 && instrumentKind === "CQS" && <>{preview.skipped.filter(question => question.type === "control_matrix").map(question => <p role="alert" key={question.externalId} className="text-sm text-danger">{jotformDisplayText(question.text ?? "")}: {question.reason}</p>)}<CqsMappingEditor value={cqsMapping} questions={configuredQuestions} onChange={value => { setCqsMapping(value); setSavedMessage(false); }} />{showStepErrors && mappingErrors.map(issue => <p role="alert" className="text-danger" key={issue}>{issue}</p>)}<p className="text-sm">{translateScreen("interface.long34")}</p></>}
 
+              {step === 2 && instrumentKind !== "CQS" && <div className="rounded border p-3"><Dropdown label={`${instrumentKind === "LEARNING" ? "* " : ""}${t("wizard.activityQuestion")}`} value={configuredQuestions.find(question => question.role === "ACTIVITY")?.externalId ?? ""} options={[{ value: "", label: t("i18nPass.selecciona_una_pregunta_24") }, ...configuredQuestions.filter(question => !question.sourceContext?.matrixParent && !question.sourceContext?.matrix && (!question.role || ["ACTIVITY", "SCORED", "INFORMATIONAL", "EXCLUDED"].includes(question.role))).map(question => ({ value: question.externalId, label: jotformDisplayText(question.text) }))]} onChange={id => { const changed = configuredQuestions.filter(question => question.role === "ACTIVITY" || question.externalId === id).map(question => ({ ...question, role: question.externalId === id ? "ACTIVITY" as const : "INFORMATIONAL" as const, weight: null, setupReviewed: false })); editQuestions(changed); }} /><p className="mt-2 text-sm text-gray-600">{t("wizard.activityQuestionHelp")}</p></div>}
               {step === 2 && <><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Dropdown label={t("i18nPass.filtrar_preguntas_por_seccion_95")} value={sectionFilter} options={[{ value: "", label: t("i18nPass.todas_las_secciones_96") }, ...questionSections.map(section => ({ value: section.key, label: questionSections.filter(item => item.label === section.label).length > 1 && section.heading ? `${jotformDisplayText(section.label)} (${jotformDisplayText(section.heading)})` : jotformDisplayText(section.label) }))]} onChange={value => { setSectionFilter(value); }} /><Dropdown label={t("i18nPass.estado_en_el_paso_2_97")} value={statusFilter} options={[{ value: "all", label: translateScreen("interface.extra5") }, { value: "pending", label: translateScreen("interface.extra39") }, { value: "incomplete", label: t("i18nPass.solo_incompletas_98") }, { value: "ready", label: t("i18nPass.solo_revisadas_99") }]} onChange={value => { setStatusFilter(value); }} /></div>
               <TextField label={t("i18nPass.buscar_pregunta_100")} value={questionSearch} onChange={event => setQuestionSearch(event.target.value)} />
               <Dropdown label={translateScreen("interface.extra22")} value={categoryFilter} options={[{ value: "", label: translateScreen("reports.allCategories") }, ...[...new Set(categoryCatalog.items.filter(item => item.isActive).map(item => item.name))].sort().map(name => ({ value: name, label: name }))]} onChange={value => { setCategoryFilter(value); setSubcategoryFilter(""); }} />
@@ -667,7 +665,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
             </div>}
             {preview && <p className="text-sm text-gray-600">{preview.scoredQuestions.filter(question => !question.sourceContext?.matrixParent).length} {t("jotformCatalog.previewQuestions")} · {preview.catalogMatches.length} {t("jotformCatalog.previewCatalog")}</p>}
           </fieldset> : <>
-            <p className="text-sm font-medium">{instrumentName} · {activityName}</p>
+            <p className="text-sm font-medium">{instrumentName}</p>
             {activityType && <p className="text-sm">{t("surveySetup.activityType")}: {activityType}</p>}
             {description && <p className="whitespace-pre-wrap text-sm">{description}</p>}
             <p className="text-sm">Tipo de instrumento: {kindOptions.find(option => option.value === instrumentKind)?.label}</p>

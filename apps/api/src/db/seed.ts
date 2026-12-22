@@ -37,7 +37,7 @@ async function seedReportTemplates() {
 
 // Cargos institucionales por defecto — el admin puede agregar más desde el
 // dropdown "Otro" al crear un usuario (POST /api/institutional-positions).
-const DEFAULT_INSTITUTIONAL_POSITIONS = ["Administrador global", "Coordinador", "Chaperón"];
+const DEFAULT_INSTITUTIONAL_POSITIONS = ["Administrador global", "Coordinator", "Chaperone", "Instructor", "Admissions"];
 
 async function seedInstitutionalPositions() {
   for (const name of DEFAULT_INSTITUTIONAL_POSITIONS) {

@@ -27,6 +27,7 @@ type ChartBlockViewProps = {
   block: ChartBlock;
   data: Record<string, unknown>[];
   showExport?: boolean;
+  barColors?: readonly string[];
 };
 
 export function ChartExportButtons({ containerRef, filename }: { containerRef: RefObject<HTMLDivElement | null>; filename: string }) {
@@ -47,7 +48,7 @@ export function ChartExportButtons({ containerRef, filename }: { containerRef: R
   );
 }
 
-export function ChartBlockView({ block, data, showExport = true, headingClassName = "text-sm" }: ChartBlockViewProps & { headingClassName?: string }) {
+export function ChartBlockView({ block, data, showExport = true, barColors, headingClassName = "text-sm" }: ChartBlockViewProps & { headingClassName?: string }) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -88,7 +89,7 @@ export function ChartBlockView({ block, data, showExport = true, headingClassNam
               <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
               <Legend />
               {block.series.map((s) => (
-                <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
+                <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900}>{barColors?.length ? data.map((_, index) => <Cell key={index} fill={barColors[index % barColors.length] ?? s.color} />) : null}</Bar>
               ))}
             </BarChart>
           ) : block.chartType === "line" ? (

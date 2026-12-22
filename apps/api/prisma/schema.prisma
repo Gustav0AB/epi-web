@@ -11,7 +11,7 @@ model User {
   id                          String               @id @default(uuid())
   name                        String
   username                    String               @unique
-  email                       String               @unique
+  email                       String?              @unique
   password                    String
   role                        Role                 @default(FUNCTIONALITY_USER)
   // Cargo institucional (Chaperon, Instructor, Coordinador...) — dato informativo, no afecta permisos.

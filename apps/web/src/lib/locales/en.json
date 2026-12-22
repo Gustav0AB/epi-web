@@ -572,6 +572,7 @@
   "interactiveReports.loading": "Loading reports…",
   "interactiveReports.noneAssigned": "You have no reports assigned with this filter.",
   "documentReport.printSave": "Print / Save as PDF",
+  "documentReport.captureError": "Could not generate the PDF. Check the images and try again.",
   "documentReport.downloadPdf": "Download PDF",
   "documentReport.generatingPdf": "Generating PDF…",
   "documentReport.generatedOn": "Generated on",
@@ -1132,6 +1133,9 @@
   "cqs.unassignedQuestion": "Unassigned question",
   "cqs.unassignedExplanation": "These questions have responses but are not yet assigned to course evaluation. They are shown for review; configure their roles and report uses in the CQS instrument to calculate report indicators.",
   "cqs.courseInstructors": "View course instructors",
+  "wizard.activityQuestion": "Question identifying the activity",
+  "wizard.activityQuestionHelp": "The response identifies the course activity and the report title.",
+  "cqs.activityIdentifier": "Question identifying the activity (optional)",
   "cqs.pendingApproval": "Pending approval",
   "cqs.responses": "Responses",
   "cqs.review": "To review",
@@ -1248,5 +1252,12 @@
   "translationReview.editMainSchool": "Correct type or primary school",
   "translationReview.none": "None",
   "translationReview.openPublic": "Open to the public",
-  "translationReview.selectConfirm": "Select when confirming"
+  "translationReview.selectConfirm": "Select when confirming",
+  "createUserModal.optional": "optional",
+  "createUserModal.invalidName": "Name must contain 2 to 100 characters.",
+  "createUserModal.invalidUsername": "Username must contain 3 to 30 lowercase letters, numbers or underscores.",
+  "createUserModal.invalidEmail": "Enter a valid email or leave it blank.",
+  "createUserModal.invalidPassword": "Password must contain 8 to 72 characters.",
+  "createUserModal.invalidTemplates": "Select only one report viewing option.",
+  "report.seasonTitle": "Season report"
 }

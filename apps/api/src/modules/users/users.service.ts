@@ -9,7 +9,7 @@ type RawUser = {
   id: string;
   name: string;
   username: string;
-  email: string;
+  email: string | null;
   role: string;
   institutionalPosition: string | null;
   isActive: boolean;
@@ -78,7 +78,7 @@ export class UsersService {
     if (dto.excludedSiteIds?.length) throw badRequest("Use siteIds to assign access");
 
     await this.#assertAssignableSites(requester, dto.siteIds ?? []);
-    const byEmail = await usersRepository.findByEmail(dto.email);
+    const byEmail = dto.email ? await usersRepository.findByEmail(dto.email) : null;
     if (byEmail) throw Object.assign(new Error("Email already in use"), { statusCode: 409, code: "EMAIL_CONFLICT" });
 
     const byUsername = await usersRepository.findByUsername(dto.username);

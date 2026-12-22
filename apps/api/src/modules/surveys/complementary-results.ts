@@ -8,7 +8,7 @@ export function complementaryResults(primary: CourseResultsDto, definition: Resu
  const mapping = definition.instrumentKind === "CQS" ? CqsMappingSchema.safeParse((definition as ResultsDefinition & { cqsMapping?: unknown }).cqsMapping) : null;
  const generalIds = mapping?.success ? new Set([...mapping.data.courseQuestions, ...(mapping.data.professionalDevelopmentQuestions ?? [])]) : null;
  const unassignedIds = definition.instrumentKind === "CQS" && mapping?.success && generalIds?.size === 0
-  ? new Set(definition.questions.filter(question => question.role === "SCORED" && ![mapping.data.groupQuestion, mapping.data.participantTypeQuestion, mapping.data.participantNameQuestion, ...mapping.data.instructors.flatMap(item => [item.nameQuestion, ...item.questionIds])].includes(question.externalId)).map(question => question.externalId))
+  ? new Set(definition.questions.filter(question => question.role === "SCORED" && ![mapping.data.groupQuestion, mapping.data.activityQuestion, mapping.data.participantTypeQuestion, mapping.data.participantNameQuestion, ...mapping.data.instructors.flatMap(item => [item.nameQuestion, ...item.questionIds])].includes(question.externalId)).map(question => question.externalId))
   : new Set<string>();
  const testimonials: NonNullable<CourseComplementResultsDto["testimonials"]> = [];
  const distributions: ComplementDistribution[] = definition.questions.filter(question=>(definition.instrumentKind === "CQS" ? (generalIds?.has(question.externalId) || unassignedIds.has(question.externalId)) : question.role==="SCORED") && (definition.instrumentKind === "CQS" || question.type!=="OPEN_TEXT")).map(question=>{

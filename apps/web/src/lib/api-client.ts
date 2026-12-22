@@ -40,7 +40,7 @@ export async function onlineRequest<T>(path: string, options: RequestInit = {}):
   if (!json.success) {
     const code = typeof json.error?.code === "string" ? json.error.code : "UNKNOWN";
     if (code === "UNAUTHORIZED") useAuthStore.getState().logout();
-    throw new ApiError(code, response.status >= 500 ? undefined : json.error?.message);
+    throw new ApiError(code, response.status >= 500 ? undefined : json.error?.message, json.error?.details);
   }
   if (response.ok === false) throw new ApiError("INTERNAL_ERROR");
 

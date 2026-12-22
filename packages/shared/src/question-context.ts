@@ -9,10 +9,11 @@ export function incompleteLearningMoment(question: Pick<ContextQuestion, "option
     mappings.some(item => !question.options.includes(item.value) || !["PRE", "POST"].includes(item.moment));
 }
 
-export function learningContextIssues(questions: ContextQuestion[]): string[] {
+export function learningContextIssues(questions: ContextQuestion[], requireActivity = false): string[] {
   const schools = questions.filter(question => question.role === "SCHOOL_GROUP");
   const moments = questions.filter(question => question.role === "MOMENT");
   const issues: string[] = [];
+  if (requireActivity && questions.filter(question => question.role === "ACTIVITY").length !== 1) issues.push("Selecciona una pregunta como Actividad / Curso.");
   if (schools.length !== 1) issues.push("Selecciona una pregunta como Escuela / grupo.");
   if (moments.length !== 1) issues.push("Selecciona una pregunta como Momento.");
   else {

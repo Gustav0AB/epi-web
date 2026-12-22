@@ -276,7 +276,7 @@ export async function processSubmission(submissionId: string): Promise<ProcessOu
   const mapping = def.instrumentKind === "CQS" ? CqsMappingSchema.safeParse(def.cqsMapping) : null;
   const cqsGroup = mapping?.success ? def.questions.filter(question => question.externalId === mapping.data.groupQuestion).map(question => ({ ...question, role: "SCHOOL_GROUP" })) : [];
   const context = configuredSchoolContext(payload.answers, cqsGroup.length ? cqsGroup : def.questions);
-  const activityContext = configuredActivityContext(payload.answers, def.questions);
+  const activityContext = configuredActivityContext(payload.answers, def.questions, mapping?.success ? mapping.data.activityQuestion : undefined);
   const demographicContext = configuredDemographics(payload.answers, def.questions);
   const hasContext = context !== undefined || activityContext !== undefined || demographicContext.gender.configured || demographicContext.age.configured;
   const contextSaved = await prisma.submission.updateMany({ where: { id: submissionId, contextRevision: submission.contextRevision }, data: {
@@ -660,8 +660,8 @@ export async function registerDefinition(
     throw Object.assign(new Error("Configuration changed; reopen the form before registering"), { statusCode: 409, code: "CONFLICT" });
   }
   if (setup && (setup.draft.baseDefinitionId ?? undefined) !== input.baseDefinitionId) throw Object.assign(new Error("Confirma la versión base del borrador antes de activar"), { statusCode: 409 });
-  if (setup && (!setup.draft.instrumentName || !setup.draft.activityName)) {
-    throw Object.assign(new Error("Instrument and activity are required"), { statusCode: 400, code: "BAD_REQUEST" });
+  if (setup && !setup.draft.instrumentName) {
+    throw Object.assign(new Error("Instrument name is required"), { statusCode: 400, code: "BAD_REQUEST" });
   }
   if (setup) {
     await validateSiteSetup(setup.draft);
@@ -674,7 +674,7 @@ export async function registerDefinition(
   const configuredQuestions = setup?.draft.configurationMode === "instrument" ? effectiveQuestions.map(instrumentQuestion) : effectiveQuestions;
   if (setup?.draft.matrixDefaults?.some(group => !scoredQuestions.some(question => question.sourceContext?.matrix?.externalId === group.externalId))) throw Object.assign(new Error("Las matrices cambiaron; revisa sus reglas generales"), { statusCode: 409 });
   if (setup?.draft.scoringWeightsVersion === 4 && setup.draft.instrumentKind === "LEARNING") {
-    const issues = learningContextIssues(configuredQuestions.filter(question => !question.sourceContext?.matrixParent));
+    const issues = learningContextIssues(configuredQuestions.filter(question => !question.sourceContext?.matrixParent), true);
     if (issues.length) throw Object.assign(new Error(issues.join(" ")), { statusCode: 400, code: "BAD_REQUEST" });
   }
   if (setup?.draft.instrumentKind === "CQS" && setup.draft.scoringWeightsVersion === 4) {
@@ -947,7 +947,9 @@ function reviewRowKey(row: { receivedAt: Date; participant: { school: string | n
   const date = reviewContext ? reviewGroupDate(row) : row.receivedAt.toISOString().slice(0, 10);
   const school = reviewContext ? reviewGroupSchool(row) : row.participant?.school?.trim() || "Sin escuela";
   const siteId = row.surveyDefinition?.siteId ?? null;
-  return JSON.stringify(reviewContext && row.surveyDefinition?.configurationVersion === 4 ? [siteId, row.surveyDefinition && "id" in row.surveyDefinition ? row.surveyDefinition.id : null, row.reviewActivity ?? ActivityContextSchema.safeParse((row.rawJsonData as Prisma.JsonObject | null)?.activityContext).data?.activity ?? (row.surveyDefinition && "activityName" in row.surveyDefinition ? row.surveyDefinition.activityName : null), date, school.trim().replace(/\s+/g, " ").toLocaleLowerCase()] : [siteId, date, school]);
+  const detectedActivity = ActivityContextSchema.safeParse((row.rawJsonData as Prisma.JsonObject | null)?.activityContext);
+  const activity = row.reviewActivity ?? (detectedActivity.success ? detectedActivity.data.activity : row.surveyDefinition && "activityName" in row.surveyDefinition ? row.surveyDefinition.activityName : null);
+  return JSON.stringify(reviewContext && row.surveyDefinition?.configurationVersion === 4 ? [siteId, row.surveyDefinition && "id" in row.surveyDefinition ? row.surveyDefinition.id : null, activity, date, school.trim().replace(/\s+/g, " ").toLocaleLowerCase()] : [siteId, date, school]);
 }
 
 export function summarizeGroupSearchRows(

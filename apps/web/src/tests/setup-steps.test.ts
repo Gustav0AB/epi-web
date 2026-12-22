@@ -99,6 +99,8 @@ describe("question configuration status", () => {
     const moment = { ...base, externalId: "moment", role: "MOMENT" as const, options: ["Before", "After", "Other"], momentMappings: [{ value: "Before", moment: "PRE" as const }, { value: "After", moment: "POST" as const }] };
     expect(learningContextIssues([])).toHaveLength(2);
     expect(learningContextIssues([school, moment])).toEqual([]);
+    expect(learningContextIssues([school, moment], true)).toContain("Selecciona una pregunta como Actividad / Curso.");
+    expect(learningContextIssues([school, moment, { ...base, externalId: "activity", role: "ACTIVITY" as const }], true)).toEqual([]);
     expect(learningContextIssues([school, { ...moment, momentMappings: moment.momentMappings.slice(0, 1) }])).toHaveLength(1);
     expect(learningContextIssues([school, { ...school, externalId: "school2" }, moment])).toHaveLength(1);
     expect(learningContextIssues([school, { ...moment, momentMappings: [...moment.momentMappings, { value: "Retired", moment: "PRE" }] }])).toHaveLength(1);

@@ -133,7 +133,7 @@ export function Header() {
             >
               <span
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-hover text-xs font-semibold text-white"
-                title={currentUser?.email}
+                title={currentUser?.email ?? undefined}
               >
                 {initials}
               </span>

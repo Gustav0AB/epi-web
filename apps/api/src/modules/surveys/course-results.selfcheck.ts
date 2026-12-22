@@ -80,7 +80,7 @@ assert.equal(complement.receipts,1);assert.equal(complement.excluded,1);assert.e
 assert.equal(complement.distributions[0]!.options.find(option=>option.value === "Neutral")!.count,1);
 assert.equal(JSON.stringify([primaryResult,followDefinition,followReceipts]),untouched);
 const qualityResult = complementaryResults(primaryResult,{...followDefinition,instrumentKind:"CQS",cqsMapping:{groupQuestion:"scale",participantTypeQuestion:"",instructors:[],courseQuestions:["scale","choice"]}},followReceipts);
-assert.deepEqual(qualityResult.comparison,[]);assert.ok(qualityResult.pending[0]!.includes("pendiente"));assert.equal(qualityResult.distributions[0]!.answered,1);
+assert.deepEqual(qualityResult.comparison,[]);assert.ok(qualityResult.pending[0]!.includes("instrumento de calidad seleccionado"));assert.equal(qualityResult.distributions[0]!.answered,1);
 assert.equal(complementaryResults(primaryResult,followDefinition,[]).comparison[0]!.followUp,null);
 console.log("complement results passed: classification comparison, own distributions, nulls, exclusions and immutable sources");
 

@@ -425,13 +425,13 @@ export async function publishedReportFilterOptions(userId: string) {
 
 export async function publishedReportAggregate(input: unknown, userId: string) {
   const filters = z.object({
-    definitionId: z.string().uuid(), siteId: z.string().uuid().optional(),
+    definitionId: z.string().uuid().optional(), siteId: z.string().uuid().optional(),
     program: z.string().max(200).optional(), from: z.string().date(), to: z.string().date(),
   }).strict().refine(value => value.from <= value.to, "Rango de fechas inválido").parse(input);
   const { scope } = await access(userId);
   const reopened = await prisma.auditLog.findMany({ where: { action: "COURSE_VERSION_UPDATE", targetType: "CourseEdition", metadata: { path: ["reopenedPublished"], equals: true } }, select: { targetId: true } });
   const rows = await prisma.courseEditionPublication.findMany({
-    where: { ...publicationWhere(scope), surveyDefinitionIds: { has: filters.definitionId }, course: { AND: [
+    where: { ...publicationWhere(scope), ...(filters.definitionId ? { surveyDefinitionIds: { has: filters.definitionId } } : {}), course: { AND: [
       ...(scope.siteIds ? [{ siteId: { in: scope.siteIds } }] : []),
       { OR: [{ status: "COMPLETED" }, { id: { in: reopened.flatMap(item => item.targetId ? [item.targetId] : []) } }] },
       { applications: { some: { definition: { instrumentKind: "LEARNING" } } } },
@@ -442,7 +442,7 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
     orderBy: [{ version: "desc" }, { createdAt: "desc" }],
   });
   const latest = new Map<string, typeof rows[number]>();
-  for (const row of rows) if (publicationDto(row).snapshot.result.primaryDefinitionId === filters.definitionId && !latest.has(row.courseId)) latest.set(row.courseId, row);
+  for (const row of rows) if ((!filters.definitionId || publicationDto(row).snapshot.result.primaryDefinitionId === filters.definitionId) && !latest.has(row.courseId)) latest.set(row.courseId, row);
   const matching = [...latest.values()].filter(row => row.course.applications.some(app => app.date >= filters.from && app.date <= filters.to));
   if (!matching.length) return null;
   if (matching.some(row => row.course.applications.some(app => app.date < filters.from || app.date > filters.to))) {
@@ -465,7 +465,7 @@ export async function internalCourseReport(input: unknown, userId: string) {
   let report;
   try { report = aggregatePublishedCourses(results); }
   catch (error) { throw fail(error instanceof Error ? error.message : "No se pudieron combinar los cursos"); }
-  report.template = { ...report.template, title: `${report.template.title} — Consulta interna`, blocks: report.template.blocks.map(block => block.id === "course-review-context" ? { ...block, title: "Consulta interna", content: `Consulta temporal de ${courses.length} cursos revisados. No es una publicación.\nCursos: ${courses.map(course => `${course.name} (${course.school})`).join(", ")}\nEnvíos Pre: ${results.reduce((sum, result) => sum + result.preReceipts, 0)}; Post: ${results.reduce((sum, result) => sum + result.postReceipts, 0)}.` } : block) };
+  report.template = { ...report.template, blocks: report.template.blocks.map(block => block.id === "course-review-context" ? { ...block, title: "Consulta interna", content: `Consulta temporal de ${courses.length} cursos revisados. No es una publicación.\nCursos: ${courses.map(course => `${course.name} (${course.school})`).join(", ")}\nEnvíos Pre: ${results.reduce((sum, result) => sum + result.preReceipts, 0)}; Post: ${results.reduce((sum, result) => sum + result.postReceipts, 0)}.` } : block) };
   return { ...report, courses: courses.map(course => ({ id: course.id, name: course.name, school: course.school })) };
 }
 

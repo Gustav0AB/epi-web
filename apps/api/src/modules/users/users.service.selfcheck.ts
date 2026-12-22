@@ -82,6 +82,9 @@ usersRepository.create = (async (dto) => rawUser(dto)) as typeof usersRepository
 const dto = { name: "Test", username: "test", email: "test@example.com", password: "password123", role: "functionality_user" as const,
   organizationId: ORG_A, siteIds: [SITE_A], featureKeys: [], reportTemplateKeys: [] };
 await usersService.create(systemAdmin, dto);
+usersRepository.findByEmail = (async () => { throw new Error("No debe buscar un correo ausente"); }) as typeof usersRepository.findByEmail;
+assert.equal((await usersService.create(systemAdmin, { ...dto, email: null })).email, null);
+usersRepository.findByEmail = (async () => null) as typeof usersRepository.findByEmail;
 await assert.rejects(() => usersService.create(systemAdmin, { ...dto, role: "system_admin" }), /Solo puede existir/);
 await assert.rejects(() => usersService.update(systemAdmin, "u1", { role: "system_admin" }), /Solo puede existir/);
 const findUser = usersRepository.findById;
@@ -94,6 +97,10 @@ await assert.rejects(() => usersService.create(systemAdmin, { ...dto, siteIds: [
 await assert.rejects(() => usersService.create(systemAdmin, { ...dto, siteIds: [SITE_B] }), /siteIds must belong/);
 const schemaDto = { ...dto, organizationId: "00000000-0000-4000-8000-000000000001" };
 assert.equal(CreateUserSchema.safeParse(schemaDto).success, true);
+assert.equal(CreateUserSchema.safeParse({ ...schemaDto, email: null }).success, true);
+assert.equal(CreateUserSchema.safeParse({ ...schemaDto, email: undefined }).success, true);
+assert.equal(CreateUserSchema.safeParse({ ...schemaDto, email: "invalid" }).success, false);
+assert.equal(CreateUserSchema.safeParse({ ...schemaDto, password: "short" }).success, false);
 assert.equal(CreateUserSchema.safeParse({ ...schemaDto, siteIds: [] }).success, false);
 assert.equal(CreateUserSchema.safeParse({ ...schemaDto, excludedSiteIds: [SITE_A] }).success, false);
 assert.equal(UpdateUserSchema.safeParse({ role: "report_viewer" }).success, true);

@@ -16,7 +16,7 @@ export function applyCqsBulkChanges(value: CqsMapping, ids: string[], target: st
   let mapping: CqsMapping = { ...value, instructors: value.instructors.map(item => ({ ...item, questionIds: [...item.questionIds] })), courseQuestions: [...value.courseQuestions], professionalDevelopmentQuestions: [...(value.professionalDevelopmentQuestions ?? [])], reportUses: [...(value.reportUses ?? [])] };
   const changed: string[] = [];
   const skipped: { id: string; reason: string }[] = [];
-  const identifiers = new Set([value.groupQuestion, value.participantTypeQuestion, value.participantNameQuestion, ...value.instructors.map(item => item.nameQuestion)].filter(Boolean));
+  const identifiers = new Set([value.groupQuestion, value.activityQuestion, value.participantTypeQuestion, value.participantNameQuestion, ...value.instructors.map(item => item.nameQuestion)].filter(Boolean));
   for (const id of [...new Set(ids)]) {
     if (identifiers.has(id)) { skipped.push({ id, reason: "Es un identificador" }); continue; }
     const instructorIndex = mapping.instructors.findIndex(item => item.questionIds.includes(id));

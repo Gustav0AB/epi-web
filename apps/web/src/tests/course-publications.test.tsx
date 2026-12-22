@@ -26,7 +26,7 @@ describe("published course reports", () => {
   expect(html).toContain("Reportes"); expect(html).not.toContain("Guardar borrador"); expect(fetch).not.toHaveBeenCalled();
  });
  it("maps approved learning aggregates into existing templates and never fabricates CQS or rankings", () => {
-  const result = { name: "Curso", primaryDefinitionId: "v1", expectedParticipants: 50, expectedParticipantsPre: 50, expectedParticipantsPost: 50, preReceipts: 40, postReceipts: 40, excludedReceipts: 0, contextPendingReceipts: 0, sourcePendingReceipts: 0, revision: 2, calculatedAt: "2026-11-06T00:00:00Z", groups: [], distributions: [{ definitionId: "v1", categoryWeights: [{ category: "Knowledge", weight: 100 }] }], pending: ["CQS pendiente"], aggregates: [
+  const result = { name: "Curso", primaryDefinitionId: "v1", expectedParticipants: 50, expectedParticipantsPre: 50, expectedParticipantsPost: 50, preReceipts: 40, postReceipts: 40, excludedReceipts: 0, contextPendingReceipts: 0, sourcePendingReceipts: 0, revision: 2, calculatedAt: "2026-11-06T00:00:00Z", groups: [], questions: [], distributions: [{ definitionId: "v1", categoryWeights: [{ category: "Knowledge", weight: 100 }] }], pending: ["CQS pendiente"], aggregates: [
     { definitionId: "v1", level: "category", category: "Knowledge", pre: 25, post: 75, change: 50, instrument: "Aprendizaje", version: 1 },
     { definitionId: "v1", level: "index", category: null, pre: 25, post: 75, change: 50, instrument: "Aprendizaje", version: 1 },
   ] } as unknown as CourseResultsDto;
@@ -48,7 +48,7 @@ describe("published course reports", () => {
   expect(document.data.kpis.overallSatisfaction).toBe(90); expect(document.data.kpis.recommendation).toBe(80);
   expect(document.data.series.courseActivitySatisfaction).toEqual([{ name: "Activity 4", post: 100 }, { name: "Activity 3", post: 90 }, { name: "Activity 2", post: 80 }, { name: "Outdoor activities", post: 70 }, { name: "Activity 1", post: 60 }]);
   expect([document.data.texts.scientificTopOne, document.data.texts.scientificTopTwo]).toEqual(["Second", "Third"]);
-  expect(document.data.texts.qualityNotice).toContain("provisionales");
+  expect(document.data.texts.qualityNotice).toBeUndefined();
  });
 
 });

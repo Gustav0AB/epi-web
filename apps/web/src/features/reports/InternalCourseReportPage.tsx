@@ -12,7 +12,7 @@ import { ReportPdfDownload } from "./DocumentReportPage";
 
 export function InternalCourseReportPage() {
   const { t: translateScreen } = useScreenTranslations();
-  const location = useLocation(); const navigate = useNavigate(); const imported = useRef(false);
+  const location = useLocation(); const navigate = useNavigate(); const imported = useRef(false); const importingFilters = useRef(false);
   const [sites, setSites] = useState<SiteDto[]>([]); const [definitions, setDefinitions] = useState<SurveyDefinitionDto[]>([]);
   const [site, setSite] = useState(""); const [definition, setDefinition] = useState(""); const [status, setStatus] = useState(""); const [school, setSchool] = useState(""); const [courseType, setCourseType] = useState("");
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [questionId, setQuestionId] = useState(""); const [answerValue, setAnswerValue] = useState(""); const [fields, setFields] = useState<SurveyFilterField[]>([]);
@@ -22,14 +22,14 @@ export function InternalCourseReportPage() {
   const available = surveyFilterOptions(definitions.map(item => ({ ...item, isWeighted: item.isWeighted || item.configurationVersion === 4 })), sites, site, definition);
   useEffect(() => { let active = true; void Promise.all([surveyApi.sites(), surveyApi.definitions()]).then(([a,b]) => { if (active) { setSites(a); setDefinitions(b); } }).catch(() => { if (active) setError("No se pudieron cargar los filtros."); }); return () => { active = false; }; }, []);
   useEffect(() => { let active = true; setFields([]); if (definition) void surveyApi.filterFields(definition).then(value => { if (active) setFields(value); }).catch(() => { if (active) setError("No se pudieron cargar los filtros del instrumento."); }); return () => { active = false; }; }, [definition]);
-  useEffect(() => { setRows([]); setSelected([]); setReport(null); }, [site, definition, status, from, to, questionId, answerValue]);
+  useEffect(() => { if (importingFilters.current) { importingFilters.current = false; return; } setRows([]); setSelected([]); setReport(null); }, [site, definition, status, from, to, questionId, answerValue]);
   useEffect(() => {
     if (imported.current) return;
     imported.current = true;
-    const state = location.state as { courseIds?: unknown } | null;
+    const state = location.state as { courseIds?: unknown; from?: string; to?: string } | null;
     if (!Array.isArray(state?.courseIds) || !state.courseIds.length || state.courseIds.length > 50 || !state.courseIds.every(id => typeof id === "string")) return;
     const ids = [...new Set(state.courseIds as string[])];
-    setSelected(ids); setBusy(true); setError(null);
+    importingFilters.current = !!(state.from || state.to); setSelected(ids); if (state.from) setFrom(state.from); if (state.to) setTo(state.to); setBusy(true); setError(null);
     void surveyApi.internalCourseReport(ids).then(value => { setReport(value); setTexts({}); }).catch(reason => setError(reason instanceof Error ? reason.message : "No se pudo generar el reporte." )).finally(() => setBusy(false));
     navigate(location.pathname, { replace: true, state: null });
   }, [location.pathname, location.state, navigate]);
@@ -43,6 +43,8 @@ export function InternalCourseReportPage() {
     finally { setBusy(false); }
   }
   async function generate() { setBusy(true); setError(null); setReport(null); try { setReport(await surveyApi.internalCourseReport(selected)); setTexts({}); } catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo generar el reporte."); } finally { setBusy(false); } }
+  const years = [...new Set([from.slice(0, 4), to.slice(0, 4)].filter(year => /^\d{4}$/.test(year)))];
+  const reportTemplate = report && selected.length > 1 ? { ...report.template, title: `${translateScreen("report.seasonTitle")}${years.length ? ` ${years.join("–")}` : ""} - Course Impacts` } : report?.template;
   const data = report ? { ...report.data, texts: { ...report.data.texts, ...texts } } : null;
   return <div className="space-y-5"><ReportTabs /><Label variant="title">{translateScreen("interface.extra10")}</Label><p className="text-sm">{translateScreen("i18nPass.selecciona_cursos_revisados_o_completados_la_54")}</p>
     <Card><fieldset disabled={busy}><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -60,6 +62,6 @@ export function InternalCourseReportPage() {
       { key: "select", header: translateScreen("interface.extra2"), render: row => <input type="checkbox" aria-label={`Seleccionar ${row.courseName ?? row.school}`} checked={selected.includes(row.courseId!)} disabled={busy || !row.courseId || !selected.includes(row.courseId) && selected.length >= 50} onChange={event => { setSelected(current => event.target.checked ? [...current, row.courseId!] : current.filter(id => id !== row.courseId)); setReport(null); }} /> },
       { key: "courseName", header: translateScreen("courses.screen34") }, { key: "school", header: translateScreen("surveyGroups.detectedSchool") }, { key: "date", header: translateScreen("i18nPass.fecha_8") }, { key: "courseStatus", header: translateScreen("courses.screen8"), render: row => row.courseStatus === "COMPLETED" ? "Completado" : "Revisado" },
     ]} /><Pagination meta={{ page: paging.currentPage, pageSize: 10, total: filtered.length, totalPages: paging.totalPages }} onPageChange={setPage} /><Button loading={busy} disabled={!selected.length} onClick={() => void generate()}>Generar reporte ({selected.length}/50)</Button></Card>
-    {report && data && <><Card><h2 className="font-semibold">{translateScreen("i18nPass.resultados_agregados_62")}</h2><Table rows={data.tables.courseAggregates ?? []} keyExtractor={(_, index) => String(index)} columns={[{ key: "name", header: translateScreen("reports.orderCategory") }, { key: "pre", header: "Pre" }, { key: "post", header: "Post" }, { key: "change", header: translateScreen("i18nPass.cambio_relativo_63") }]} /></Card><ReportPdfDownload template={report.template} data={data} appliedFilters={report.courses.map(course => ({ label: translateScreen("courses.screen34"), value: course.name }))} notice={translateScreen("screens.60")} /><ReportRenderer template={report.template} data={data} editContent={(key, value) => setTexts(current => ({ ...current, [key]: value }))} editImage={(key, file) => { if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024) { setError("Selecciona una imagen JPG o PNG de hasta 5 MB."); return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string" && CourseReportContentSchema.safeParse({ [key]: reader.result }).success) setTexts(current => ({ ...current, [key]: reader.result as string })); else setError("La imagen no es válida."); }; reader.onerror = () => setError("No se pudo leer la imagen."); reader.readAsDataURL(file); }} /></>}
+    {report && reportTemplate && data && <><Card><h2 className="font-semibold">{translateScreen("i18nPass.resultados_agregados_62")}</h2><Table rows={data.tables.courseAggregates ?? []} keyExtractor={(_, index) => String(index)} columns={[{ key: "name", header: translateScreen("reports.orderCategory") }, { key: "pre", header: "Pre" }, { key: "post", header: "Post" }, { key: "change", header: translateScreen("i18nPass.cambio_relativo_63") }]} /></Card><ReportPdfDownload template={reportTemplate} data={data} appliedFilters={report.courses.map(course => ({ label: translateScreen("courses.screen34"), value: course.name }))} notice={translateScreen("screens.60")} /><ReportRenderer template={reportTemplate} data={data} editContent={(key, value) => setTexts(current => ({ ...current, [key]: value }))} editImage={(key, file) => { if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024) { setError("Selecciona una imagen JPG o PNG de hasta 5 MB."); return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string" && CourseReportContentSchema.safeParse({ [key]: reader.result }).success) setTexts(current => ({ ...current, [key]: reader.result as string })); else setError("La imagen no es válida."); }; reader.onerror = () => setError("No se pudo leer la imagen."); reader.readAsDataURL(file); }} /></>}
   </div>;
 }

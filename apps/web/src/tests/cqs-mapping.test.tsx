@@ -11,6 +11,9 @@ describe("CQS mapping", () => {
   it("allows drafts and validates identity, duplicate roles and missing questions on activation", () => {
     expect(CqsMappingSchema.safeParse(emptyCqsMapping()).success).toBe(true);
     expect(cqsMappingIssues(mapping, questions.map(q => q.externalId))).toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, activityQuestion: "activity" }, [...questions.map(q => q.externalId), "activity"])).toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, activityQuestion: "group" }, questions.map(q => q.externalId))).not.toEqual([]);
+    expect(cqsMappingIssues({ ...mapping, activityQuestion: "missing" }, questions.map(q => q.externalId))).not.toEqual([]);
     expect(cqsMappingIssues(emptyCqsMapping(), questions.map(q => q.externalId))).not.toEqual([]);
     expect(cqsMappingIssues({ ...mapping, courseQuestions: ["q1"] }, questions.map(q => q.externalId))).not.toEqual([]);
     expect(cqsMappingIssues(mapping, ["group"])).not.toEqual([]);
@@ -23,7 +26,7 @@ describe("CQS mapping", () => {
   });
   it("renders the identification fields and detects unsaved mapping edits", () => {
     const html = renderToStaticMarkup(<CqsMappingEditor value={mapping} questions={questions} onChange={() => {}} />);
-    expect(html).toContain("Grupo o curso"); expect(html).toContain("Tipo de participante"); expect(html).toContain("Nombre del participante"); expect(html).toContain("Identificación del instructor 2"); expect(html).toContain("Identificación del instructor 3"); expect(html).toContain("Evaluación del curso"); expect(html).toContain("Professional Development"); expect(html).toContain("Usar en el reporte como"); expect(html).toContain("Satisfacción general");
+    expect(html).toContain("Grupo o curso"); expect(html).toContain("Tipo de participante"); expect(html).toContain("Nombre del participante"); expect(html).toContain("Identificación del instructor 2"); expect(html).toContain("Identificación del instructor 3"); expect(html).toContain("Pregunta que identifica la actividad"); expect(html).toContain("Evaluación del curso"); expect(html).toContain("Professional Development"); expect(html).toContain("Usar en el reporte como"); expect(html).toContain("Satisfacción general");
     const draft = { siteId: null, type: "LOCAL" as const, instrumentName: "CQS", activityName: "Curso", instrumentKind: "CQS" as const };
     expect(editableDraft({ ...draft, cqsMapping: mapping })).not.toEqual(editableDraft({ ...draft, cqsMapping: emptyCqsMapping() }));
   });

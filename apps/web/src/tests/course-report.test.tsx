@@ -4,7 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { CourseReportDraftSchema, SaveCourseReportDraftSchema, type CourseResultsDto, type CourseComplementResultsDto } from "@epi/shared";
 import { buildCourseReportPreview } from "../features/reports/course-report-preview";
 import { courseImpactsGeneralTemplate } from "../features/reports/templates/course-impacts.template";
-import { ReportRenderer } from "../features/reports/components/ReportRenderer";
+import { ReportRenderer, orderedImpactCategories, impactCategoryColor } from "../features/reports/components/ReportRenderer";
+import { brandColors } from "../config/theme";
 import { I18nProvider } from "../lib/i18n";
 import { CourseReportPage } from "../features/reports/CourseReportPage";
 import { surveyApi } from "../features/surveys/api";
@@ -31,7 +32,15 @@ describe("E6 course draft and existing templates", () => {
  });
  it("shows pending markers and provenance without zero or NaN percentages", () => {
   const output = buildCourseReportPreview(result,draft); const html = renderToStaticMarkup(<ReportRenderer {...output} mode="document" />);
+  expect(html).toContain('data-report-page="1"'); expect(html).toContain('data-report-page="2"'); expect(html).not.toContain("Componentes pendientes"); expect(html).not.toContain("Agregación por confirmar");
   expect(html).not.toContain("Confirmar Testimonio"); expect(html).not.toContain("Editar Testimonio"); expect(html).toContain("Mejora general"); expect(html).toContain("Pendiente"); expect(html).not.toContain("Bases disponibles por subcategoría y versión"); expect(html).not.toContain("Curso y procedencia"); expect(html).not.toContain("Resultados de aprendizaje —"); expect(html).toContain("Aprendí sobre conservación"); expect(html).not.toContain("NaN"); expect(html).not.toMatch(/>0%</g); expect(html).not.toContain("+—%");
+ });
+ it("matches category chart order and colors to the descriptions without changing data indexes", () => {
+  const rows = ["Dispositions", "Knowledge", "Socioemotional Skills", "Scientific Skills"].map(name => ({ name }));
+  const ordered = orderedImpactCategories(rows);
+  expect(ordered.map(({ row }) => row.name)).toEqual(["Knowledge", "Dispositions", "Scientific Skills", "Socioemotional Skills"]);
+  expect(ordered.map(({ index }) => index)).toEqual([1, 0, 3, 2]);
+  expect(ordered.map(({ row, index }) => impactCategoryColor(String(row.name), index))).toEqual([brandColors.orange, brandColors.blue, brandColors.lightGreen, brandColors.purple]);
  });
  it("localizes fixed text and selects Mexico artwork by site", () => {
   const output = buildCourseReportPreview({ ...result, siteName: "México" }, draft);

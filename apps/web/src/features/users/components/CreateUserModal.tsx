@@ -1,6 +1,6 @@
 import { onlineRequest } from "../../../lib/api-client";
 import { useEffect, useState } from "react";
-import { FEATURES_REGISTRY } from "@epi/shared";
+import { CreateUserSchema, FEATURES_REGISTRY } from "@epi/shared";
 import { Button, CheckboxGroup, Dropdown, Modal, TextField } from "@epi/ui";
 import type { DropdownOption } from "@epi/ui";
 import type {
@@ -15,6 +15,7 @@ import type {
 } from "@epi/shared";
 import { useAuthStore } from "../../../store/auth.store";
 import { useI18n } from "../../../lib/i18n";
+import { ApiError } from "../../../lib/error-messages";
 
 const OTHER_POSITION_VALUE = "__other__";
 
@@ -116,7 +117,7 @@ export function CreateUserModal({ open, onClose, onSubmit }: Props) {
 
   const positionOptions: DropdownOption[] = [
     { value: "", label: t("createUserModal.institutionalPositionPlaceholder") },
-    ...institutionalPositions.map((p) => ({ value: p.name, label: p.name })),
+    ...[...new Set([...institutionalPositions.flatMap(p => p.name.split(/\s*,\s*|\s*\/\s*/)), "Chaperone", "Instructor", "Coordinator", "Admissions"])].filter(Boolean).map(name => ({ value: name, label: name })),
     { value: OTHER_POSITION_VALUE, label: t("createUserModal.institutionalPositionOther") },
   ];
 
@@ -145,6 +146,14 @@ export function CreateUserModal({ open, onClose, onSubmit }: Props) {
       setError(t("createUserModal.sitesRequired"));
       return;
     }
+    const candidate = { ...form, email: form.email.trim() || null, organizationId: form.organizationId || null };
+    const validation = CreateUserSchema.safeParse(candidate);
+    if (!validation.success) {
+      const fields = new Set(validation.error.issues.map(issue => String(issue.path[0])));
+      const messages = [...fields].map(field => field === "name" ? t("createUserModal.invalidName") : field === "username" ? t("createUserModal.invalidUsername") : field === "email" ? t("createUserModal.invalidEmail") : field === "password" ? t("createUserModal.invalidPassword") : field === "reportTemplateKeys" ? t("createUserModal.invalidTemplates") : t("createUserModal.sitesRequired"));
+      setError(messages.join(" "));
+      return;
+    }
     setIsSubmitting(true);
     try {
       const institutionalPosition =
@@ -165,6 +174,7 @@ export function CreateUserModal({ open, onClose, onSubmit }: Props) {
 
       await onSubmit({
         ...form,
+        email: form.email.trim() || null,
         siteIds: form.role === "system_admin" ? [] : form.siteIds,
         excludedSurveyDefinitionIds: form.role === "system_admin" ? [] : form.excludedSurveyDefinitionIds,
         institutionalPosition: institutionalPosition || null,
@@ -174,7 +184,12 @@ export function CreateUserModal({ open, onClose, onSubmit }: Props) {
       });
       handleClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("createUserModal.genericError"));
+      if (err instanceof ApiError && err.code === "VALIDATION_ERROR" && err.details && typeof err.details === "object") {
+        const details = err.details as Record<string, unknown>;
+        const labels: Record<string, string> = { name: t("createUserModal.invalidName"), username: t("createUserModal.invalidUsername"), email: t("createUserModal.invalidEmail"), password: t("createUserModal.invalidPassword"), organizationId: t("createUserModal.sitesRequired"), siteIds: t("createUserModal.sitesRequired"), reportTemplateKeys: t("createUserModal.invalidTemplates") };
+        const messages = Object.keys(details).map(key => labels[key]).filter(Boolean);
+        setError(messages.length ? [...new Set(messages)].join(" ") : err.message);
+      } else setError(err instanceof Error ? err.message : t("createUserModal.genericError"));
     } finally {
       setIsSubmitting(false);
     }
@@ -196,7 +211,7 @@ export function CreateUserModal({ open, onClose, onSubmit }: Props) {
         </>
       }
     >
-      <form id="create-user-form" onSubmit={handleSubmit} className="space-y-4">
+      <form id="create-user-form" noValidate onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField
             label={t("createUserModal.fullName")}
@@ -217,10 +232,9 @@ export function CreateUserModal({ open, onClose, onSubmit }: Props) {
         </div>
 
         <TextField
-          label={t("users.table.email")}
+          label={`${t("users.table.email")} (${t("createUserModal.optional")})`}
           id="email"
           type="email"
-          required
           placeholder="jane@example.com"
           value={form.email}
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
@@ -379,7 +393,7 @@ export function CreateUserModal({ open, onClose, onSubmit }: Props) {
         )}
 
         {error && (
-          <p className="rounded-md bg-danger-muted px-3 py-2 text-sm text-danger">{error}</p>
+          <p role="alert" className="rounded-md bg-danger-muted px-3 py-2 text-sm text-danger">{error}</p>
         )}
       </form>
     </Modal>
