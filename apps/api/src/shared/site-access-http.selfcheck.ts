@@ -39,6 +39,11 @@ async function request(path: string, method = "GET") {
   return fetch(`${base}${path}`, { method, headers: { Authorization: `Bearer ${token}` } });
 }
 try {
+  const policy = (await fetch(`${base}/health`)).headers.get("content-security-policy");
+  assert(policy);
+  const directives = new Map(policy.split(";").map(part => { const [name, ...sources] = part.trim().split(/\s+/); return [name, sources]; }));
+  assert.deepEqual(directives.get("connect-src"), ["'self'", "data:"]);
+  assert.deepEqual(directives.get("script-src"), ["'self'", "'wasm-unsafe-eval'"]);
   assert.equal((await fetch(`${base}/api/sites`)).status, 401);
   const orgResponse = await request("/api/organizations");
   assert.deepEqual(((await orgResponse.json()) as { data: { id: string }[] }).data.map(org => org.id), ["org-a"]);

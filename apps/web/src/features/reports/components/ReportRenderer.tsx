@@ -168,7 +168,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
         <div className="bg-secondary px-4 py-2 text-center text-lg font-medium text-white sm:text-2xl">{subtitle}</div>
       </section></ReportReveal>
 
-      <ReportReveal enabled={mode !== "document"}><section className="grid gap-6 p-5 sm:grid-cols-2 sm:p-8">
+      <ReportReveal enabled={mode !== "document"}><section className="grid gap-6 p-5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] sm:gap-8 sm:p-8">
         <div className="border-r-0 border-secondary sm:border-r sm:pr-6">
           <h2 className="text-center text-xl font-bold">{t("report.impact.overallSatisfaction")}</h2>{data.texts.qualityNotice && <p className="text-center text-xs text-amber-700">{t("report.impact.qualityNotice")}</p>}
           <div className="mt-4 flex justify-center">
@@ -177,11 +177,11 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             </div>
           </div>
           {manualText("studentQuote", t("report.impact.testimonial"), "mt-5 min-h-28 whitespace-pre-wrap border-t border-dashed border-secondary pt-4 text-base leading-relaxed text-gray-700")}
-          <div className={`relative mt-5 h-56 w-full overflow-hidden text-center text-white sm:w-[120%] ${siteArtwork ? "" : "rounded-[50%] bg-primary"}`}>
+          <div className={`relative mt-5 h-64 w-full overflow-hidden text-center text-white ${siteArtwork ? "" : "rounded-[50%] bg-primary"}`}>
             {siteArtwork && <img src={siteArtwork.recommendation} alt="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-auto w-full" />}
-            <div className="absolute inset-0 flex flex-col items-center justify-center px-[12%] py-4">
+            <div className="absolute inset-x-0 top-[27%] flex flex-col items-center px-4">
               <div className="max-w-full break-words text-[clamp(1.5rem,4vw,3rem)] font-light leading-tight">{indicator(recommendation === "Pendiente" ? t("report.impact.noValue") : recommendation)}</div>
-              {data.texts.scientificTopOne !== undefined ? <p className="mt-1 max-w-64 text-xs font-semibold leading-tight">{t("report.impact.recommendation")}</p> : manualText("recommendationText", "Recomendación", "mt-1 max-w-full whitespace-pre-wrap text-xs font-semibold leading-tight", typeof recommendation !== "number" ? noDataText : t("report.impact.recommendation"))}
+              {data.texts.scientificTopOne !== undefined ? <p className="mt-1 w-[60%] text-xs font-semibold leading-tight">{t("report.impact.recommendation")}</p> : manualText("recommendationText", "Recomendación", "mt-1 max-w-[60%] whitespace-pre-wrap text-xs font-semibold leading-tight", typeof recommendation !== "number" ? noDataText : t("report.impact.recommendation"))}
             </div>
           </div>
         </div>
