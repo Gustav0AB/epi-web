@@ -20,10 +20,11 @@ import { apiError } from "@epi/shared";
 export function createApp() {
   const app = express();
 
-  // PDF rendering loads its bundled WebAssembly from a data URL via fetch.
+  // PDF rendering fetches bundled WebAssembly and creates a local blob worker.
   app.use(helmet({ contentSecurityPolicy: { directives: {
     scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
     connectSrc: ["'self'", "data:"],
+    workerSrc: ["'self'", "blob:"],
   } } }));
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
   app.use(morgan((tokens, req, res) => requestLog(req as express.Request, res as express.Response, tokens["response-time"]?.(req, res))));

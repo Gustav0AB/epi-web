@@ -43,6 +43,7 @@ try {
   assert(policy);
   const directives = new Map(policy.split(";").map(part => { const [name, ...sources] = part.trim().split(/\s+/); return [name, sources]; }));
   assert.deepEqual(directives.get("connect-src"), ["'self'", "data:"]);
+  assert.deepEqual(directives.get("worker-src"), ["'self'", "blob:"]);
   assert.deepEqual(directives.get("script-src"), ["'self'", "'wasm-unsafe-eval'"]);
   assert.equal((await fetch(`${base}/api/sites`)).status, 401);
   const orgResponse = await request("/api/organizations");
