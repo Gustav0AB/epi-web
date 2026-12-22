@@ -46,7 +46,7 @@ describe("flat navigation and site publications", () => {
  it("opens reports without a sidebar for the reader, even with a template assignment", () => {
   auth.currentUser = { role: "report_viewer", featureKeys: [], reportTemplateKeys: ["reports"] } as unknown as User;
   const html = renderToStaticMarkup(<MemoryRouter initialEntries={["/interactive-reports"]}><App /></MemoryRouter>);
-  expect(html).toContain("Reporte general de curso");
+  expect(html).toContain("Selecciona filtros para poder ver información");
   expect(html).toContain("Curso publicado");
   expect(html).not.toContain("Recargar</button>");
   expect(html).not.toContain("<aside");

@@ -352,6 +352,8 @@ export function ReportsPage() {
   }, []);
 
   useEffect(() => {
+    if (!Object.values(filters).some(Boolean)) { setRows([]); setLoading(false); return; }
+    let active = true;
     const p = new URLSearchParams();
     if (filters.siteId) p.set("siteId", filters.siteId);
     if (filters.type) p.set("type", filters.type);
@@ -362,9 +364,10 @@ export function ReportsPage() {
     setLoading(true);
     void surveyApi
       .reportResults(`?${p.toString()}`)
-      .then(setRows)
-      .catch(() => setRows([]))
-      .finally(() => setLoading(false));
+      .then(value => { if (active) setRows(value); })
+      .catch(() => { if (active) setRows([]); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [filters.siteId, filters.type, filters.school, filters.category, filters.from, filters.to]);
 
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
@@ -466,7 +469,7 @@ export function ReportsPage() {
       {/* Empty / loading state */}
       {loading && <Skeleton />}
       {!loading && rows.length === 0 && (
-        <p className="text-center text-sm text-gray-400">{t("reports.empty")}</p>
+        <p className="text-center text-sm text-gray-400">{t(Object.values(filters).some(Boolean) ? "reports.empty" : "reports.selectFilters")}</p>
       )}
 
       {/* Builder — shown once data is loaded */}

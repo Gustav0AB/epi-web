@@ -25,7 +25,7 @@ type ReportRendererProps = {
   data: ReportData;
   editContent?: (key: string, value: string) => void;
   editImage?: (key: string, file: File) => void;
-  mode?: "interactive" | "document"; // document: oculta acciones interactivas (export, etc.)
+  mode?: "interactive" | "immersive" | "document"; // document: oculta acciones interactivas (export, etc.)
 };
 
 const ReportMotionContext = createContext(true);
@@ -37,13 +37,13 @@ export function ReportRenderer({ template, data, editContent, editImage, mode = 
   const { lang, t } = useI18n();
   const locale = lang === "es" ? "es-MX" : "en-US";
   if (template.category === "course-impacts") {
-    return <div className={mode === "interactive" ? "mx-auto w-full max-w-[794px]" : undefined}><CourseImpactReportView template={template} data={data} mode={mode} {...(editContent ? { editContent } : {})} {...(editImage ? { editImage } : {})} noDataText={t("reportRenderer.noData")} /></div>;
+    return <div className={mode === "interactive" ? "mx-auto w-full max-w-[794px]" : mode === "immersive" ? "w-full" : undefined}><CourseImpactReportView template={template} data={data} mode={mode} {...(editContent ? { editContent } : {})} {...(editImage ? { editImage } : {})} noDataText={t("reportRenderer.noData")} /></div>;
   }
   return (
     <div className={mode === "interactive" ? "mx-auto w-full max-w-[794px] space-y-6" : "space-y-6"}>
       {template.blocks.map((block) => (
         <ReportReveal key={block.id} enabled={mode !== "document"}>
-          <ReportBlockView block={block} data={data} showExport={mode === "interactive"} locale={locale} noDataText={t("reportRenderer.noData")} />
+          <ReportBlockView block={block} data={data} showExport={mode !== "document"} locale={locale} noDataText={t("reportRenderer.noData")} />
         </ReportReveal>
       ))}
     </div>
@@ -153,7 +153,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
     {src ? <img src={src} alt={label} className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-slate-100 text-sm text-slate-500">{label} · {t("report.impact.selectImage")}</span>}
     <span className="absolute bottom-2 right-2 rounded bg-white px-2 py-1 text-xs text-gray-800 shadow">{src ? t("report.impact.changeImage") : t("report.impact.uploadImage")}</span>
     <input className="sr-only" type="file" accept="image/png,image/jpeg" aria-label={label} onChange={event => { const file = event.target.files?.[0]; if (file) editImage(key, file); event.target.value = ""; }} />
-  </label><p className="mt-1 text-xs text-gray-600 print:hidden">{t(key === "heroPhotoUrl" ? "report.impact.coverPhotoHint" : "report.impact.coursePhotoHint")}</p></div> : src ? <img src={src} alt={label} className={`${className} w-full object-cover`} /> : <div className={`flex items-center justify-center bg-slate-100 text-sm text-slate-500 ${className}`}>{label}</div>;
+  </label><p className="mt-1 text-xs text-gray-600 print:hidden">{t(key === "heroPhotoUrl" ? "report.impact.coverPhotoHint" : "report.impact.coursePhotoHint")}</p></div> : src && mode === "immersive" ? <div role="img" aria-label={label} className={`${className} report-parallax`} style={{ backgroundImage: `url(${JSON.stringify(src)})` }} /> : src ? <img src={src} alt={label} className={`${className} w-full object-cover`} /> : <div className={`flex items-center justify-center bg-slate-100 text-sm text-slate-500 ${className}`}>{label}</div>;
   const manualText = (key: string, label: string, className: string, fallback = noDataText) => <EditableReportText label={label} value={data.texts[key] ?? ""} onChange={editContent ? value => editContent(key, value) : undefined} className={className} preview={value => <p className={className}>{value || fallback}</p>} />;
 
 
@@ -187,7 +187,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
         </div>
 
         <div>
-          {activity?.type === "chart" && <ChartBlockView block={{ ...activity, title: t("report.impact.activitySatisfaction") }} headingClassName="text-xl" data={data.series[activity.dataKey] ?? []} barColors={ACTIVITY_COLORS} showExport={mode === "interactive"} />}<p className="mt-3 text-center text-sm text-gray-700">{t("report.impact.activityExplanation")}</p>
+          {activity?.type === "chart" && <ChartBlockView block={{ ...activity, title: t("report.impact.activitySatisfaction") }} headingClassName="text-xl" data={data.series[activity.dataKey] ?? []} barColors={ACTIVITY_COLORS} showExport={mode !== "document"} />}<p className="mt-3 text-center text-sm text-gray-700">{t("report.impact.activityExplanation")}</p>
           <div className="mt-5 border-t border-dashed border-secondary pt-4">
             <h2 className="text-xl font-bold">{t("report.impact.conservation")}</h2>
             {manualText("conservationImpacts", t("report.impact.conservation"), "mt-3 whitespace-pre-wrap text-lg leading-relaxed text-primary")}
@@ -206,12 +206,12 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             ))}
           </div><div className="flex flex-col items-center justify-center text-center"><div className="text-4xl font-semibold text-primary sm:text-5xl">{indicator(improvement)}</div><div className="mt-1 text-xs font-bold uppercase text-primary">{data.texts.overallChangeLabel === "Cambio general (categorías comparables)" ? t("report.impact.comparableImprovement") : t("report.impact.overallImprovement")}</div></div></div>
           <div className="mt-5 border-b border-gray-300 pb-4">
-            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ left: 8, right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend itemSorter={null} />{orderedCategories.map(({ row, index }) => <Bar key={`${String(row.name)}-${index}`} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={impactCategoryColor(String(row.name), index)} isAnimationActive={mode !== "document"} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={{ ...categoryChart, title: t("report.impact.categoryChart") }} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode === "interactive"} />)}
+            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ left: 8, right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend itemSorter={null} />{orderedCategories.map(({ row, index }) => <Bar key={`${String(row.name)}-${index}`} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={impactCategoryColor(String(row.name), index)} isAnimationActive={mode !== "document"} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={{ ...categoryChart, title: t("report.impact.categoryChart") }} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode !== "document"} />)}
           </div>
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
               <h2 className="mb-3 text-xl font-bold">{t("report.impact.epiCourse")}</h2>
-              <ExportableRadar data={courseImpactRows} showExport={mode === "interactive"} />
+              <ExportableRadar data={courseImpactRows} showExport={mode !== "document"} />
             </div>
             <div>
               {image("coursePhotoUrl", t("report.impact.coursePhoto"), coursePhoto, "aspect-[4/3] w-full")}
@@ -221,7 +221,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             </div>
           </div>
           <div className="mt-6 grid gap-6 border-t border-dashed border-secondary pt-5 lg:grid-cols-2">
-            <div>{spotlightChart?.type === "chart" && <ChartBlockView block={{ ...spotlightChart, title: t("report.impact.scientificChart") }} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode === "interactive"} />}</div>
+            <div>{spotlightChart?.type === "chart" && <ChartBlockView block={{ ...spotlightChart, title: t("report.impact.scientificChart") }} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode !== "document"} />}</div>
             {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-xl font-bold">{t("report.impact.spotlight")}</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">{t("report.impact.science")}{data.texts.scientificTopOne && <> {t("report.impact.scienceImproved")} <strong className="text-primary">{data.texts.scientificTopOne}</strong>{data.texts.scientificTopTwo && <> {t("report.impact.and")} <strong className="text-primary">{data.texts.scientificTopTwo}</strong></>}.</>}</p></div> : <div><EditableReportText label="Impact Spotlight" value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
           </div>
           <div className="mt-6 flex justify-end"><div className="flex flex-col items-center gap-1" aria-label="Ecology Project International"><img src={epiLogo} alt="" className="h-12 w-auto" /><img src={epiLogoText} alt="Ecology Project International" className="h-auto w-24" /></div></div>

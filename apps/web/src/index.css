@@ -14,6 +14,17 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--color-primary-ink, #35587D) !important;
 }
 
+.report-parallax {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+  .report-parallax { background-attachment: scroll; }
+}
+
 .report-reveal {
   opacity: 0;
   transform: translateY(22px);
@@ -22,7 +33,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .report-reveal.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -78,7 +78,7 @@ export function InteractiveCourseReportPage() {
   const resetSelection = () => navigate(reportPath(""), { replace: true });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="w-full space-y-4">
       <Card><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {(options?.sites.length ?? 0) > 1 && <Dropdown label={translateScreen("reports.site")} value={site} options={[{ value: "", label: translateScreen("courses.screen2") }, ...(options?.sites ?? []).map(item => ({ value: item.id, label: item.name }))]} onChange={value => { setSite(value); setProgram(""); setSchool(""); resetSelection(); }} />}
         <DatePicker label="Desde" value={from} onChange={value => { setFrom(value); resetSelection(); }} />
@@ -95,7 +95,7 @@ export function InteractiveCourseReportPage() {
       </Card>
       <>
         {(selected || combined) && <div className="flex justify-end"><ReportPdfDownload template={reportTemplate} data={reportData} filename={selected ? courseReportFilename(selected.courseDates ?? [], selected.school) : combined?.courseCount === 1 ? courseReportFilename(combined.courseDates, reportTemplate.subtitle ?? "") : safeReportFilename([from, to, translateScreen("report.seasonTitle")].filter(Boolean).join("_"))} appliedFilters={selected ? [{ label: translateScreen("courses.screen34"), value: selected.name }, { label: translateScreen("surveyGroups.detectedSchool"), value: selected.school }] : [{ label: "Desde", value: from }, { label: translateScreen("surveys.filter.to"), value: to }]} /></div>}
-        <ReportRenderer key={selected?.id ?? (combined ? aggregateKey : "empty")} template={reportTemplate} data={reportData} mode="interactive" />
+        {selected || combined ? <ReportRenderer key={selected?.id ?? aggregateKey} template={reportTemplate} data={reportData} mode="immersive" /> : !aggregateLoading && !error && (publicationId ? <Skeleton /> : aggregate?.key === aggregateKey ? null : <Card><p className="text-center text-sm text-gray-500">{translateScreen("reports.selectFilters")}</p></Card>)}
       </>
     </div>
   );

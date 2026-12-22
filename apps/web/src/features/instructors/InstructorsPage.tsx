@@ -1,14 +1,13 @@
-import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useEffect, useId, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import type { CourseEditionsPage, SiteDto } from "@epi/shared";
-import { Button, Card, Dropdown, Label, Pagination, Skeleton, Table, TextField } from "@epi/ui";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import type { SiteDto } from "@epi/shared";
+import { Button, Card, Label, Skeleton, Table, TextField } from "@epi/ui";
 import { apiClient } from "../../lib/api-client";
-import { useAuthStore } from "../../store/auth.store";
+import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { surveyApi } from "../surveys/api";
+import { InstructorReport } from "./InstructorReport";
+import { instructorCoursesWithData, type InstructorResults } from "./instructor-report";
 
-type Candidate = { name: string; responses: number; instructorId: string | null; exact: boolean };
-type InstructorResults = { instructor: { id: string; name: string }; commentsAvailable: boolean; courses: { courseId: string; courseName: string; school: string; responses: number; needsReview: number; questions: { id: string; text: string; type: string; version: number; answered: number; counts: Record<string, number>; comments: string[]; proposal: { favorable: number; total: number; percentage: number | null; rule: string } | null }[] }[] };
 type CqsOptions = { instruments: { id: string; name: string }[]; observations: { name: string; group: string; siteId: string; formId: string; date: string | null; courseId: string | null; instructorId: string | null }[] };
 type Instructor = { id: string; name: string; isActive: boolean; organizationId: string; sites: { id: string; name: string }[]; courses: { id: string; name: string; school: string; siteId: string }[] };
 function SearchableFilter({ label, value, options, onChange, placeholder }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; placeholder: string }) {
@@ -32,16 +31,26 @@ function SearchableFilter({ label, value, options, onChange, placeholder }: { la
   </div>;
 }
 export function InstructorsPage() {
-  const { t: translateScreen } = useScreenTranslations();
+  const { t } = useScreenTranslations();
+  const { instructorId } = useParams();
   const [params] = useSearchParams();
-  const requestedInstructor = params.get("instructorId") ?? ""; const requestedCourse = params.get("courseId") ?? "";
-  const role = useAuthStore(state => state.currentUser?.role);
-  const admin = role === "system_admin" || role === "org_admin";
-  const [instructors, setInstructors] = useState<Instructor[]>([]); const [sites, setSites] = useState<SiteDto[]>([]);
-  const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [refresh, setRefresh] = useState(0);
-  const [filterSite, setFilterSite] = useState(""); const [filterCourse, setFilterCourse] = useState(""); const [filterInstrument, setFilterInstrument] = useState(""); const [cqsOptions, setCqsOptions] = useState<CqsOptions>({ instruments: [], observations: [] });
-  const [search, setSearch] = useState(""); const [from, setFrom] = useState(""); const [to, setTo] = useState("");
-  const [selectedId, setSelectedId] = useState(""); const [courseSite, setCourseSite] = useState(""); const [courseId, setCourseId] = useState(""); const [page, setPage] = useState(1); const [courses, setCourses] = useState<CourseEditionsPage | null>(null);
+  const navigate = useNavigate();
+  const requestedCourse = params.get("courseId") ?? "";
+  const season = params.get("view") === "season" && !instructorId;
+  const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [sites, setSites] = useState<SiteDto[]>([]);
+  const [cqsOptions, setCqsOptions] = useState<CqsOptions>({ instruments: [], observations: [] });
+  const [loading, setLoading] = useState(true);
+  const [resultsLoading, setResultsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [results, setResults] = useState<InstructorResults[]>([]);
+  const [selectedCourse, setSelectedCourse] = useState("");
+  const [filterSite, setFilterSite] = useState(params.get("siteId") ?? "");
+  const [filterCourse, setFilterCourse] = useState(params.get("group") ?? "");
+  const [filterInstrument, setFilterInstrument] = useState(params.get("formId") ?? "");
+  const [search, setSearch] = useState("");
+  const [from, setFrom] = useState(params.get("from") ?? "");
+  const [to, setTo] = useState(params.get("to") ?? "");
   const normalizeName = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("und");
   const observations = cqsOptions.observations.filter(item => (!filterSite || item.siteId === filterSite) && (!filterInstrument || item.formId === filterInstrument) && (!filterCourse || item.group === filterCourse) && (!from || !!item.date && item.date >= from) && (!to || !!item.date && item.date <= to));
   const names = [...new Set(cqsOptions.observations.map(item => item.name))].sort((a, b) => a.localeCompare(b));
@@ -59,32 +68,69 @@ export function InstructorsPage() {
     rows.set(key, row);
   }
   const displayRows = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const selected = instructors.find(item => item.id === selectedId);
-  const [reviewCourse, setReviewCourse] = useState(""); const [candidates, setCandidates] = useState<{ candidates: Candidate[]; needsReview: number } | null>(null);
-  const [result, setResult] = useState<InstructorResults | null>(null); const [participantType, setParticipantType] = useState("");
-  useEffect(() => { let active = true; setCandidates(null); if (admin && selectedId && reviewCourse) void apiClient.get<{ candidates: Candidate[]; needsReview: number }>(`/api/instructors/${encodeURIComponent(selectedId)}/courses/${encodeURIComponent(reviewCourse)}/cqs-candidates`).then(value => { if (active) setCandidates(value); }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "No se pudieron consultar las coincidencias."); }); return () => { active = false; }; }, [admin, selectedId, reviewCourse, refresh]);
-  useEffect(() => { setReviewCourse(""); setResult(null); }, [selectedId]);
-  useEffect(() => { setResult(null); }, [participantType, from, to, filterSite, filterInstrument, filterCourse]);
-  async function confirmName(sourceName: string, remove = false) { if (!selectedId || !reviewCourse) return; setBusy(true); setError(null); try { await apiClient.post(`/api/instructors/${encodeURIComponent(selectedId)}/courses/${encodeURIComponent(reviewCourse)}/cqs-identities${remove ? "/remove" : ""}`, { sourceName }); setRefresh(value => value + 1); setResult(null); } catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo confirmar el nombre."); } finally { setBusy(false); } }
-  async function loadResults() { if (!selectedId) return; setBusy(true); setError(null); try { const query = new URLSearchParams({ ...(requestedCourse ? { courseId: requestedCourse } : {}), ...(filterSite ? { siteId: filterSite } : {}), ...(filterInstrument ? { formId: filterInstrument } : {}), ...(filterCourse ? { group: filterCourse } : {}), ...(participantType ? { participantType } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }); setResult(await apiClient.get<InstructorResults>(`/api/instructors/${encodeURIComponent(selectedId)}/cqs-results?${query}`)); } catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudieron consultar los resultados."); } finally { setBusy(false); } }
-  useEffect(() => { if (selectedId && requestedInstructor === selectedId && requestedCourse) void loadResults(); }, [selectedId, requestedInstructor, requestedCourse]);
-  function download() { if (!result) return; const cell = (value: string | number) => { const text = String(value); return `"${(/^[\s\u0000-\u001f]*[=+@-]/.test(text) ? "'" : "") + text.replace(/"/g, '""')}"`; }; const rows = [["Instructor", "Curso", "Grupo", "Pregunta", "Versión", "Respondidas", "Distribución", "Comentarios"], ...result.courses.flatMap(course => course.questions.map(question => [result.instructor.name, course.courseName, course.school, question.text, question.version, question.answered, Object.entries(question.counts).map(([option, count]) => `${option}: ${count}`).join("; "), question.comments.join(" | ")]))]; const blob = new Blob(["\uFEFF" + rows.map(row => row.map(cell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }); const url = URL.createObjectURL(blob); const anchor = document.createElement("a"); anchor.href = url; anchor.download = "reporte-interno-instructor.csv"; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-
-  useEffect(() => { let active = true; setLoading(true); setError(null); void Promise.all([apiClient.get<Instructor[]>("/api/instructors"), surveyApi.sites(), apiClient.get<CqsOptions>("/api/instructors/cqs-options")]).then(async ([rows, siteRows, options]) => {
-    const courseIds = [...new Set(options.observations.flatMap(item => item.courseId && !item.instructorId ? [item.courseId] : []))];
-    for (const courseId of courseIds) { if (!active) return; await surveyApi.syncCourseCqsInstructors(courseId); }
-    if (courseIds.length) [rows, options] = await Promise.all([apiClient.get<Instructor[]>("/api/instructors"), apiClient.get<CqsOptions>("/api/instructors/cqs-options")]);
-    if (active) { setInstructors(rows); setSites(siteRows); setCqsOptions(options); if (requestedInstructor && rows.some(item => item.id === requestedInstructor && (!requestedCourse || item.courses.some(course => course.id === requestedCourse)))) setSelectedId(requestedInstructor); }
-  }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "No se pudo cargar el catálogo."); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [refresh, requestedInstructor, requestedCourse]);
-  useEffect(() => { let active = true; setCourses(null); setCourseId(""); if (courseSite) void surveyApi.courseEditions(`?${new URLSearchParams({ siteId: courseSite, page: String(page) })}`).then(value => { if (active) setCourses(value); }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "No se pudieron consultar los cursos."); }); return () => { active = false; }; }, [courseSite, page]);
-  async function link() { if (!selected || !courseId) return; setBusy(true); setError(null); try { await apiClient.post(`/api/instructors/${encodeURIComponent(selected.id)}/courses/${encodeURIComponent(courseId)}`, {}); setRefresh(value => value + 1); setCourseId(""); } catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo vincular el curso."); } finally { setBusy(false); } }
-  return <div className="space-y-4"><Label variant="title">{translateScreen("nav.instructors")}</Label><p className="text-sm">{translateScreen("interface.extra45")}</p>{error && <p role="alert" className="text-danger">{error}</p>}
-    <Card><h2 className="mb-3 font-semibold">{translateScreen("interface.extra49")}</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><SearchableFilter placeholder={translateScreen("reports.all")} label={translateScreen("users.table.name")} value={search} options={[{ value: "", label: translateScreen("reports.all") }, ...names.map(value => ({ value, label: value }))]} onChange={value => { setSearch(value); setSelectedId(""); }} /><SearchableFilter placeholder={translateScreen("reports.all")} label={translateScreen("reports.site")} value={filterSite} options={[{ value: "", label: translateScreen("reports.all") }, ...sites.filter(site => cqsOptions.observations.some(item => item.siteId === site.id)).map(site => ({ value: site.id, label: site.name }))]} onChange={value => { setFilterSite(value); setSelectedId(""); }} /><SearchableFilter placeholder={translateScreen("reports.all")} label={translateScreen("interface.extra50")} value={filterCourse} options={[{ value: "", label: translateScreen("reports.all") }, ...groups.map(value => ({ value, label: value }))]} onChange={value => { setFilterCourse(value); setSelectedId(""); }} /><SearchableFilter placeholder={translateScreen("reports.all")} label={translateScreen("instructors.cqsInstrument")} value={filterInstrument} options={[{ value: "", label: translateScreen("reports.all") }, ...cqsOptions.instruments.map(item => ({ value: item.id, label: item.name }))]} onChange={value => { setFilterInstrument(value); setSelectedId(""); }} /><TextField type="date" label={translateScreen("interface.extra63")} value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setSelectedId(""); }} /><TextField type="date" label={translateScreen("interface.extra64")} value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setSelectedId(""); }} /></div>{loading ? <Skeleton /> : <Table rows={displayRows} keyExtractor={item => item.key} emptyText={translateScreen("interface.extra51")} pageSize={10} columns={[{ key: "name", header: "Instructor" }, { key: "sites", header: translateScreen("nav.sites"), render: item => item.sites.join(", ") }, { key: "courses", header: translateScreen("nav.courses"), render: item => item.groups.length }, { key: "view", header: "", render: item => item.instructorId ? <Button variant="secondary" size="sm" onClick={() => { setSelectedId(item.instructorId!); setCourseSite(""); setPage(1); }}>{translateScreen("interface.extra52")}</Button> : <span className="text-sm text-gray-500">{translateScreen(item.courseAssigned ? "instructors.awaitingIdentity" : "instructors.awaitingCourse")}</span> }]} />}</Card>
-    {selected && <Card><h2 className="font-semibold">Cursos de {selected.name}</h2><Table rows={selected.courses} keyExtractor={course => course.id} emptyText={translateScreen("interface.extra53")} pageSize={10} columns={[{ key: "name", header: translateScreen("courses.screen34") }, { key: "school", header: translateScreen("interface.extra54") }]} />{admin && <div className="mt-4 space-y-3"><h3 className="font-semibold">{translateScreen("interface.extra55")}</h3><Dropdown label={translateScreen("reports.site")} value={courseSite} options={[{ value: "", label: translateScreen("screens.33") }, ...selected.sites.map(site => ({ value: site.id, label: site.name }))]} onChange={value => { setCourseSite(value); setPage(1); }} />{courseSite && !courses && <Skeleton lines={2} />}{courses && <><Dropdown label={translateScreen("courses.screen34")} value={courseId} options={[{ value: "", label: translateScreen("interface.extra8") }, ...courses.rows.map(course => ({ value: course.id, label: `${course.name} · ${course.school}` }))]} onChange={setCourseId} /><Pagination meta={{ page: courses.page, pageSize: 25, total: courses.total, totalPages: courses.totalPages }} onPageChange={setPage} /><Button loading={busy} disabled={!courseId} onClick={() => void link()}>{translateScreen("interface.extra56")}</Button></>}</div>}</Card>}
-    {selected && <Card><h2 className="font-semibold">Resultados de calidad de {selected.name}</h2><p className="my-2 text-sm">Solo se incluyen nombres confirmados en respuestas CQS vinculadas. Las distribuciones no constituyen un puntaje global.</p>
-      {admin && <div className="my-3 space-y-2"><Dropdown label={translateScreen("interface.extra57")} value={reviewCourse} options={[{ value: "", label: translateScreen("interface.extra58") }, ...selected.courses.map(course => ({ value: course.id, label: `${course.name} · ${course.school}` }))]} onChange={setReviewCourse} />{reviewCourse && !candidates && <Skeleton lines={2} />}{candidates && <><p className="text-sm">Respuestas de calidad con contexto o identificación por revisar: {candidates.needsReview}.</p><Table rows={candidates.candidates} keyExtractor={item => item.name} emptyText={translateScreen("interface.extra59")} columns={[{ key: "name", header: translateScreen("interface.extra60") }, { key: "responses", header: "Respuestas" }, { key: "match", header: translateScreen("interface.extra61"), render: item => item.instructorId === selected.id ? "Confirmada" : item.instructorId ? "Asignada a otro instructor" : item.exact ? "Nombre igual; requiere confirmación" : "Requiere revisión" }, { key: "confirm", header: "", render: item => <Button size="sm" variant="secondary" disabled={busy || (!!item.instructorId && item.instructorId !== selected.id)} onClick={() => { const remove = item.instructorId === selected.id; if (window.confirm(remove ? `¿Retirar la confirmación de ${item.name} en este curso?` : `¿Confirmas que ${item.name} corresponde a ${selected.name} en este curso?`)) void confirmName(item.name, remove); }}>{item.instructorId === selected.id ? "Retirar confirmación" : "Confirmar"}</Button> }]} /></>}</div>}
-      <div className="grid gap-3 sm:grid-cols-3"><Dropdown label={translateScreen("interface.extra62")} value={participantType} options={[{ value: "", label: translateScreen("reports.all") }, { value: "Student", label: "Student" }, { value: "Teacher", label: "Teacher" }, { value: "Chaperone", label: "Chaperone" }]} onChange={setParticipantType} /></div><Button className="mt-3" loading={busy} onClick={() => void loadResults()}>{translateScreen("interface.extra65")}</Button>
-      {result && <div className="mt-4 space-y-4"><div className="flex items-center justify-between"><h3 className="font-semibold">{translateScreen("interface.extra66")}</h3><Button variant="secondary" size="sm" onClick={download}>{translateScreen("settings.categories.download")}</Button></div>{!result.commentsAvailable && <p className="text-sm">{translateScreen("interface.extra67")}</p>}{!result.courses.length && <p>{translateScreen("interface.extra68")}</p>}{result.courses.map(course => <section key={course.courseId} className="space-y-2 rounded border p-3"><h4 className="font-semibold">{course.courseName} · {course.school}</h4><p className="text-sm">Respuestas: {course.responses} · Por revisar: {course.needsReview}</p><Table rows={course.questions} keyExtractor={row => row.id} emptyText={translateScreen("interface.extra69")} columns={[{ key: "text", header: translateScreen("jotformCatalog.question") }, { key: "version", header: translateScreen("reportAssignments.table.version") }, { key: "answered", header: translateScreen("interface.extra70") }, { key: "proposal", header: translateScreen("screens.8"), render: row => row.proposal ? `${row.proposal.percentage === null ? "Sin respuestas" : `${Math.ceil(row.proposal.percentage * 100) / 100}%`} · ${row.proposal.favorable}/${row.proposal.total} · Pendiente de aprobación` : "No disponible" }, { key: "distribution", header: translateScreen("interface.extra71"), render: row => row.type === "OPEN_TEXT" ? row.comments.join(" · ") || "Sin comentarios visibles" : Object.entries(row.counts).map(([option, count]) => `${option}: ${count}`).join(" · ") || "Sin respuestas válidas" }]} /></section>)}</div>}
-    </Card>}
+  const selected = instructors.find(item => item.id === instructorId);
+  const query = new URLSearchParams({ ...(filterSite ? { siteId: filterSite } : {}), ...(filterInstrument ? { formId: filterInstrument } : {}), ...(filterCourse ? { group: filterCourse } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) });
+  const filters = query.toString();
+  const unresolved = observations.filter(item => !item.instructorId || !item.courseId).length;
+  useEffect(() => {
+    const legacy = params.get("instructorId");
+    if (legacy && !instructorId) { const next = new URLSearchParams(params); next.delete("instructorId"); navigate(`/instructors/${encodeURIComponent(legacy)}?${next}`, { replace: true }); }
+  }, [instructorId, navigate, params]);
+  useEffect(() => {
+    let active = true; setLoading(true); setError(null);
+    void Promise.all([apiClient.get<Instructor[]>("/api/instructors"), surveyApi.sites(), apiClient.get<CqsOptions>("/api/instructors/cqs-options")]).then(async ([people, siteRows, options]) => {
+      const courseIds = [...new Set(options.observations.flatMap(item => item.courseId && !item.instructorId ? [item.courseId] : []))];
+      for (const courseId of courseIds) { if (!active) return; await surveyApi.syncCourseCqsInstructors(courseId); }
+      if (courseIds.length) [people, options] = await Promise.all([apiClient.get<Instructor[]>("/api/instructors"), apiClient.get<CqsOptions>("/api/instructors/cqs-options")]);
+      if (active) { setInstructors(people); setSites(siteRows); setCqsOptions(options); }
+    }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : t("instructors.loadError")); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const seasonIds = [...new Set(observations.flatMap(item => item.instructorId && item.courseId ? [item.instructorId] : []))].sort();
+  const idsKey = seasonIds.join(",");
+  useEffect(() => {
+    if (loading || (!instructorId && !season)) { setResults([]); return; }
+    let active = true; setResultsLoading(true); setError(null); setResults([]); setSelectedCourse(requestedCourse);
+    const ids = instructorId ? [instructorId] : seasonIds;
+    void (async () => {
+      const found: InstructorResults[] = [];
+      for (let i = 0; i < ids.length; i += 5) {
+        const batch = await Promise.all(ids.slice(i, i + 5).map(id => apiClient.get<InstructorResults>(`/api/instructors/${encodeURIComponent(id)}/cqs-results?${filters}`)));
+        if (!active) return;
+        found.push(...batch);
+      }
+      if (active) setResults(found.sort((a, b) => a.instructor.name.localeCompare(b.instructor.name)));
+    })().catch(reason => { if (active) setError(reason instanceof Error ? reason.message : t("instructors.reportError")); }).finally(() => { if (active) setResultsLoading(false); });
+    return () => { active = false; };
+  }, [instructorId, season, loading, idsKey, filters, requestedCourse]);
+  if (instructorId || season) {
+    const result = results[0];
+    const courses = result ? instructorCoursesWithData(result) : [];
+    const chosen = result && courses.find(course => course.courseId === selectedCourse);
+    const display = result && chosen ? [{ ...result, courses: [chosen] }] : [];
+    const range = [from, to].filter(Boolean).join(" – ");
+    return <div className="space-y-5"><Link className="inline-flex items-center gap-1 text-primary underline" to={`/instructors${filters ? `?${filters}` : ""}`}>← {t("instructors.back")}</Link>
+      <Label variant="title">{season ? t("instructors.seasonReport") : selected?.name ?? result?.instructor.name ?? t("nav.instructors")}</Label>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      {(loading || resultsLoading) && <Skeleton />}
+      {!loading && !resultsLoading && !error && (season ? <>
+        {unresolved > 0 && <p className="rounded bg-amber-50 p-3 text-sm">{t("instructors.unresolvedNotice")}</p>}
+        <InstructorReport results={results} title={t("instructors.seasonReport")} {...(range ? { subtitle: range } : {})} filename={["reporte_instructores", from, to].filter(Boolean).join("_")} />
+      </> : <><Card><h2 className="mb-3 font-semibold">{t("instructors.coursesWithData")}</h2><Table rows={courses} keyExtractor={course => course.courseId} emptyText={t("instructors.noResults")} pageSize={10} columns={[
+        { key: "courseName", header: t("courses.screen34") }, { key: "school", header: t("interface.extra54") },
+        { key: "responses", header: t("instructors.responses") }, { key: "view", header: "", render: course => <Button variant="secondary" size="sm" onClick={() => setSelectedCourse(course.courseId)}>{t("instructors.viewResults")}</Button> },
+      ]} /></Card>
+      {chosen && <InstructorReport results={display} title={t("instructors.individualReport")} subtitle={`${chosen.courseName} · ${chosen.school}`} filename={`${result!.instructor.name}_${chosen.school}`} />}</>)}
+    </div>;
+  }
+  return <div className="space-y-4"><Label variant="title">{t("nav.instructors")}</Label><p className="text-sm">{t("interface.extra45")}</p>{error && <p role="alert" className="text-danger">{error}</p>}
+    <Card><h2 className="mb-3 font-semibold">{t("interface.extra49")}</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <SearchableFilter placeholder={t("reports.all")} label={t("users.table.name")} value={search} options={[{ value: "", label: t("reports.all") }, ...names.map(value => ({ value, label: value }))]} onChange={setSearch} />
+      <SearchableFilter placeholder={t("reports.all")} label={t("reports.site")} value={filterSite} options={[{ value: "", label: t("reports.all") }, ...sites.filter(site => cqsOptions.observations.some(item => item.siteId === site.id)).map(site => ({ value: site.id, label: site.name }))]} onChange={setFilterSite} />
+      <SearchableFilter placeholder={t("reports.all")} label={t("interface.extra50")} value={filterCourse} options={[{ value: "", label: t("reports.all") }, ...groups.map(value => ({ value, label: value }))]} onChange={setFilterCourse} />
+      <SearchableFilter placeholder={t("reports.all")} label={t("instructors.cqsInstrument")} value={filterInstrument} options={[{ value: "", label: t("reports.all") }, ...cqsOptions.instruments.map(item => ({ value: item.id, label: item.name }))]} onChange={setFilterInstrument} />
+      <TextField type="date" label={t("interface.extra63")} value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /><TextField type="date" label={t("interface.extra64")} value={to} min={from || undefined} onChange={event => setTo(event.target.value)} />
+    </div><div className="my-4"><Button disabled={loading || !seasonIds.length || !!(from && to && from > to)} onClick={() => { const next = new URLSearchParams(filters); next.set("view", "season"); navigate(`/instructors?${next}`); }}>{t("instructors.createSeasonReport")}</Button></div>
+    {loading ? <Skeleton /> : <Table rows={displayRows} keyExtractor={item => item.key} emptyText={t("interface.extra51")} pageSize={10} columns={[{ key: "name", header: "Instructor" }, { key: "sites", header: t("nav.sites"), render: item => item.sites.join(", ") }, { key: "courses", header: t("nav.courses"), render: item => item.groups.length }, { key: "view", header: "", render: item => item.instructorId ? <Button variant="secondary" size="sm" onClick={() => navigate(`/instructors/${encodeURIComponent(item.instructorId!)}${filters ? `?${filters}` : ""}`)}>{t("interface.extra52")}</Button> : <span className="text-sm text-gray-500">{t(item.courseAssigned ? "instructors.awaitingIdentity" : "instructors.awaitingCourse")}</span> }]} />}</Card>
   </div>;
 }

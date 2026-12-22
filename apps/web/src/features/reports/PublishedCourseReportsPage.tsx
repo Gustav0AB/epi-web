@@ -111,7 +111,7 @@ export function PublishedCourseReportsPage() {
             notice={`Publicado · Aprendizaje · versión ${selected.version}`}
           />
         ) : (
-          <Card><ReportRenderer template={selected.snapshot.document.template} data={selected.snapshot.document.data} mode="interactive" /></Card>
+          <ReportRenderer template={selected.snapshot.document.template} data={selected.snapshot.document.data} mode="immersive" />
         )}
       </>}
     </div>

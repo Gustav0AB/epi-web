@@ -19,6 +19,7 @@ import {
 import type { ChartBlock } from "../templates/types";
 import { exportChartAsPng, exportChartAsSvg } from "../lib/chart-export";
 import { useI18n } from "../../../lib/i18n";
+import { WrappedVerticalTick, verticalAxisHeight } from "./ChartAxisLabels";
 
 const PIE_COLORS = [brandColors.blue, brandColors.orange, brandColors.darkTurquoise, brandColors.red, brandColors.purple, brandColors.gold];
 const INK = brandColors.gray;
@@ -53,6 +54,7 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
   const containerRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   const filename = block.id;
+  const barHeight = verticalAxisHeight(data.map(row => String(row[block.xKey] ?? "")), block.height ?? 300);
 
   useEffect(() => {
     const node = containerRef.current;
@@ -80,16 +82,16 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
       {block.description && <p className="mb-2 text-xs text-gray-500">{block.description}</p>}
 
       <div ref={containerRef}>
-        <ResponsiveContainer width="100%" height={block.height ?? 300}>
+        <ResponsiveContainer width="100%" height={block.chartType === "bar" ? barHeight : block.height ?? 300}>
           {block.chartType === "bar" ? (
-            <BarChart data={data} margin={{ right: 16 }}>
-              <CartesianGrid vertical={false} stroke="#eceae4" />
-              <XAxis dataKey={block.xKey} tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
-              <YAxis tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
+            <BarChart data={data} layout="vertical" margin={{ right: 16 }}>
+              <CartesianGrid horizontal={false} stroke="#eceae4" />
+              <XAxis type="number" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
+              <YAxis type="category" dataKey={block.xKey} width={150} interval={0} tick={<WrappedVerticalTick />} tickLine={false} axisLine={false} />
               <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
               <Legend />
               {block.series.map((s) => (
-                <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900}>{barColors?.length ? data.map((_, index) => <Cell key={index} fill={barColors[index % barColors.length] ?? s.color} />) : null}</Bar>
+                <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[0, 4, 4, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900}>{barColors?.length ? data.map((_, index) => <Cell key={index} fill={barColors[index % barColors.length] ?? s.color} />) : null}</Bar>
               ))}
             </BarChart>
           ) : block.chartType === "line" ? (
