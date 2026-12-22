@@ -449,7 +449,7 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
     throw fail("El rango incluye parcialmente un curso publicado. Amplía las fechas para incluir todas sus aplicaciones.", 400);
   }
   try {
-    return aggregatePublishedCourses(matching.map(row => publicationDto(row).snapshot.result));
+    return { ...aggregatePublishedCourses(matching.map(row => publicationDto(row).snapshot.result)), courseDates: matching.length === 1 ? matching[0]!.course.applications.map(app => app.date) : [] };
   } catch (error) {
     throw fail(error instanceof Error ? error.message : "No se pudo calcular el reporte", 400);
   }
@@ -458,7 +458,7 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
 export async function internalCourseReport(input: unknown, userId: string) {
   const { courseIds } = z.object({ courseIds: z.array(z.string().uuid()).min(1).max(50).refine(ids => new Set(ids).size === ids.length, "No repitas cursos") }).parse(input);
   const { scope } = await access(userId);
-  const courses = await prisma.courseEdition.findMany({ where: { ...courseWhere(scope), id: { in: courseIds }, status: { in: ["REVIEWED", "COMPLETED"] } }, select: { id: true, name: true, school: true } });
+  const courses = await prisma.courseEdition.findMany({ where: { ...courseWhere(scope), id: { in: courseIds }, status: { in: ["REVIEWED", "COMPLETED"] } }, select: { id: true, name: true, school: true, applications: { where: { definition: { instrumentKind: "LEARNING" }, moment: { in: ["PRE", "POST"] } }, select: { date: true } } } });
   if (courses.length !== courseIds.length) throw fail("Uno o más cursos no están revisados o no están disponibles en tu alcance", 403);
   const results: CourseResultsDto[] = [];
   for (const id of courseIds) results.push(await courseResults(id, {}, userId));
@@ -466,7 +466,7 @@ export async function internalCourseReport(input: unknown, userId: string) {
   try { report = aggregatePublishedCourses(results); }
   catch (error) { throw fail(error instanceof Error ? error.message : "No se pudieron combinar los cursos"); }
   report.template = { ...report.template, blocks: report.template.blocks.map(block => block.id === "course-review-context" ? { ...block, title: "Consulta interna", content: `Consulta temporal de ${courses.length} cursos revisados. No es una publicación.\nCursos: ${courses.map(course => `${course.name} (${course.school})`).join(", ")}\nEnvíos Pre: ${results.reduce((sum, result) => sum + result.preReceipts, 0)}; Post: ${results.reduce((sum, result) => sum + result.postReceipts, 0)}.` } : block) };
-  return { ...report, courses: courses.map(course => ({ id: course.id, name: course.name, school: course.school })) };
+  return { ...report, courses: courses.map(course => ({ id: course.id, name: course.name, school: course.school, dates: course.applications.map(application => application.date) })) };
 }
 
 export async function homeSummary(userId: string) {
@@ -489,9 +489,9 @@ export async function listPublishedCourseReports(input: unknown, userId: string)
   return { rows: rows.map(({ course, ...row }) => ({ ...row, createdAt: row.createdAt.toISOString(), siteId: course.siteId })), page: query.page, total, totalPages: Math.ceil(total / 25) };
 }
 export async function publishedCourseReport(id: string, userId: string) {
-  const { scope } = await access(userId); const row = await prisma.courseEditionPublication.findFirst({ where: { id, ...publicationWhere(scope) }, include: publicationInclude });
+  const { scope } = await access(userId); const row = await prisma.courseEditionPublication.findFirst({ where: { id, ...publicationWhere(scope) }, include: { course: { select: { siteId: true, applications: { where: { definition: { instrumentKind: "LEARNING" }, moment: { in: ["PRE", "POST"] } }, select: { date: true } } } } } });
   if (!row) throw fail("Publicación no disponible en tu alcance", 404);
-  return publicationDto(row);
+  return { ...publicationDto(row), courseDates: [...new Set(row.course.applications.map(application => application.date))].sort() };
 }
 export async function courseReportHistory(courseId: string, input: unknown, userId: string) {
   const query = CourseListQuerySchema.parse(input); const { scope } = await access(userId); await readCourse(courseId, scope);

@@ -1,6 +1,7 @@
 import { Document, Image, Page, pdf } from "@react-pdf/renderer";
 import { toPng } from "html-to-image";
 import { downloadBlob } from "./chart-export";
+import { safeReportFilename } from "./report-filename";
 
 type CapturedPage = { image: string; width: number; height: number };
 const A4_WIDTH = 595.28;
@@ -38,12 +39,14 @@ export async function captureCourseReportPages(root: HTMLElement): Promise<Captu
   return pages;
 }
 
-export async function downloadVisualCoursePdf(root: HTMLElement, title: string): Promise<void> {
+export async function downloadVisualCoursePdf(root: HTMLElement, title: string, filename?: string): Promise<void> {
   const pages = await captureCourseReportPages(root);
   const blob = await pdf(<Document title={title}>{pages.map((page, index) => {
-    const scale = Math.min(A4_WIDTH / page.width, A4_HEIGHT / page.height);
-    return <Page key={index} size="A4" style={{ padding: 0, backgroundColor: "#ffffff", alignItems: "center" }}><Image src={page.image} style={{ width: page.width * scale, height: page.height * scale }} /></Page>;
+    // Fit the full width and grow the page if the content is taller than A4.
+    // Scaling to fit A4 height would shrink the page and leave white side borders.
+    const imageHeight = page.height * A4_WIDTH / page.width;
+    const pageHeight = Math.max(A4_HEIGHT, imageHeight);
+    return <Page key={index} size={[A4_WIDTH, pageHeight]} wrap={false} style={{ padding: 0, backgroundColor: "#ffffff" }}><Image src={page.image} style={{ width: A4_WIDTH, height: imageHeight }} /></Page>;
   })}</Document>).toBlob();
-  const slug = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "reporte";
-  downloadBlob(blob, `${slug}.pdf`);
+  downloadBlob(blob, `${safeReportFilename(filename || title)}.pdf`);
 }

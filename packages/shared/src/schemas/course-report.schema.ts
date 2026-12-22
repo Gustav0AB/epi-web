@@ -11,5 +11,5 @@ export const COURSE_REPORT_DRAFT_NOTICE = "BORRADOR DE REVISIÓN — NO PUBLICAD
 
 export const PublishCourseEditionSchema = z.object({ categories: CourseCategoriesSchema.optional(), expectedRevision: z.number().int().min(0), expectedVersion: z.number().int().min(0) }).strict();
 export type CourseReportPublicationSummary = { id: string; courseId: string; version: number; createdAt: string; name: string; school: string; siteId: string };
-export type CourseReportPublication = CourseReportPublicationSummary & { snapshot: { schemaVersion: 1; component: "learning"; result: import("./course-results.schema.js").CourseResultsDto; draft: CourseReportDraft; document: { template: import("../report-templates/types.js").ReportDocumentTemplate; data: import("../report-templates/types.js").ReportData } } };
+export type CourseReportPublication = CourseReportPublicationSummary & { courseDates?: string[]; snapshot: { schemaVersion: 1; component: "learning"; result: import("./course-results.schema.js").CourseResultsDto; draft: CourseReportDraft; document: { template: import("../report-templates/types.js").ReportDocumentTemplate; data: import("../report-templates/types.js").ReportData } } };
 export type CourseReportPublicationsPage = { rows: CourseReportPublicationSummary[]; page: number; total: number; totalPages: number };

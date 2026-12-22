@@ -14,6 +14,7 @@ type DocumentReportPageProps = {
   data: ReportData;
   appliedFilters: AppliedFilter[];
   notice?: string;
+  filename?: string;
 };
 
 // Vista "documento oficial": mismo ReportRenderer que la vista interactiva,
@@ -21,7 +22,7 @@ type DocumentReportPageProps = {
 // @react-pdf/renderer (lib/document-pdf.tsx) — no window.print(): el donante
 // se lleva un documento con el formato institucional, no una captura de la
 // pantalla.
-export function ReportPdfDownload({ template, data, appliedFilters, notice }: DocumentReportPageProps) {
+export function ReportPdfDownload({ template, data, appliedFilters, notice, filename }: DocumentReportPageProps) {
   const { t, lang } = useI18n();
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +37,7 @@ export function ReportPdfDownload({ template, data, appliedFilters, notice }: Do
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         if (!captureRef.current) throw new Error(t("documentReport.captureError"));
         const { downloadVisualCoursePdf } = await import("./lib/visual-course-pdf");
-        await downloadVisualCoursePdf(captureRef.current, template.title);
+        await downloadVisualCoursePdf(captureRef.current, template.title, filename);
       } else {
         const { downloadDocumentPdf } = await import("./lib/document-pdf");
         const localized = localizeCoursePdf(template, data, t);

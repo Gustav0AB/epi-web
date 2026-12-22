@@ -9,6 +9,7 @@ import { useAuthStore } from "../../store/auth.store";
 import { surveyApi } from "../surveys/api";
 import { ReportRenderer } from "./components/ReportRenderer";
 import { DocumentReportPage } from "./DocumentReportPage";
+import { courseReportFilename } from "./lib/report-filename";
 
 export function PublishedCourseReportsPage() {
   const { t: translateScreen } = useScreenTranslations();
@@ -100,6 +101,7 @@ export function PublishedCourseReportsPage() {
           <DocumentReportPage
             template={selected.snapshot.document.template}
             data={selected.snapshot.document.data}
+            filename={courseReportFilename(selected.courseDates ?? [], selected.school)}
             appliedFilters={[
               { label: translateScreen("courses.screen34"), value: selected.name },
               { label: translateScreen("surveyGroups.detectedSchool"), value: selected.school },

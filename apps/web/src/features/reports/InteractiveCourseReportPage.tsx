@@ -7,6 +7,7 @@ import { Card, DatePicker, Dropdown } from "@epi/ui";
 import { surveyApi, type PublishedReportFilterOptions } from "../surveys/api";
 import { ReportPdfDownload } from "./DocumentReportPage";
 import { ReportRenderer } from "./components/ReportRenderer";
+import { courseReportFilename, safeReportFilename } from "./lib/report-filename";
 
 const emptyReport: ReportData = { kpis: {}, series: {}, tables: {}, texts: {} };
 const reportPath = (id: string) => id ? `/interactive-reports/${encodeURIComponent(id)}` : "/interactive-reports";
@@ -93,7 +94,7 @@ export function InteractiveCourseReportPage() {
         {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
       </Card>
       <>
-        {(selected || combined) && <div className="flex justify-end"><ReportPdfDownload template={reportTemplate} data={reportData} appliedFilters={selected ? [{ label: translateScreen("courses.screen34"), value: selected.name }, { label: translateScreen("surveyGroups.detectedSchool"), value: selected.school }] : [{ label: "Desde", value: from }, { label: translateScreen("surveys.filter.to"), value: to }]} /></div>}
+        {(selected || combined) && <div className="flex justify-end"><ReportPdfDownload template={reportTemplate} data={reportData} filename={selected ? courseReportFilename(selected.courseDates ?? [], selected.school) : combined?.courseCount === 1 ? courseReportFilename(combined.courseDates, reportTemplate.subtitle ?? "") : safeReportFilename([from, to, translateScreen("report.seasonTitle")].filter(Boolean).join("_"))} appliedFilters={selected ? [{ label: translateScreen("courses.screen34"), value: selected.name }, { label: translateScreen("surveyGroups.detectedSchool"), value: selected.school }] : [{ label: "Desde", value: from }, { label: translateScreen("surveys.filter.to"), value: to }]} /></div>}
         <ReportRenderer key={selected?.id ?? (combined ? aggregateKey : "empty")} template={reportTemplate} data={reportData} mode="interactive" />
       </>
     </div>
