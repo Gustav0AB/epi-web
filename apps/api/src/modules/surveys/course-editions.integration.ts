@@ -3,7 +3,7 @@ import { createApp } from "../../app.js";
 import { env } from "../../config/env.js";
 import assert from "node:assert/strict";
 import { prisma } from "../../db/prisma.js";
-import { homeSummary, confirmCourseSelection, setCourseMainSchool, courseResults, groupMigratedCourseResponse, splitCourseApplication, createCourseEdition, courseEditionDetail, courseResponseCandidates, courseOptions, listCourseEditions, setCourseInstrument, courseComplementResults, setCourseMembership } from "./course-editions.service.js";
+import { pendingCourseCqs, attachPendingCourseCqs, homeSummary, confirmCourseSelection, setCourseMainSchool, courseResults, groupMigratedCourseResponse, splitCourseApplication, createCourseEdition, courseEditionDetail, courseResponseCandidates, courseOptions, listCourseEditions, setCourseInstrument, courseComplementResults, setCourseMembership } from "./course-editions.service.js";
 import { migrateAssistantResponses } from "./assistant-migration.service.js";
 import { jotformClient } from "./jotform-client.js";
 import { surveysService, groupSearch, courseDetail, setSubmissionContext, setSubmissionExclusion, setSubmissionMoment } from "./surveys.service.js";
@@ -366,5 +366,25 @@ try {
  assert.ok(fixedRows.every(row => row.reviewActivity === "Visita" && row.courseMembership?.application.courseId === fixed.courseId));
  assert.ok(fixedRows.some(row => row.courseMembership?.application.date === "2027-04-04"));
  assert.ok(await prisma.auditLog.count({ where: { targetId: fixed.courseId, action: "COURSE_CONFIRM" } }));
+ // Several manually selected CQS groups attach together or not at all.
+ const batchCourse = await prisma.courseEdition.create({ data: { siteId: site.id, primaryDefinitionId: learning.id, name: "Manual CQS", school: "Escuela E4", activity: "Visita", status: "REVIEWED", createdBy: admin.id } });
+ const batchOne = await response("manual-cqs-1", cqs.id, "CQS", "21");
+ const batchTwo = await response("manual-cqs-2", cqs.id, "CQS", "22");
+ const cqsSecond = await prisma.surveyDefinition.create({ data: { siteId: site.id, jotformFormId: "courses-cqs-second", instrumentKind: "CQS", instrumentName: "CQS segundo", activityName: "Visita", programName: "EPI", configurationVersion: 4 } });
+ const batchThree = await response("manual-cqs-3", cqsSecond.id, "CQS", "23");
+ const batchPending = await pendingCourseCqs(batchCourse.id, admin.id);
+ const chosen = batchPending.groups.filter(group => ["2026-11-21", "2026-11-22", "2026-11-23"].includes(group.date));
+ assert.equal(chosen.length, 3);
+ const batchInput = { expectedRevision: batchPending.revision, groups: chosen.map(group => ({ groupId: group.id, signature: group.signature, expectedCount: group.count })) };
+ await assert.rejects(() => attachPendingCourseCqs(batchCourse.id, batchInput, scoped.id), { statusCode: 404 });
+ await assert.rejects(() => attachPendingCourseCqs(batchCourse.id, { ...batchInput, groups: [batchInput.groups[0]!, { ...batchInput.groups[1]!, signature: "0".repeat(64) }, batchInput.groups[2]!] }, admin.id), { statusCode: 409 });
+ assert.equal((await prisma.courseEdition.findUniqueOrThrow({ where: { id: batchCourse.id } })).revision, batchPending.revision);
+ assert.equal(await prisma.courseMembership.count({ where: { submissionId: { in: [batchOne.id, batchTwo.id, batchThree.id] } } }), 0);
+ const batchLinked = await attachPendingCourseCqs(batchCourse.id, batchInput, admin.id);
+ assert.equal(batchLinked.count, 3); assert.equal(batchLinked.revision, batchPending.revision + 1);
+ assert.equal(await prisma.courseMembership.count({ where: { submissionId: { in: [batchOne.id, batchTwo.id, batchThree.id] }, application: { courseId: batchCourse.id } } }), 3);
+ assert.equal(await prisma.courseComplement.count({ where: { courseId: batchCourse.id, definitionId: { in: [cqs.id, cqsSecond.id] } } }), 2);
+ assert.equal(await prisma.auditLog.count({ where: { targetId: batchCourse.id, action: "COURSE_CQS_GROUP_LINK" } }), 3);
+ await assert.rejects(() => attachPendingCourseCqs(batchCourse.id, batchInput, admin.id), { statusCode: 409 });
  console.log("course editions integration passed: explicit dates, complementary subsets, scoped access, atomic revisions, audit and reversible links");
 } finally { await prisma.$disconnect(); }

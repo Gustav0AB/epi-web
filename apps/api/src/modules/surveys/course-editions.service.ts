@@ -192,24 +192,36 @@ export async function pendingCourseCqs(id: string, userId: string) {
   return { revision: course.revision, groups: groups.map(({ responses, ...group }) => ({ ...group, count: responses.length, signature: cqsGroupSignature(responses) })) };
 }
 export async function attachPendingCourseCqs(id: string, input: unknown, userId: string) {
-  const data = z.object({ groupId: z.string().regex(/^[a-f0-9]{64}$/), signature: z.string().regex(/^[a-f0-9]{64}$/), expectedRevision: z.number().int().nonnegative(), expectedCount: z.number().int().positive().max(5000) }).strict().parse(input);
+  const selectedGroup = z.object({ groupId: z.string().regex(/^[a-f0-9]{64}$/), signature: z.string().regex(/^[a-f0-9]{64}$/), expectedCount: z.number().int().positive().max(5000) }).strict();
+  const data = z.union([
+    selectedGroup.extend({ expectedRevision: z.number().int().nonnegative() }).strict().transform(({ expectedRevision, ...group }) => ({ expectedRevision, groups: [group] })),
+    z.object({ expectedRevision: z.number().int().nonnegative(), groups: z.array(selectedGroup).min(1).max(100).refine(groups => new Set(groups.map(group => group.groupId)).size === groups.length, "No repitas grupos").refine(groups => groups.reduce((sum, group) => sum + group.expectedCount, 0) <= 5000, "Máximo 5,000 respuestas por selección") }).strict(),
+  ]).parse(input);
   const { actor, scope } = await access(userId);
   return prisma.$transaction(async tx => {
     const course = await readCourse(id, scope, tx); await lockCourse(course, data.expectedRevision, tx, scope);
-    const group = (await pendingCqsGroups(course, scope, tx)).find(item => item.id === data.groupId);
-    if (!group || group.responses.length !== data.expectedCount || cqsGroupSignature(group.responses) !== data.signature) throw fail("Las respuestas cambiaron; recarga la lista antes de confirmar", 409);
-    const key = { courseId: id, definitionId: group.definitionId };
-    await tx.courseComplement.upsert({ where: { courseId_definitionId: key }, create: { ...key, createdBy: actor.id }, update: {} });
-    const contextKey = createHash("sha256").update(JSON.stringify([group.definitionId, group.date, "CQS"])).digest("hex");
-    const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: id, contextKey } }, create: { courseId: id, definitionId: group.definitionId, contextKey, date: group.date, moment: "CQS" }, update: {} });
-    for (const row of group.responses) {
-      const updated = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.revision, courseMembership: null, reviewExcluded: false, isDuplicate: false }, data: { contextRevision: { increment: 1 }, reviewSchool: course.school || null, reviewActivity: course.activity, reviewDate: group.date, reviewedBy: actor.id, reviewedAt: new Date() } });
-      if (!updated.count) throw fail("Una respuesta cambió o ya fue asignada; recarga antes de confirmar", 409);
-      await tx.courseMembership.create({ data: { submissionId: row.id, applicationId: application.id, contextRevision: row.revision + 1, createdBy: actor.id } });
-      await groupMigratedCqsInstructors(tx, row.remoteId);
+    const pending = await pendingCqsGroups(course, scope, tx);
+    const groups = data.groups.map(selected => {
+      const group = pending.find(item => item.id === selected.groupId);
+      if (!group || group.responses.length !== selected.expectedCount || cqsGroupSignature(group.responses) !== selected.signature) throw fail("Las respuestas cambiaron; recarga la lista antes de confirmar", 409);
+      return group;
+    });
+    const responseIds = groups.flatMap(group => group.responses.map(row => row.id));
+    if (new Set(responseIds).size !== responseIds.length) throw fail("Una respuesta aparece en más de un grupo", 409);
+    for (const group of groups) {
+      const key = { courseId: id, definitionId: group.definitionId };
+      await tx.courseComplement.upsert({ where: { courseId_definitionId: key }, create: { ...key, createdBy: actor.id }, update: {} });
+      const contextKey = createHash("sha256").update(JSON.stringify([group.definitionId, group.date, "CQS"])).digest("hex");
+      const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: id, contextKey } }, create: { courseId: id, definitionId: group.definitionId, contextKey, date: group.date, moment: "CQS" }, update: {} });
+      for (const row of group.responses) {
+        const updated = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.revision, courseMembership: null, reviewExcluded: false, isDuplicate: false }, data: { contextRevision: { increment: 1 }, reviewSchool: course.school || null, reviewActivity: course.activity, reviewDate: group.date, reviewedBy: actor.id, reviewedAt: new Date() } });
+        if (!updated.count) throw fail("Una respuesta cambió o ya fue asignada; recarga antes de confirmar", 409);
+        await tx.courseMembership.create({ data: { submissionId: row.id, applicationId: application.id, contextRevision: row.revision + 1, createdBy: actor.id } });
+        await groupMigratedCqsInstructors(tx, row.remoteId);
+      }
+      await audit(tx, actor, "COURSE_CQS_GROUP_LINK", id, { definitionId: group.definitionId, originalGroup: group.group, date: group.date, responseIds: group.responses.map(row => row.id), revision: data.expectedRevision + 1 });
     }
-    await audit(tx, actor, "COURSE_CQS_GROUP_LINK", id, { definitionId: group.definitionId, originalGroup: group.group, date: group.date, responseIds: group.responses.map(row => row.id), revision: data.expectedRevision + 1 });
-    return { saved: true, count: group.responses.length, revision: data.expectedRevision + 1 };
+    return { saved: true, count: responseIds.length, revision: data.expectedRevision + 1 };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
 }
 export async function setCourseInstrument(id: string, input: unknown, userId: string) {

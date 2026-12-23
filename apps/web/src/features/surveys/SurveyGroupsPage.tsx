@@ -1,6 +1,7 @@
 import { useI18n } from "../../lib/i18n";
 import { coursePage, courseSelectionError, reportableCourseIds, INTERNAL_REPORT_COURSE_LIMIT } from "./course-selection";
 import { CourseSelectionReview } from "./CourseSelectionReview";
+import { CourseBatchReviewModal } from "./CourseBatchReviewModal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { SiteDto, SurveyDefinitionDto, SurveyFilterField, SurveyGroupSearchRow } from "@epi/shared";
@@ -10,12 +11,15 @@ import { surveyApi } from "./api";
 import { courseInstrumentDefinitions, currentYearRange, surveyFilterOptions } from "./survey-filter-options";
 
 export function SurveyGroupsPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const listScroll = useRef(0);
   const navigate = useNavigate();
   const [reportIds, setReportIds] = useState<string[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [grouping, setGrouping] = useState(false);
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchIds, setBatchIds] = useState<string[]>([]);
+  const [batchGroups, setBatchGroups] = useState<SurveyGroupSearchRow[] | null>(null);
   const [page, setPage] = useState(1);
   const [reviewGroups, setReviewGroups] = useState<SurveyGroupSearchRow[] | null>(null);
   const initial = useMemo(currentYearRange, []);
@@ -68,7 +72,7 @@ export function SurveyGroupsPage() {
     });
     setLoading(true);
     void surveyApi.groupSearch(`?${query}`).then(result => {
-      if (!cancelled) { setRows(result.rows); setSelectedIds(ids => ids.filter(id => result.rows.some(row => row.id === id))); setReportIds(ids => ids.filter(id => reportableCourseIds(result.rows).includes(id))); }
+      if (!cancelled) { setRows(result.rows); setBatchIds(ids => ids.filter(id => result.rows.some(row => row.id === id))); setSelectedIds(ids => ids.filter(id => result.rows.some(row => row.id === id))); setReportIds(ids => ids.filter(id => reportableCourseIds(result.rows).includes(id))); }
     }).catch(error => { if (!cancelled) setError(error instanceof Error ? error.message : "No se pudieron cargar los cursos"); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -85,6 +89,7 @@ export function SurveyGroupsPage() {
   const { currentPage, totalPages, rows: pageRows } = coursePage(visibleRows, page);
   const selectedRows = visibleRows.filter(row => selectedIds.includes(row.id));
   const selectionError = courseSelectionError(selectedRows);
+  const batchRows = visibleRows.filter(row => batchIds.includes(row.id) && (!row.courseId || row.courseStatus === "DRAFT"));
   const reportableIds = reportableCourseIds(visibleRows);
   const selectedReportIds = reportIds.filter(id => reportableIds.includes(id));
   const allReportSelected = reportableIds.length > 0 && reportableIds.every(id => selectedReportIds.includes(id));
@@ -105,11 +110,11 @@ export function SurveyGroupsPage() {
       {questionId && <Dropdown label={t("courses.screen21")} value={answerValue} options={[{ value: "", label: t("courses.screen9") }, ...(fields.find(field => field.id === questionId)?.options ?? [])]} onChange={setAnswerValue} />}
     </div><div className="mt-4 flex gap-2"><Button loading={loading} onClick={() => setRefresh(value => value + 1)}>{t("courses.screen22")}</Button><Button variant="ghost" onClick={clear}>{t("courses.screen23")}</Button></div></Card>
     {(error || filterError) && <p role="alert" className="text-danger">{error || filterError}</p>}
-    <div className="flex flex-wrap items-center gap-2">{grouping ? <><Button disabled={loading || !selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>{t("courses.confirmGrouping")} ({selectedRows.length})</Button><Button variant="secondary" onClick={() => { setGrouping(false); setSelectedIds([]); }}>{t("courses.cancelGrouping")}</Button></> : <><Button onClick={() => { setSelectedIds([]); setGrouping(true); }}>{t("courses.groupResponses")}</Button><Button disabled={!selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>{t("i18nPass.consultSelection")} ({selectedRows.length})</Button></>}<Button variant="secondary" disabled={loading || !reportableIds.length || (!allReportSelected && reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT)} onClick={() => setReportIds(allReportSelected ? [] : reportableIds)}>{allReportSelected ? t("courses.screen38") : t("courses.screen39")}</Button><Button disabled={loading || !selectedReportIds.length} onClick={() => navigate("/reports/internal", { state: { courseIds: selectedReportIds, from, to } })}>{t("i18nPass.createReport")} ({selectedReportIds.length}/{INTERNAL_REPORT_COURSE_LIMIT})</Button></div>
+    <div className="flex flex-wrap items-center gap-2">{batchMode ? <><Button disabled={loading || !batchRows.length} onClick={() => setBatchGroups(batchRows)}>{lang === "en" ? "Review selected courses" : "Revisar cursos seleccionados"} ({batchRows.length})</Button><Button variant="secondary" onClick={() => { setBatchMode(false); setBatchIds([]); }}>{lang === "en" ? "Cancel" : "Cancelar"}</Button></> : grouping ? <><Button disabled={loading || !selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>{t("courses.confirmGrouping")} ({selectedRows.length})</Button><Button variant="secondary" onClick={() => { setGrouping(false); setSelectedIds([]); }}>{t("courses.cancelGrouping")}</Button></> : <><Button onClick={() => { setSelectedIds([]); setGrouping(true); }}>{t("courses.groupResponses")}</Button><Button variant="secondary" onClick={() => { setBatchIds([]); setBatchMode(true); }}>{lang === "en" ? "Complete courses" : "Completar cursos"}</Button><Button disabled={!selectedRows.length || !!selectionError} onClick={() => { listScroll.current = window.scrollY; setReviewGroups(selectedRows); }}>{t("i18nPass.consultSelection")} ({selectedRows.length})</Button></>}<Button variant="secondary" disabled={loading || !reportableIds.length || (!allReportSelected && reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT)} onClick={() => setReportIds(allReportSelected ? [] : reportableIds)}>{allReportSelected ? t("courses.screen38") : t("courses.screen39")}</Button><Button disabled={loading || !selectedReportIds.length} onClick={() => navigate("/reports/internal", { state: { courseIds: selectedReportIds, from, to } })}>{t("i18nPass.createReport")} ({selectedReportIds.length}/{INTERNAL_REPORT_COURSE_LIMIT})</Button></div>
     <p className="text-sm">El reporte incluye cursos revisados o completados. Puedes seleccionarlos en distintas páginas; los filtros de fecha determinan los cursos mostrados y el reporte incluye todas sus respuestas. Para combinar resultados, los cursos deben tener configuraciones compatibles.{reportableIds.length > INTERNAL_REPORT_COURSE_LIMIT && " Hay más de 50 cursos: selecciona hasta 50 o acota los filtros."}</p>
     {selectionError && <p role="alert" className="text-danger">{selectionError}</p>}
     <Table rows={pageRows} keyExtractor={row => row.id} loading={loading} columns={[
-      { key: "select", header: t("courses.screen27"), render: row => grouping ? <input type="checkbox" aria-label={`Seleccionar ${row.school} del ${row.date}`} disabled={!!row.courseId && row.courseStatus !== "DRAFT"} checked={selectedIds.includes(row.id)} onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> : row.courseId ? <Button size="sm" variant="ghost" onClick={() => { listScroll.current = window.scrollY; setReviewGroups([row]); }}>{t("courses.screen28")}</Button> : <input type="checkbox" aria-label={`Seleccionar ${row.school} del ${row.date}`} checked={selectedIds.includes(row.id)} onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> },
+      { key: "select", header: t("courses.screen27"), render: row => batchMode ? <input type="checkbox" aria-label={`${lang === "en" ? "Select course" : "Seleccionar curso"} ${row.school} ${row.date}`} disabled={!!row.courseId && row.courseStatus !== "DRAFT"} checked={batchIds.includes(row.id)} onChange={event => setBatchIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> : grouping ? <input type="checkbox" aria-label={`Seleccionar ${row.school} del ${row.date}`} disabled={!!row.courseId && row.courseStatus !== "DRAFT"} checked={selectedIds.includes(row.id)} onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> : row.courseId ? <Button size="sm" variant="ghost" onClick={() => { listScroll.current = window.scrollY; setReviewGroups([row]); }}>{t("courses.screen28")}</Button> : <input type="checkbox" aria-label={`Seleccionar ${row.school} del ${row.date}`} checked={selectedIds.includes(row.id)} onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, row.id] : previous.filter(id => id !== row.id))} /> },
       { key: "report", header: t("courses.screen29"), render: row => row.courseId && (row.courseStatus === "REVIEWED" || row.courseStatus === "COMPLETED") ? <input type="checkbox" aria-label={`Seleccionar para reporte ${row.courseName ?? row.school} del ${row.date}`} checked={selectedReportIds.includes(row.courseId)} disabled={loading || !selectedReportIds.includes(row.courseId) && selectedReportIds.length >= INTERNAL_REPORT_COURSE_LIMIT} onChange={event => { const id = row.courseId!; setReportIds(current => event.target.checked ? [...new Set([...current, id])] : current.filter(item => item !== id)); }} /> : "—" },
       { key: "type", header: t("courses.screen30"), render: row => row.courseId ? t("courses.screen34") : t("courses.screen7") },
       { key: "school", header: t("courses.screen31"), render: row => <p className="max-w-md whitespace-normal">{row.school}</p> },
@@ -119,6 +124,7 @@ export function SurveyGroupsPage() {
       { key: "postCount", header: "Post", align: "right" },
       { key: "status", header: t("courses.screen8"), render: row => row.courseStatus && row.courseStatus !== "DRAFT" ? <Badge color="green">{row.courseStatus === "COMPLETED" ? t("courses.screen12") : t("courses.screen11")}</Badge> : row.courseStatus === "DRAFT" ? <Badge color="yellow">{t("courses.screen35")}</Badge> : row.errorCount ? <Badge color="red">{row.errorCount} con error</Badge> : row.pendingCount || row.contextNeedsReview || row.school === "Sin escuela" ? <Badge color="yellow">{t("courses.screen36")}</Badge> : <Badge color="green">{t("courses.screen37")}</Badge> },
     ]} />
+    <CourseBatchReviewModal groups={batchGroups} onClose={() => { setBatchGroups(null); setBatchMode(false); setBatchIds([]); }} onChanged={() => setRefresh(value => value + 1)} />
     <Pagination meta={{ page: currentPage, pageSize: 10, total: visibleRows.length, totalPages }} onPageChange={setPage} disabled={loading} />
   </div>;
 }
