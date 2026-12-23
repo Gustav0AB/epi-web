@@ -3,7 +3,7 @@ import { createApp } from "../../app.js";
 import { env } from "../../config/env.js";
 import assert from "node:assert/strict";
 import { prisma } from "../../db/prisma.js";
-import { pendingCourseCqs, attachPendingCourseCqs, homeSummary, confirmCourseSelection, setCourseMainSchool, courseResults, groupMigratedCourseResponse, splitCourseApplication, createCourseEdition, courseEditionDetail, courseResponseCandidates, courseOptions, listCourseEditions, setCourseInstrument, courseComplementResults, setCourseMembership } from "./course-editions.service.js";
+import { pendingCourseCqs, attachPendingCourseCqs, unlinkCourseCqs, homeSummary, confirmCourseSelection, setCourseMainSchool, courseResults, groupMigratedCourseResponse, splitCourseApplication, createCourseEdition, courseEditionDetail, courseResponseCandidates, courseOptions, listCourseEditions, setCourseInstrument, courseComplementResults, setCourseMembership } from "./course-editions.service.js";
 import { migrateAssistantResponses } from "./assistant-migration.service.js";
 import { jotformClient } from "./jotform-client.js";
 import { surveysService, groupSearch, courseDetail, setSubmissionContext, setSubmissionExclusion, setSubmissionMoment } from "./surveys.service.js";
@@ -368,6 +368,7 @@ try {
  assert.ok(await prisma.auditLog.count({ where: { targetId: fixed.courseId, action: "COURSE_CONFIRM" } }));
  // Several manually selected CQS groups attach together or not at all.
  const batchCourse = await prisma.courseEdition.create({ data: { siteId: site.id, primaryDefinitionId: learning.id, name: "Manual CQS", school: "Escuela E4", activity: "Visita", status: "REVIEWED", createdBy: admin.id } });
+ await prisma.auditLog.create({ data: { actorId: admin.id, actorUsername: admin.username, actorRole: admin.role, action: "COURSE_CONFIRM", targetType: "CourseEdition", targetId: batchCourse.id, metadata: { manuallyGrouped: true } } });
  const batchOne = await response("manual-cqs-1", cqs.id, "CQS", "21");
  const batchTwo = await response("manual-cqs-2", cqs.id, "CQS", "22");
  const cqsSecond = await prisma.surveyDefinition.create({ data: { siteId: site.id, jotformFormId: "courses-cqs-second", instrumentKind: "CQS", instrumentName: "CQS segundo", activityName: "Visita", programName: "EPI", configurationVersion: 4 } });
@@ -386,5 +387,54 @@ try {
  assert.equal(await prisma.courseComplement.count({ where: { courseId: batchCourse.id, definitionId: { in: [cqs.id, cqsSecond.id] } } }), 2);
  assert.equal(await prisma.auditLog.count({ where: { targetId: batchCourse.id, action: "COURSE_CQS_GROUP_LINK" } }), 3);
  await assert.rejects(() => attachPendingCourseCqs(batchCourse.id, batchInput, admin.id), { statusCode: 409 });
+ // Responses in a draft can be explicitly moved, while reviewed courses remain protected.
+ const sourceDraft = await prisma.courseEdition.create({ data: { siteId: site.id, primaryDefinitionId: learning.id, name: "Origen borrador", school: "Escuela E4", activity: "Visita", createdBy: admin.id } });
+ const draftResponse = await response("manual-cqs-source-draft", cqs.id, "CQS", "25");
+ const sourceApp = await prisma.courseApplication.create({ data: { courseId: sourceDraft.id, definitionId: cqs.id, contextKey: "source", date: "2026-11-25", moment: "CQS" } });
+ await prisma.courseMembership.create({ data: { submissionId: draftResponse.id, applicationId: sourceApp.id, contextRevision: draftResponse.contextRevision, createdBy: admin.id } });
+ await prisma.courseComplement.create({ data: { courseId: sourceDraft.id, definitionId: cqs.id, createdBy: admin.id } });
+ const movable = await pendingCourseCqs(batchCourse.id, admin.id);
+ const draftGroup = movable.groups.find(group => group.sourceCourseId === sourceDraft.id)!;
+ assert.ok(draftGroup);
+ await attachPendingCourseCqs(batchCourse.id, { expectedRevision: movable.revision, groups: [{ groupId: draftGroup.id, signature: draftGroup.signature, expectedCount: draftGroup.count }] }, admin.id);
+ assert.equal((await prisma.courseMembership.findUniqueOrThrow({ where: { submissionId: draftResponse.id }, include: { application: true } })).application.courseId, batchCourse.id);
+ assert.equal((await prisma.courseEdition.findUniqueOrThrow({ where: { id: sourceDraft.id } })).revision, 1);
+ assert.equal(await prisma.courseComplement.count({ where: { courseId: sourceDraft.id, definitionId: cqs.id } }), 0);
+ assert.ok(!(await pendingCourseCqs(batchCourse.id, admin.id)).groups.some(group => group.sourceCourseId === course.id));
+ // Regular courses allow only one group, including across separate requests.
+ const singleCourse = await prisma.courseEdition.create({ data: { siteId: site.id, primaryDefinitionId: learning.id, name: "Un solo grupo", school: "Escuela E4", activity: "Visita", status: "REVIEWED", createdBy: admin.id } });
+ await response("single-cqs-one", cqs.id, "CQS", "26");
+ await response("single-cqs-two", cqs.id, "CQS", "27");
+ const singleOptions = await pendingCourseCqs(singleCourse.id, admin.id);
+ assert.equal(singleOptions.manuallyGrouped, false);
+ const singleGroups = singleOptions.groups.filter(group => ["2026-11-26", "2026-11-27"].includes(group.date));
+ assert.equal(singleGroups.length, 2);
+ const groupInput = (group: typeof singleGroups[number]) => ({ groupId: group.id, signature: group.signature, expectedCount: group.count });
+ await assert.rejects(() => attachPendingCourseCqs(singleCourse.id, { expectedRevision: singleOptions.revision, groups: singleGroups.map(groupInput) }, admin.id), /un solo grupo/);
+ await attachPendingCourseCqs(singleCourse.id, { expectedRevision: singleOptions.revision, groups: [groupInput(singleGroups[0]!)] }, admin.id);
+ const singleAfter = await pendingCourseCqs(singleCourse.id, admin.id);
+ const otherSingle = singleAfter.groups.find(group => group.id === singleGroups[1]!.id)!;
+ await assert.rejects(() => attachPendingCourseCqs(singleCourse.id, { expectedRevision: singleAfter.revision, groups: [groupInput(otherSingle)] }, admin.id), /un solo grupo/);
+ // A same-site CQS from another program can be explicitly assigned and removed.
+ const otherProgram = await prisma.surveyDefinition.create({ data: { siteId: site.id, jotformFormId: "courses-cqs-other-program", instrumentKind: "CQS", instrumentName: "CQS Local", activityName: "Visita", programName: "Local", configurationVersion: 4 } });
+ const otherResponse = await response("manual-cqs-other-program", otherProgram.id, "CQS", "24");
+ const options = await pendingCourseCqs(batchCourse.id, admin.id);
+ assert.ok(options.instruments.some(item => item.id === otherProgram.id));
+ const otherGroup = options.groups.find(group => group.definitionId === otherProgram.id)!;
+ assert.ok(otherGroup);
+ await attachPendingCourseCqs(batchCourse.id, { expectedRevision: options.revision, groups: [{ groupId: otherGroup.id, signature: otherGroup.signature, expectedCount: otherGroup.count }] }, admin.id);
+ assert.ok((await courseEditionDetail(batchCourse.id, 1, admin.id)).instruments.some(item => item.id === otherProgram.id && item.linked));
+ assert.equal((await courseComplementResults(batchCourse.id, otherProgram.id, admin.id)).receipts, 1);
+ const linked = await pendingCourseCqs(batchCourse.id, admin.id);
+ const linkedGroup = linked.linkedGroups.find(group => group.definitionId === otherProgram.id)!;
+ assert.ok(linkedGroup);
+ await assert.rejects(() => unlinkCourseCqs(batchCourse.id, { expectedRevision: linked.revision, groups: [{ groupId: linkedGroup.id, signature: "0".repeat(64), expectedCount: linkedGroup.count }] }, admin.id), { statusCode: 409 });
+ assert.equal(await prisma.courseMembership.count({ where: { submissionId: otherResponse.id } }), 1);
+ await unlinkCourseCqs(batchCourse.id, { expectedRevision: linked.revision, groups: [{ groupId: linkedGroup.id, signature: linkedGroup.signature, expectedCount: linkedGroup.count }] }, admin.id);
+ assert.equal(await prisma.courseMembership.count({ where: { submissionId: otherResponse.id } }), 0);
+ assert.equal((await prisma.submission.findUniqueOrThrow({ where: { id: otherResponse.id } })).autoCourseDisabled, true);
+ assert.ok((await pendingCourseCqs(batchCourse.id, admin.id)).groups.some(group => group.definitionId === otherProgram.id));
+ assert.equal(await prisma.courseComplement.count({ where: { courseId: batchCourse.id, definitionId: otherProgram.id } }), 0);
+ assert.ok(await prisma.auditLog.count({ where: { targetId: batchCourse.id, action: "COURSE_CQS_GROUP_UNLINK" } }));
  console.log("course editions integration passed: explicit dates, complementary subsets, scoped access, atomic revisions, audit and reversible links");
 } finally { await prisma.$disconnect(); }

@@ -1,4 +1,4 @@
-import { pendingCourseCqs, attachPendingCourseCqs, reopenPublishedCourse, syncCourseCqsInstructors } from "./course-editions.service.js";
+import { pendingCourseCqs, attachPendingCourseCqs, unlinkCourseCqs, reopenPublishedCourse, syncCourseCqsInstructors } from "./course-editions.service.js";
 import { z } from "zod";
 import { followupCohort } from "./followup-cohort.js";
 import { JotformAccountLabelsSchema } from "@epi/shared";
@@ -62,6 +62,7 @@ surveysRouter.put("/courses/:id/report-draft", requireAuth, requireFunctionality
 surveysRouter.post("/courses/:id/cqs-instructors/sync", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await syncCourseCqsInstructors(req.params.id!, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses/:id/cqs-pending", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await pendingCourseCqs(req.params.id!,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.post("/courses/:id/cqs-pending", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await attachPendingCourseCqs(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
+surveysRouter.post("/courses/:id/cqs-unlink", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await unlinkCourseCqs(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.get("/courses/:id/complements/:definitionId/results", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await courseComplementResults(req.params.id!,req.params.definitionId!,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.post("/courses/:id/version", requireAuth, requireRole("system_admin"), async (req, res, next) => { try { res.json(apiSuccess(await updateCourseVersion(req.params.id!, req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses/:id/results", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await courseResults(req.params.id!, req.query, req.user!.sub))); } catch (error) { next(error); } });

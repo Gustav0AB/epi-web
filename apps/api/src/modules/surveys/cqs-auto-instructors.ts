@@ -13,6 +13,7 @@ export async function groupMigratedCqsInstructors(tx: Prisma.TransactionClient, 
   if (!mapping.success || cqsMappingIssues(mapping.data, definition.questions.map(q => q.externalId)).length) return;
   const allowed = new Set(course.complements.map(item => item.definitionId));
   const issues = courseResponseIssues({ ...course, programName: course.primaryDefinition.programName }, { definitionId: definition.id, siteId: definition.siteId, programName: definition.programName, kind: definition.instrumentKind, moment: row.surveyMoment, excluded: row.reviewExcluded, linkedCourseId: course.id, context: responseGroupingContext(row) }, allowed);
+  if (["REVIEWED", "COMPLETED"].includes(course.status)) { const index = issues.indexOf("Revisar escuela"); if (index >= 0) issues.splice(index, 1); }
   if (issues.length) return;
   const result = extractCqsObservations(definition, [{ definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: false, contextPending: false }], mapping.data);
   for (const observation of result.observations) for (const item of observation.instructors) {

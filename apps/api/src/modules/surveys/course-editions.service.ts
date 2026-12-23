@@ -156,7 +156,7 @@ export async function courseEditionDetail(id: string, page: number, userId: stri
     prisma.submission.count({ where }),
     prisma.submission.findMany({ where, include: responseInclude, orderBy: [{ receivedAt: "desc" }, { id: "asc" }], take: 50, skip: (page - 1) * 50 }),
     prisma.courseApplication.findMany({ where: { courseId: id, definition: scopeToDefinitionWhere(scope) ?? {}, memberships: { some: {} } }, include: { definition: { select: { instrumentName: true, version: true } }, memberships: { include: { submission: { include: responseInclude } } } }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
-    prisma.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: { in: ["CQS", "FOLLOW_UP"] } }] }, orderBy: [{ instrumentName: "asc" }, { version: "desc" }] }),
+    prisma.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { siteId: course.siteId, OR: [{ instrumentKind: "CQS" }, { instrumentKind: "FOLLOW_UP", programName: course.primaryDefinition.programName }] }] }, orderBy: [{ instrumentName: "asc" }, { version: "desc" }] }),
   ]);
   const duplicates = await possibleDuplicates(rows, scope);
   return { ...courseDto(course), totalResponses, responsePage: page, responsePages: Math.ceil(totalResponses / 50), responses: rows.map(row => responseDto(course, row, allowed, duplicates)),
@@ -164,18 +164,26 @@ export async function courseEditionDetail(id: string, page: number, userId: stri
     instruments: definitions.map(definition => ({ id: definition.id, title: definition.instrumentName || "Instrumento", version: definition.version, kind: definition.instrumentKind, linked: allowed.has(definition.id) })),
   };
 }
-type PendingCqsGroup = { id: string; definitionId: string; instrument: string; group: string; date: string; instructors: string[]; responses: { id: string; revision: number; remoteId: string }[] };
-async function pendingCqsGroups(course: Course, scope: Awaited<ReturnType<typeof access>>["scope"], tx: Prisma.TransactionClient): Promise<PendingCqsGroup[]> {
-  const rows = await tx.submission.findMany({ where: { courseMembership: null, surveyMoment: "CQS", reviewExcluded: false, isDuplicate: false, surveyDefinition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: "CQS" }] } }, include: { surveyDefinition: { select: { id: true, instrumentName: true, cqsMapping: true, activityName: true } } }, orderBy: [{ receivedAt: "desc" }, { id: "asc" }] });
+type PendingCqsGroup = { id: string; definitionId: string; instrument: string; group: string; date: string; activity: string | null; sourceCourseId: string | null; sourceCourse: string | null; instructors: string[]; dataIssues: string[]; responses: { id: string; revision: number; remoteId: string }[] };
+async function cqsGroups(course: Course, scope: Awaited<ReturnType<typeof access>>["scope"], tx: Prisma.TransactionClient, linked: boolean): Promise<PendingCqsGroup[]> {
+  const membership: Prisma.SubmissionWhereInput = linked ? { courseMembership: { application: { courseId: course.id } } } : { OR: [
+    { courseMembership: null },
+    { courseMembership: { application: { course: { id: { not: course.id }, status: "DRAFT", ...courseWhere(scope) } } } },
+  ] };
+  const rows = await tx.submission.findMany({ where: { ...membership, surveyMoment: "CQS", ...(linked ? {} : { reviewExcluded: false, isDuplicate: false }), surveyDefinition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { siteId: course.siteId, instrumentKind: "CQS" }] } }, include: { surveyDefinition: { select: { id: true, instrumentName: true, cqsMapping: true, activityName: true } }, courseMembership: { include: { application: { include: { course: { select: { id: true, name: true } } } } } } }, orderBy: [{ receivedAt: "desc" }, { id: "asc" }] });
   const groups = new Map<string, PendingCqsGroup>();
   for (const row of rows) {
     const definition = row.surveyDefinition; if (!definition) continue;
-    const context = responseGroupingContext(row); const date = context.date ?? row.receivedAt.toISOString().slice(0, 10);
-    const school = context.school ?? ""; const groupKey = school ? normalized(school) : `sin-grupo:${row.id}`;
-    const id = createHash("sha256").update(JSON.stringify([definition.id, date, groupKey])).digest("hex");
-    const group = groups.get(id) ?? { id, definitionId: definition.id, instrument: definition.instrumentName || "CQS", group: school || "Sin identificar", date, instructors: [], responses: [] };
+    const original = responseGroupingContext({ ...row, reviewSchool: null });
+    const context = responseGroupingContext(row); const date = row.courseMembership?.application.date ?? context.date ?? row.receivedAt.toISOString().slice(0, 10);
+    const school = original.school ?? context.school ?? ""; const groupKey = school ? normalized(school) : `sin-grupo:${row.id}`;
+    const source = row.courseMembership?.application.course ?? null;
+    const id = createHash("sha256").update(JSON.stringify([definition.id, date, groupKey, source?.id ?? null])).digest("hex");
+    const group = groups.get(id) ?? { id, definitionId: definition.id, instrument: definition.instrumentName || "CQS", group: school || "Sin identificar", date, activity: context.activity, sourceCourseId: source?.id ?? null, sourceCourse: source?.name ?? null, instructors: [], dataIssues: [], responses: [] };
     group.responses.push({ id: row.id, revision: row.contextRevision, remoteId: row.jotformSubmissionId });
     const mapping = CqsMappingSchema.safeParse(definition.cqsMapping), payload = JotformPayloadSchema.safeParse(row.rawJsonData);
+    if (!mapping.success && !group.dataIssues.includes("mapping_missing")) group.dataIssues.push("mapping_missing");
+    if ((!payload.success || (payload.data.unresolvedAnswers?.length ?? 0) > 0) && !group.dataIssues.includes("unresolved_answers")) group.dataIssues.push("unresolved_answers");
     if (mapping.success && payload.success) for (const instructor of mapping.data.instructors) {
       const answers = payload.data.answers.filter(answer => answer.questionId === instructor.nameQuestion);
       const name = answers.length === 1 && typeof answers[0]?.value === "string" ? answers[0].value.trim().replace(/\s+/g, " ") : "";
@@ -186,21 +194,45 @@ async function pendingCqsGroups(course: Course, scope: Awaited<ReturnType<typeof
   return [...groups.values()];
 }
 const cqsGroupSignature = (responses: PendingCqsGroup["responses"]) => createHash("sha256").update(JSON.stringify(responses.map(row => [row.id, row.revision]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))))).digest("hex");
+const cqsGroupDto = ({ responses, ...group }: PendingCqsGroup) => ({ ...group, count: responses.length, signature: cqsGroupSignature(responses) });
+const selectedCqsGroup = z.object({ groupId: z.string().regex(/^[a-f0-9]{64}$/), signature: z.string().regex(/^[a-f0-9]{64}$/), expectedCount: z.number().int().positive().max(5000) }).strict();
+const selectedCqsGroups = z.array(selectedCqsGroup).min(1).max(100).refine(groups => new Set(groups.map(group => group.groupId)).size === groups.length, "No repitas grupos").refine(groups => groups.reduce((sum, group) => sum + group.expectedCount, 0) <= 5000, "Máximo 5,000 respuestas por selección");
+async function cqsCourseContext(course: Course, tx: Prisma.TransactionClient) {
+  const [rows, confirmation] = await Promise.all([
+    tx.submission.findMany({ where: { surveyDefinitionId: course.primaryDefinitionId, courseMembership: { application: { courseId: course.id } } }, include: { surveyDefinition: { select: { activityName: true } } } }),
+    tx.auditLog.findFirst({ where: { targetId: course.id, targetType: "CourseEdition", action: "COURSE_CONFIRM" }, orderBy: { createdAt: "desc" }, select: { metadata: true } }),
+  ]);
+  const schools = new Set<string>(); const dates = new Set<string>();
+  for (const row of rows) { const context = responseGroupingContext({ ...row, reviewSchool: null }); if (context.school) schools.add(normalized(context.school)); if (context.date) dates.add(context.date); }
+  if (course.school) schools.add(normalized(course.school));
+  const applications = await tx.courseApplication.findMany({ where: { courseId: course.id, definitionId: course.primaryDefinitionId }, select: { date: true } });
+  applications.forEach(item => dates.add(item.date));
+  const metadata = confirmation?.metadata as { manuallyGrouped?: boolean } | null;
+  return { manuallyGrouped: metadata?.manuallyGrouped === true || (metadata?.manuallyGrouped === undefined && schools.size > 1), schools, dates };
+}
+function cqsMatchIssues(group: PendingCqsGroup, course: Course, context: Awaited<ReturnType<typeof cqsCourseContext>>) {
+  const issues: string[] = [...group.dataIssues];
+  if (!group.group || group.group === "Sin identificar") issues.push("school_missing");
+  else if (context.schools.size && !context.schools.has(normalized(group.group))) issues.push("school_mismatch");
+  if (group.activity && course.activity && normalized(group.activity) !== normalized(course.activity)) issues.push("activity_mismatch");
+  if (context.dates.size && !context.dates.has(group.date)) issues.push("date_mismatch");
+  return issues;
+}
 export async function pendingCourseCqs(id: string, userId: string) {
   const { scope } = await access(userId); const course = await readCourse(id, scope);
-  const groups = await pendingCqsGroups(course, scope, prisma);
-  return { revision: course.revision, groups: groups.map(({ responses, ...group }) => ({ ...group, count: responses.length, signature: cqsGroupSignature(responses) })) };
+  const [groups, linked, instruments, allowed, context] = await Promise.all([cqsGroups(course, scope, prisma, false), cqsGroups(course, scope, prisma, true), prisma.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { siteId: course.siteId, instrumentKind: "CQS" }] }, select: { id: true, instrumentName: true, version: true, programName: true }, orderBy: [{ instrumentName: "asc" }, { version: "desc" }] }), relations(course), cqsCourseContext(course, prisma)]);
+  return { revision: course.revision, manuallyGrouped: context.manuallyGrouped, groups: groups.map(group => ({ ...cqsGroupDto(group), matchIssues: cqsMatchIssues(group, course, context), recommended: cqsMatchIssues(group, course, context).length === 0 && context.schools.size > 0 && context.dates.size > 0 })), linkedGroups: linked.map(cqsGroupDto), instruments: instruments.map(item => ({ id: item.id, title: item.instrumentName || "CQS", version: item.version, program: item.programName, linked: allowed.has(item.id) })) };
 }
 export async function attachPendingCourseCqs(id: string, input: unknown, userId: string) {
-  const selectedGroup = z.object({ groupId: z.string().regex(/^[a-f0-9]{64}$/), signature: z.string().regex(/^[a-f0-9]{64}$/), expectedCount: z.number().int().positive().max(5000) }).strict();
   const data = z.union([
-    selectedGroup.extend({ expectedRevision: z.number().int().nonnegative() }).strict().transform(({ expectedRevision, ...group }) => ({ expectedRevision, groups: [group] })),
-    z.object({ expectedRevision: z.number().int().nonnegative(), groups: z.array(selectedGroup).min(1).max(100).refine(groups => new Set(groups.map(group => group.groupId)).size === groups.length, "No repitas grupos").refine(groups => groups.reduce((sum, group) => sum + group.expectedCount, 0) <= 5000, "Máximo 5,000 respuestas por selección") }).strict(),
+    selectedCqsGroup.extend({ expectedRevision: z.number().int().nonnegative() }).strict().transform(({ expectedRevision, ...group }) => ({ expectedRevision, groups: [group] })),
+    z.object({ expectedRevision: z.number().int().nonnegative(), groups: selectedCqsGroups }).strict(),
   ]).parse(input);
   const { actor, scope } = await access(userId);
   return prisma.$transaction(async tx => {
     const course = await readCourse(id, scope, tx); await lockCourse(course, data.expectedRevision, tx, scope);
-    const pending = await pendingCqsGroups(course, scope, tx);
+    const [pending, linked, context] = await Promise.all([cqsGroups(course, scope, tx, false), cqsGroups(course, scope, tx, true), cqsCourseContext(course, tx)]);
+    if (!context.manuallyGrouped && linked.length + data.groups.length > 1) throw fail("Este curso admite un solo grupo CQS. Desvincula el grupo actual antes de agregar otro.", 409);
     const groups = data.groups.map(selected => {
       const group = pending.find(item => item.id === selected.groupId);
       if (!group || group.responses.length !== selected.expectedCount || cqsGroupSignature(group.responses) !== selected.signature) throw fail("Las respuestas cambiaron; recarga la lista antes de confirmar", 409);
@@ -208,31 +240,59 @@ export async function attachPendingCourseCqs(id: string, input: unknown, userId:
     });
     const responseIds = groups.flatMap(group => group.responses.map(row => row.id));
     if (new Set(responseIds).size !== responseIds.length) throw fail("Una respuesta aparece en más de un grupo", 409);
+    for (const sourceId of [...new Set(groups.flatMap(group => group.sourceCourseId ? [group.sourceCourseId] : []))].sort()) {
+      const updated = await tx.courseEdition.updateMany({ where: { id: sourceId, status: "DRAFT", ...courseWhere(scope) }, data: { revision: { increment: 1 } } });
+      if (!updated.count) throw fail("El curso de origen ya no está disponible; recarga antes de confirmar", 409);
+    }
     for (const group of groups) {
       const key = { courseId: id, definitionId: group.definitionId };
       await tx.courseComplement.upsert({ where: { courseId_definitionId: key }, create: { ...key, createdBy: actor.id }, update: {} });
       const contextKey = createHash("sha256").update(JSON.stringify([group.definitionId, group.date, "CQS"])).digest("hex");
       const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: id, contextKey } }, create: { courseId: id, definitionId: group.definitionId, contextKey, date: group.date, moment: "CQS" }, update: {} });
       for (const row of group.responses) {
-        const updated = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.revision, courseMembership: null, reviewExcluded: false, isDuplicate: false }, data: { contextRevision: { increment: 1 }, reviewSchool: course.school || null, reviewActivity: course.activity, reviewDate: group.date, reviewedBy: actor.id, reviewedAt: new Date() } });
+        const updated = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.revision, ...(group.sourceCourseId ? { courseMembership: { application: { courseId: group.sourceCourseId, course: { status: "DRAFT", ...courseWhere(scope) } } } } : { courseMembership: null }), reviewExcluded: false, isDuplicate: false }, data: { contextRevision: { increment: 1 }, reviewSchool: course.school || null, reviewActivity: course.activity, reviewDate: group.date, reviewedBy: actor.id, reviewedAt: new Date() } });
         if (!updated.count) throw fail("Una respuesta cambió o ya fue asignada; recarga antes de confirmar", 409);
+        if (group.sourceCourseId) await tx.courseMembership.delete({ where: { submissionId: row.id } });
         await tx.courseMembership.create({ data: { submissionId: row.id, applicationId: application.id, contextRevision: row.revision + 1, createdBy: actor.id } });
         await groupMigratedCqsInstructors(tx, row.remoteId);
       }
-      await audit(tx, actor, "COURSE_CQS_GROUP_LINK", id, { definitionId: group.definitionId, originalGroup: group.group, date: group.date, responseIds: group.responses.map(row => row.id), revision: data.expectedRevision + 1 });
+      if (group.sourceCourseId && !(await tx.courseMembership.count({ where: { application: { courseId: group.sourceCourseId, definitionId: group.definitionId } } }))) await tx.courseComplement.deleteMany({ where: { courseId: group.sourceCourseId, definitionId: group.definitionId } });
+      await audit(tx, actor, "COURSE_CQS_GROUP_LINK", id, { definitionId: group.definitionId, originalGroup: group.group, sourceCourseId: group.sourceCourseId, date: group.date, responseIds: group.responses.map(row => row.id), revision: data.expectedRevision + 1 });
     }
     return { saved: true, count: responseIds.length, revision: data.expectedRevision + 1 };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
+}
+export async function unlinkCourseCqs(id: string, input: unknown, userId: string) {
+  const data = z.object({ expectedRevision: z.number().int().nonnegative(), groups: selectedCqsGroups }).strict().parse(input);
+  const { actor, scope } = await access(userId);
+  return prisma.$transaction(async tx => {
+    const course = await readCourse(id, scope, tx); await lockCourse(course, data.expectedRevision, tx, scope);
+    const linked = await cqsGroups(course, scope, tx, true);
+    const groups = data.groups.map(selected => { const group = linked.find(item => item.id === selected.groupId); if (!group || group.responses.length !== selected.expectedCount || cqsGroupSignature(group.responses) !== selected.signature) throw fail("Las respuestas cambiaron; recarga la lista antes de confirmar", 409); return group; });
+    for (const group of groups) {
+      for (const row of group.responses) {
+        const updated = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.revision, courseMembership: { application: { courseId: id } } }, data: { contextRevision: { increment: 1 }, autoCourseDisabled: true } });
+        if (!updated.count) throw fail("Una respuesta cambió; recarga antes de confirmar", 409);
+        await tx.courseMembership.delete({ where: { submissionId: row.id } });
+      }
+      if (!(await tx.courseMembership.count({ where: { application: { courseId: id, definitionId: group.definitionId } } }))) await tx.courseComplement.deleteMany({ where: { courseId: id, definitionId: group.definitionId } });
+      await audit(tx, actor, "COURSE_CQS_GROUP_UNLINK", id, { definitionId: group.definitionId, originalGroup: group.group, date: group.date, responseIds: group.responses.map(row => row.id), revision: data.expectedRevision + 1 });
+    }
+    return { saved: true, count: groups.reduce((n, group) => n + group.responses.length, 0), revision: data.expectedRevision + 1 };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
 }
 export async function setCourseInstrument(id: string, input: unknown, userId: string) {
   const data = CourseInstrumentLinkSchema.parse(input); const { actor, scope } = await access(userId);
   return prisma.$transaction(async tx => {
     const course = await readCourse(id, scope, tx); await lockCourse(course, data.expectedRevision, tx, scope);
-    const definition = await tx.surveyDefinition.findFirst({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: data.definitionId, siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: { in: ["CQS", "FOLLOW_UP"] } }] } });
+    const definition = await tx.surveyDefinition.findFirst({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: data.definitionId, siteId: course.siteId, ...(data.linked ? { programName: course.primaryDefinition.programName, instrumentKind: { in: ["CQS", "FOLLOW_UP"] } } : { OR: [{ instrumentKind: "CQS" }, { instrumentKind: "FOLLOW_UP", programName: course.primaryDefinition.programName }] }) }] } });
     if (!definition) throw fail("Instrumento complementario no disponible en el sitio/programa del curso", 404);
     const key = { courseId: course.id, definitionId: definition.id };
     if (data.linked) await tx.courseComplement.upsert({ where: { courseId_definitionId: key }, create: { ...key, createdBy: actor.id }, update: {} });
-    else await tx.courseComplement.deleteMany({ where: key });
+    else {
+      if (await tx.courseMembership.count({ where: { application: key } })) throw fail("Desvincula primero los grupos de respuestas de este instrumento", 409);
+      await tx.courseComplement.deleteMany({ where: key });
+    }
     await audit(tx, actor, "COURSE_INSTRUMENT_LINK", id, { ...key, linked: data.linked, revision: data.expectedRevision + 1 });
     return { saved: true, revision: data.expectedRevision + 1 };
   });
@@ -479,7 +539,7 @@ async function readSeasonQuality(courseId: string, primary: Pick<CourseResultsDt
   return prisma.$transaction(async tx => {
     const course = await readCourse(courseId, scope, tx);
     const allowed = await relations(course, tx);
-    const definitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
+    const definitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
     return Promise.all(definitions.map(async definition => {
       const rows = await tx.submission.findMany({ where: { surveyDefinitionId: definition.id, courseMembership: { application: { courseId } } }, include: responseInclude, orderBy: { id: "asc" } });
       return complementaryResults(primary, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), false);
@@ -608,7 +668,7 @@ export async function publishCourseEdition(courseId: string, input: unknown, use
       const index = result.aggregates.find(row => row.level === "index" && row.definitionId === course.primaryDefinitionId);
       if (!index || index.pre === null || index.post === null || result.aggregates.some(row => row.issue)) throw fail("Se requieren resultados Pre/Post y distribuciones completas para publicar");
       const allowed = await relations(course, tx);
-      const qualityDefinitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, programName: course.primaryDefinition.programName, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
+      const qualityDefinitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
       const quality = await Promise.all(qualityDefinitions.map(async definition => {
         const rows = await tx.submission.findMany({ where: { surveyDefinitionId: definition.id, courseMembership: { application: { courseId } } }, include: responseInclude, orderBy: { id: "asc" } });
         return complementaryResults(result, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), true);
@@ -673,7 +733,7 @@ export async function courseComplementResults(courseId: string, definitionId: st
  return prisma.$transaction(async tx=>{
   const course=await readCourse(courseId,scope,tx);const allowed=await relations(course,tx);
   if(!allowed.has(definitionId))throw fail("Vincula primero el instrumento a esta edición",404);
-  const definition=await tx.surveyDefinition.findFirst({where:{AND:[scopeToDefinitionWhere(scope) ?? {},{id:definitionId,siteId:course.siteId,programName:course.primaryDefinition.programName,instrumentKind:{in:["CQS","FOLLOW_UP"]}}]},include:{questions:{include:{weight:{select:{factor:true}}},orderBy:[{createdAt:"asc"},{id:"asc"}]}}});
+  const definition=await tx.surveyDefinition.findFirst({where:{AND:[scopeToDefinitionWhere(scope) ?? {},{id:definitionId,siteId:course.siteId,OR:[{instrumentKind:"CQS"},{instrumentKind:"FOLLOW_UP",programName:course.primaryDefinition.programName}]}]},include:{questions:{include:{weight:{select:{factor:true}}},orderBy:[{createdAt:"asc"},{id:"asc"}]}}});
   if(!definition)throw fail("Instrumento complementario no disponible",404);
   const rows=await tx.submission.findMany({where:{surveyDefinitionId:definitionId,courseMembership:{application:{courseId}}},include:responseInclude,orderBy:{id:"asc"}});
   const primary=await calculateCourseResults(courseId,{},scope,tx);
@@ -710,6 +770,7 @@ export async function splitCourseApplication(id: string, applicationId: string, 
 export async function confirmCourseSelection(input: unknown, userId: string) {
   const data = z.object({
     participants: z.number().int().min(1).max(2147483647),
+    manuallyGrouped: z.boolean().optional(),
     school: z.string().trim().max(200),
     isOpenPublic: z.boolean().default(false),
     corrections: z.array(z.object({ id: z.string().uuid(), activity: z.string().trim().min(1).max(200).optional(), date: z.string().date().optional(), school: z.string().trim().min(1).max(200).optional(), moment: z.enum(["PRE", "POST"]).optional() }).strict()).max(2000).optional(),
@@ -773,7 +834,7 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
       await tx.courseMembership.upsert({ where: { submissionId: row.id }, create: { submissionId: row.id, applicationId: application.id, contextRevision: row.contextRevision + 1, createdBy: actor.id }, update: { applicationId: application.id, contextRevision: row.contextRevision + 1, createdBy: actor.id } });
       if (row.courseMembership && row.courseMembership.application.courseId !== course.id) await tx.courseEdition.update({ where: { id: row.courseMembership.application.courseId }, data: { revision: { increment: 1 } } });
     }
-    await audit(tx, actor, "COURSE_CONFIRM", course.id, { responseIds: ids, participants: data.participants, dates: [...dates], school: data.isOpenPublic ? null : school, isOpenPublic: data.isOpenPublic, corrections: effective.filter(item => item.correction).map(item => ({ id: item.row.id, previous: { activity: item.original.activity, date: item.original.date, school: item.original.school, moment: item.row.surveyMoment }, changes: item.correction! })) });
+    await audit(tx, actor, "COURSE_CONFIRM", course.id, { responseIds: ids, participants: data.participants, manuallyGrouped: data.manuallyGrouped ?? draftIds.size > 1, dates: [...dates], school: data.isOpenPublic ? null : school, isOpenPublic: data.isOpenPublic, corrections: effective.filter(item => item.correction).map(item => ({ id: item.row.id, previous: { activity: item.original.activity, date: item.original.date, school: item.original.school, moment: item.row.surveyMoment }, changes: item.correction! })) });
     return { saved: true, courseId: course.id };
   }, { timeout: 30000 });
 }

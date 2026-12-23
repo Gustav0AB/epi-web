@@ -141,7 +141,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
   async function confirm(corrections?: { id: string; activity?: string; date?: string; school?: string; moment?: "PRE" | "POST" }[], correctedSchool?: string) {
     setSaving(true); setError(null);
     try {
-      const saved = await surveyApi.confirmCourseSelection(Number(participants), responses.map(row => ({ id: row.id, contextRevision: row.contextRevision })), isOpenPublic ? "" : correctedSchool ?? mainSchool, isOpenPublic, corrections);
+      const saved = await surveyApi.confirmCourseSelection(Number(participants), responses.map(row => ({ id: row.id, contextRevision: row.contextRevision })), isOpenPublic ? "" : correctedSchool ?? mainSchool, isOpenPublic, corrections, groups.length > 1);
       setCourseId(saved.courseId);
       setConfirmed(true);
       setConfirmOpen(false); setCorrectionOpen(false);

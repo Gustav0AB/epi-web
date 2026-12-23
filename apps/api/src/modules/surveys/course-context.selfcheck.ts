@@ -38,3 +38,6 @@ console.log("course context selfcheck passed");
 
 assert.deepEqual(CourseListQuerySchema.parse({ school: "  Escuela A  ", activity: " Visita " }), { school: "Escuela A", activity: "Visita", page: 1 });
 assert.equal(CourseListQuerySchema.safeParse({ school: "x".repeat(201) }).success, false);
+
+assert.deepEqual(courseResponseIssues(course, { ...candidate, kind: "CQS", moment: "CQS", definitionId: "cqs", programName: "different", linkedCourseId: course.id }, new Set(["cqs"])), []);
+assert.ok(courseResponseIssues(course, { ...candidate, kind: "CQS", moment: "CQS", definitionId: "cqs", programName: "different", linkedCourseId: null }, new Set(["cqs"])).includes("Programa diferente"));

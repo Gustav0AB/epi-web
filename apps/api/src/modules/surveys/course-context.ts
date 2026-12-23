@@ -3,7 +3,7 @@ const normalized = (value: string | null) => value?.trim().replace(/\s+/g, " ").
 export function courseResponseIssues(course: { id: string; siteId: string; school: string; activity: string; programName: string | null }, row: { definitionId: string | null; siteId: string | null; programName: string | null; kind: string | null; moment: string; excluded: boolean; linkedCourseId: string | null; context: ResponseGroupingContext }, allowedInstruments: Set<string>) {
   const issues: string[] = [];
   if (row.siteId !== course.siteId) issues.push("Sitio diferente");
-  if (row.programName !== course.programName) issues.push("Programa diferente");
+  if (row.programName !== course.programName && !(row.kind === "CQS" && row.linkedCourseId === course.id && allowedInstruments.has(row.definitionId ?? ""))) issues.push("Programa diferente");
   if (!row.context.school || normalized(row.context.school) !== normalized(course.school)) issues.push("Revisar escuela");
   if (!row.context.activity || normalized(row.context.activity) !== normalized(course.activity)) issues.push("Revisar actividad");
   if (!row.context.date) issues.push("Revisar fecha de agrupación");
