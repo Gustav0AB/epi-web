@@ -47,8 +47,8 @@ export const colors = {
 } as const;
 
 export const fonts = {
-  body: 'Calibri, system-ui, -apple-system, "Segoe UI", sans-serif',
-  heading: 'Cambria, Georgia, serif',
+  body: '"Museo Sans Rounded", Calibri, system-ui, -apple-system, "Segoe UI", sans-serif',
+  heading: '"Museo Slab", Cambria, Georgia, serif',
 } as const;
 
 export type ThemeColor = keyof typeof colors;

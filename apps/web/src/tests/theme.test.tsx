@@ -26,7 +26,7 @@ describe("tema EPI", () => {
   it("provides shared fonts and readable button variants", () => {
     const html = renderToStaticMarkup(<ThemeProvider><Button>Guardar</Button><Button variant="secondary">Atrás</Button></ThemeProvider>);
     expect(html).toContain("--font-body:"); expect(html).toContain("--font-heading:");
-    expect(fonts.heading).toContain("Cambria"); expect(fonts.body).toContain("Calibri");
+    expect(fonts.heading).toContain("Museo Slab"); expect(fonts.body).toContain("Museo Sans Rounded");
     expect(html).toContain("bg-primary-hover text-white");
     expect(html).toContain("bg-primary-muted text-primary");
   });

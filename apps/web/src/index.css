@@ -2,6 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Museo Sans Rounded";
+  src: url("./assets/fonts/MuseoSansRounded-300.otf") format("opentype");
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Museo Sans Rounded";
+  src: url("./assets/fonts/MuseoSansRounded-700.otf") format("opentype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Museo Slab";
+  src: url("./assets/fonts/MuseoSlab-300.otf") format("opentype");
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Museo Slab";
+  src: url("./assets/fonts/MuseoSlab-700.otf") format("opentype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 body, button, input, select, textarea {
   font-family: var(--font-body, Calibri, system-ui, -apple-system, "Segoe UI", sans-serif);
 }
@@ -144,24 +173,42 @@ h1, h2, h3, h4, h5, h6 {
   gap: .25rem;
 }
 .sge-instrument-wizard .sge-wizard-steps {
-  padding: .5rem .75rem;
-  background: #eef3f3;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: .55rem;
+  padding: .65rem;
   border: 1px solid #dce6e6;
+  border-radius: 14px;
+  background: #f3f7f6;
+}
+.sge-wizard-step {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-width: 0;
+  min-height: 70px;
+  padding: .7rem;
+  text-align: left;
+  border: 1px solid transparent;
   border-radius: 10px;
+  color: #536477;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
-.sge-wizard-steps button { border-radius: 0; }
-.sge-wizard-steps button:focus-visible {
-  outline: 2px solid var(--color-primary-ink, #35587d);
-  outline-offset: 3px;
-}
+.sge-wizard-step:not(:disabled):hover { background: #e7f0f1; }
+.sge-wizard-step:focus-visible { outline: 2px solid var(--color-primary-ink, #35587d); outline-offset: 2px; }
+.sge-wizard-step:disabled { cursor: not-allowed; opacity: .6; }
+.sge-wizard-step.is-active { background: #fff; border-color: #b8d5dd; color: #29445f; box-shadow: 0 2px 8px rgba(41, 68, 95, .08); }
+.sge-wizard-step__number { display: flex; flex: 0 0 32px; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 50%; background: #e0e9e9; color: #526a75; font-size: .8rem; font-weight: 700; }
+.sge-wizard-step.is-active .sge-wizard-step__number { background: var(--color-primary-ink, #35587d); color: #fff; }
+.sge-wizard-step.is-complete .sge-wizard-step__number { background: #dceee3; color: #197047; }
+.sge-wizard-step__text { display: flex; min-width: 0; flex-direction: column; gap: .12rem; }
+.sge-wizard-step__caption { font-size: .65rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.sge-wizard-step__label { font-size: .78rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .sge-followup h2, .sge-instructors h2, .sge-course-review h2 {
   color: #29445f;
 }
 @media (max-width: 640px) {
-  .sge-instrument-wizard .sge-wizard-steps {
-    max-width: 100%;
-    overflow-x: auto;
-  }
+  .sge-instrument-wizard .sge-wizard-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Administración y reportes. La vista de documento conserva sus estilos de impresión. */

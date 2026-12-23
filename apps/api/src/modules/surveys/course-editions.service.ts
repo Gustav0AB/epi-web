@@ -700,6 +700,7 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
     participants: z.number().int().min(1).max(2147483647),
     school: z.string().trim().max(200),
     isOpenPublic: z.boolean().default(false),
+    corrections: z.array(z.object({ id: z.string().uuid(), activity: z.string().trim().min(1).max(200).optional(), date: z.string().date().optional(), school: z.string().trim().min(1).max(200).optional(), moment: z.enum(["PRE", "POST"]).optional() }).strict()).max(2000).optional(),
     responses: z.array(z.object({ id: z.string().uuid(), contextRevision: z.number().int().nonnegative() }).strict()).min(1).max(2000)
       .refine(rows => new Set(rows.map(row => row.id)).size === rows.length, "Respuestas repetidas"),
   }).strict().parse(input);
@@ -708,6 +709,7 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
     const ids = data.responses.map(row => row.id);
     const initial = await tx.submission.findMany({ where: { id: { in: ids }, surveyDefinition: scopeToDefinitionWhere(scope) ?? {} }, select: { surveyDefinitionId: true } });
     if (initial.length !== ids.length || new Set(initial.map(row => row.surveyDefinitionId)).size !== 1 || !initial[0]?.surveyDefinitionId) throw fail("Selecciona respuestas de un mismo instrumento autorizado");
+    if (data.corrections && (new Set(data.corrections.map(item => item.id)).size !== data.corrections.length || data.corrections.some(item => !ids.includes(item.id)))) throw fail("Las correcciones no corresponden a la selección");
     const definitionId = initial[0].surveyDefinitionId;
     await tx.$queryRaw`SELECT "id" FROM "survey_definitions" WHERE "id" = ${definitionId} FOR UPDATE`;
     const rows = await tx.submission.findMany({ where: { id: { in: ids }, surveyDefinition: scopeToDefinitionWhere(scope) ?? {} },
@@ -716,12 +718,17 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
     if (definition?.instrumentKind !== "LEARNING") throw fail("Selecciona una evaluación de aprendizaje");
     const version = await tx.surveyDefinition.findUniqueOrThrow({ where: { id: definitionId }, select: { configurationVersion: true } });
     if (version.configurationVersion !== 4) throw fail("La confirmación requiere un instrumento configurado con el asistente actual");
-    const contexts = rows.map(row => responseGroupingContext(row));
+    const corrections = new Map((data.corrections ?? []).map(item => [item.id, item]));
+    const effective = rows.map(row => {
+      const original = responseGroupingContext(row); const correction = corrections.get(row.id);
+      return { row, original, correction, context: { ...original, ...(correction?.activity !== undefined ? { activity: correction.activity } : {}), ...(correction?.date !== undefined ? { date: correction.date } : {}), ...(correction?.school !== undefined ? { school: correction.school } : {}) }, moment: correction?.moment ?? row.surveyMoment };
+    });
+    const contexts = effective.map(item => item.context);
     const dates = new Set(contexts.map(context => context.date));
     const activities = new Set(contexts.map(context => normalized(context.activity)));
     if (dates.has(null) || activities.size !== 1 || activities.has("")) throw fail("Selecciona respuestas con fechas válidas y la misma actividad");
-    if (!rows.some(row => !row.reviewExcluded && row.surveyMoment === "PRE") || !rows.some(row => !row.reviewExcluded && row.surveyMoment === "POST")) throw fail("El curso requiere respuestas Pre y Post");
-    if (rows.some(row => !["PRE", "POST"].includes(row.surveyMoment))) throw fail("Corrige los momentos antes de confirmar");
+    if (!effective.some(item => !item.row.reviewExcluded && item.moment === "PRE") || !effective.some(item => !item.row.reviewExcluded && item.moment === "POST")) throw fail("El curso requiere respuestas Pre y Post");
+    if (effective.some(item => !["PRE", "POST"].includes(item.moment))) throw fail("Corrige los momentos antes de confirmar");
     const schools = new Map<string, number>();
     for (const context of contexts) if (context.school) schools.set(context.school, (schools.get(context.school) ?? 0) + 1);
     const school = [...schools.keys()].find(value => normalized(value) === normalized(data.school));
@@ -744,16 +751,17 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
       expectedParticipants: data.participants, expectedParticipantsPre: data.participants, expectedParticipantsPost: data.participants,
     };
     const course = entireDraft ? await tx.courseEdition.update({ where: { id: draftId }, data: { ...dataForCourse, revision: { increment: 1 } } }) : await tx.courseEdition.create({ data: { ...dataForCourse, siteId: definition.siteId, primaryDefinitionId: definitionId, createdBy: actor.id } });
-    for (const row of rows) {
-      const changed = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.contextRevision }, data: { contextRevision: { increment: 1 } } });
+    for (const item of effective) {
+      const { row, correction, context, moment } = item;
+      const changed = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.contextRevision }, data: { contextRevision: { increment: 1 }, ...(correction?.activity !== undefined ? { reviewActivity: correction.activity } : {}), ...(correction?.date !== undefined ? { reviewDate: correction.date } : {}), ...(correction?.school !== undefined ? { reviewSchool: correction.school } : {}), ...(correction?.moment !== undefined ? { surveyMoment: correction.moment, reviewMoment: correction.moment } : {}), ...(correction ? { reviewedBy: actor.id, reviewedAt: new Date() } : {}) } });
       if (!changed.count) throw fail("Una respuesta cambió; recarga antes de confirmar", 409);
-      const date = responseGroupingContext(row).date!;
-      const contextKey = createHash("sha256").update(JSON.stringify([definitionId, date, row.surveyMoment])).digest("hex");
-      const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: course.id, contextKey } }, create: { courseId: course.id, definitionId, contextKey, date, moment: row.surveyMoment }, update: {} });
+      const date = context.date!;
+      const contextKey = createHash("sha256").update(JSON.stringify([definitionId, date, moment])).digest("hex");
+      const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: course.id, contextKey } }, create: { courseId: course.id, definitionId, contextKey, date, moment }, update: {} });
       await tx.courseMembership.upsert({ where: { submissionId: row.id }, create: { submissionId: row.id, applicationId: application.id, contextRevision: row.contextRevision + 1, createdBy: actor.id }, update: { applicationId: application.id, contextRevision: row.contextRevision + 1, createdBy: actor.id } });
       if (row.courseMembership && row.courseMembership.application.courseId !== course.id) await tx.courseEdition.update({ where: { id: row.courseMembership.application.courseId }, data: { revision: { increment: 1 } } });
     }
-    await audit(tx, actor, "COURSE_CONFIRM", course.id, { responseIds: ids, participants: data.participants, dates: [...dates], school: data.isOpenPublic ? null : school, isOpenPublic: data.isOpenPublic });
+    await audit(tx, actor, "COURSE_CONFIRM", course.id, { responseIds: ids, participants: data.participants, dates: [...dates], school: data.isOpenPublic ? null : school, isOpenPublic: data.isOpenPublic, corrections: effective.filter(item => item.correction).map(item => ({ id: item.row.id, previous: { activity: item.original.activity, date: item.original.date, school: item.original.school, moment: item.row.surveyMoment }, changes: item.correction! })) });
     return { saved: true, courseId: course.id };
   }, { timeout: 30000 });
 }

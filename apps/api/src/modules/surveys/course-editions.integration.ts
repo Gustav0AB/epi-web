@@ -343,5 +343,28 @@ try {
  assert.deepEqual(unchangedSnapshot.snapshot, frozen.snapshot);
  await prisma.courseEdition.update({ where: { id: reviewed.courseId }, data: { status: "COMPLETED" } });
  await assert.rejects(() => setCourseMainSchool(reviewed.courseId, { expectedRevision: beforeSnapshot.revision + 1, school: "Otra escuela" }, admin.id), { statusCode: 409 });
+ // Corrections are applied only together with the grouping, preserving original answers.
+ const fixPre = await surveysService.ingest(payload("group-fix-pre", "Escuela previa", "Visita", "Antes", "2027-04-01 10:00:00"));
+ const fixPost = await surveysService.ingest(payload("group-fix-post", "Otra escuela", "Otra actividad", "Después", "2027-04-03 10:00:00"));
+ await prisma.submission.update({ where: { id: fixPost.submissionId }, data: { surveyMoment: "PRE", reviewMoment: "PRE" } });
+ const fixIds = [fixPre.submissionId, fixPost.submissionId];
+ const beforeFix = await prisma.submission.findMany({ where: { id: { in: fixIds } }, orderBy: { id: "asc" } });
+ const fixInput = { participants: 2, school: "Escuela corregida", responses: beforeFix.map(row => ({ id: row.id, contextRevision: row.contextRevision })), corrections: [
+   { id: fixPre.submissionId, activity: "Visita", school: "Escuela corregida" },
+   { id: fixPost.submissionId, activity: "Visita", date: "2027-04-04", moment: "POST" as const },
+ ] };
+ await assert.rejects(() => confirmCourseSelection({ ...fixInput, school: "Escuela previa", corrections: undefined }, admin.id), /misma actividad/);
+ await assert.rejects(() => confirmCourseSelection(fixInput, scoped.id));
+ await assert.rejects(() => confirmCourseSelection({ ...fixInput, responses: fixInput.responses.map((row, index) => index ? { ...row, contextRevision: row.contextRevision + 1 } : row) }, admin.id), { statusCode: 409 });
+ const afterFailure = await prisma.submission.findMany({ where: { id: { in: fixIds } }, orderBy: { id: "asc" } });
+ assert.deepEqual(afterFailure, beforeFix, "Failed corrections must not modify any response");
+ const fixed = await confirmCourseSelection(fixInput, admin.id);
+ const fixedRows = await prisma.submission.findMany({ where: { id: { in: fixIds } }, orderBy: { id: "asc" }, include: { courseMembership: { include: { application: true } } } });
+ assert.equal(fixedRows.find(row => row.id === fixPre.submissionId)?.reviewSchool, "Escuela corregida");
+ assert.equal(fixedRows.find(row => row.id === fixPost.submissionId)?.reviewDate, "2027-04-04");
+ assert.equal(fixedRows.find(row => row.id === fixPost.submissionId)?.surveyMoment, "POST");
+ assert.ok(fixedRows.every(row => row.reviewActivity === "Visita" && row.courseMembership?.application.courseId === fixed.courseId));
+ assert.ok(fixedRows.some(row => row.courseMembership?.application.date === "2027-04-04"));
+ assert.ok(await prisma.auditLog.count({ where: { targetId: fixed.courseId, action: "COURSE_CONFIRM" } }));
  console.log("course editions integration passed: explicit dates, complementary subsets, scoped access, atomic revisions, audit and reversible links");
 } finally { await prisma.$disconnect(); }

@@ -2,6 +2,7 @@ import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useI18n } from "../../lib/i18n";
 import { Skeleton } from "@epi/ui";
 import { CourseQualityResults } from "./CourseQualityResults";
+import { CourseGroupingCorrection } from "./CourseGroupingCorrection";
 import { classifyCourseQuestions, comparableCourseResults, visibleCourseCategorySelection } from "./course-other-questions";
 import { jotformDisplayText } from "./jotform-display";
 import { courseReviewWarnings, submittedDay } from "./review-warnings";
@@ -21,7 +22,7 @@ type Props = { groups: SurveyGroupSearchRow[]; sites: SiteDto[]; onBack: () => v
 
 export function CourseSelectionReview({ groups, sites, onBack }: Props) {
   const { t: translateScreen } = useScreenTranslations();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [deleting, setDeleting] = useState<CourseSubmissionDto | null>(null);
   const role = useAuthStore(state => state.currentUser?.role);
   const navigate = useNavigate();
@@ -35,6 +36,8 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
   const [details, setDetails] = useState<"warnings" | "methodology" | null>(null);
   const [answerReview, setAnswerReview] = useState<{ submissionId: string | null; onlyBlanks: boolean } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [correctionError, setCorrectionError] = useState("");
   const [schoolEditOpen, setSchoolEditOpen] = useState(false);
   const [editOpenPublic, setEditOpenPublic] = useState(false);
   const [confirmed, setConfirmed] = useState(groups.some(group => group.courseStatus === "REVIEWED" || group.courseStatus === "COMPLETED"));
@@ -135,16 +138,18 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     } catch (error) { setError(error instanceof Error ? error.message : "No se pudo corregir la escuela principal"); setSchoolEditOpen(false); setRevision(value => value + 1); }
     finally { setSaving(false); }
   }
-  async function confirm() {
+  async function confirm(corrections?: { id: string; activity?: string; date?: string; school?: string; moment?: "PRE" | "POST" }[], correctedSchool?: string) {
     setSaving(true); setError(null);
     try {
-      const saved = await surveyApi.confirmCourseSelection(Number(participants), responses.map(row => ({ id: row.id, contextRevision: row.contextRevision })), isOpenPublic ? "" : mainSchool, isOpenPublic);
+      const saved = await surveyApi.confirmCourseSelection(Number(participants), responses.map(row => ({ id: row.id, contextRevision: row.contextRevision })), isOpenPublic ? "" : correctedSchool ?? mainSchool, isOpenPublic, corrections);
       setCourseId(saved.courseId);
       setConfirmed(true);
-      setConfirmOpen(false);
+      setConfirmOpen(false); setCorrectionOpen(false);
+      if (correctedSchool !== undefined) setMainSchool(correctedSchool);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "No se pudo confirmar el curso");
-      setConfirmOpen(false);
+      const message = error instanceof Error ? error.message : "No se pudo confirmar el curso";
+      setCorrectionError(message); setError(message);
+      setConfirmOpen(false); setCorrectionOpen(true);
     } finally { setSaving(false); }
   }
   const schools = [...new Set(responses.filter(row => !row.reviewExcluded).map(row => row.confirmedContext?.school ?? row.schoolContext?.school).filter((name): name is string => !!name?.trim()))].sort((a, b) => a.localeCompare(b));
@@ -173,7 +178,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
           {result && <><div><dt className="text-sm text-gray-500">{translateScreen("surveyGroups.review")}</dt><dd>{result.revision}</dd></div><div><dt className="text-sm text-gray-500">{translateScreen("translationReview.lastCalculation")}</dt><dd>{new Date(result.calculatedAt).toLocaleString("es")}</dd></div><div><dt className="text-sm text-gray-500">{translateScreen("translationReview.excludedReview")}</dt><dd>{result.excludedReceipts} / {result.contextPendingReceipts + result.sourcePendingReceipts}</dd></div></>}
         </dl>
         <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
-          <Button disabled={confirmed || loading || saving || selectionTooLarge || !pre || !post || !Number.isSafeInteger(Number(participants)) || Number(participants) < 1} onClick={() => setConfirmOpen(true)}>{completed ? "Curso completado" : confirmed ? "Curso revisado" : "Confirmar curso"}</Button>
+          <Button disabled={confirmed || loading || saving || selectionTooLarge || !responses.length || !Number.isSafeInteger(Number(participants)) || Number(participants) < 1} onClick={() => setConfirmOpen(true)}>{completed ? "Curso completado" : confirmed ? "Curso revisado" : "Confirmar curso"}</Button>
           {confirmed && !completed && (role === "system_admin" || role === "org_admin") && <Button disabled={loading || saving || !comparablePreview || !storedDraft} onClick={() => setCompleteOpen(true)}>{translateScreen("interface.extra30")}</Button>}
           {publicationPreview && <><Button variant="ghost" onClick={() => setDetails("warnings")}>{translateScreen("interface.extra29")}</Button><Button variant="ghost" onClick={() => setDetails("methodology")}>{translateScreen("interface.extra6")}</Button></>}
         </div>
@@ -227,10 +232,11 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
       {!editOpenPublic && <Dropdown label={translateScreen("interface.extra31")} value={mainSchool} options={[{ value: "", label: translateScreen("interface.extra32") }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />}
       <p>{translateScreen("interface.long15")}</p>
     </Modal>
-    <Modal open={confirmOpen} width="60rem" title={translateScreen("interface.extra33")} onClose={() => { if (!saving) setConfirmOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setConfirmOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button loading={saving} disabled={!isOpenPublic && (!mainSchool || !schools.includes(mainSchool))} onClick={() => void confirm()}>{translateScreen("interface.extra33")}</Button></>}>
+    <Modal open={confirmOpen} width="60rem" title={translateScreen("interface.extra33")} onClose={() => { if (!saving) setConfirmOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setConfirmOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button variant="secondary" disabled={saving} onClick={() => { setConfirmOpen(false); setCorrectionError(lang === "en" ? "Review the information before grouping." : "Revisa los datos que deben coincidir antes de agrupar."); setCorrectionOpen(true); }}>{lang === "en" ? "Correct information" : "Corregir datos"}</Button><Button loading={saving} disabled={!isOpenPublic && (!mainSchool || !schools.includes(mainSchool))} onClick={() => void confirm()}>{translateScreen("interface.extra33")}</Button></>}>
       <Dropdown label={translateScreen("courses.screen16")} value={isOpenPublic ? "public" : "school"} options={[{ value: "school", label: translateScreen("courses.screen14") }, { value: "public", label: translateScreen("courses.screen17") }]} onChange={value => setIsOpenPublic(value === "public")} />
       {!isOpenPublic && <><Dropdown label={translateScreen("interface.extra31")} value={mainSchool} options={[{ value: "", label: translateScreen("interface.extra32") }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />{!schools.length && <p role="alert">{translateScreen("interface.long16")}</p>}</>}<p>Otras escuelas participantes: {schools.filter(name => isOpenPublic || name !== mainSchool).join(", ") || translateScreen("translationReview.none")}.</p><p>Se guardarán {pre} respuestas Pre y {post} respuestas Post como un curso revisado, con {participants} alumnos esperados. Sus respuestas se mostrarán dentro del curso.</p>
     </Modal>
+    <CourseGroupingCorrection open={correctionOpen} error={correctionError} rows={responses} saving={saving} initialSchool={mainSchool} isOpenPublic={isOpenPublic} onClose={() => setCorrectionOpen(false)} onApply={(corrections, school) => void confirm(corrections, school)} />
     <Modal open={linkOpen} width="60rem" title="Vincular instrumento complementario" onClose={() => setLinkOpen(false)} footer={<><Button variant="secondary" onClick={() => setLinkOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button disabled>Vincular</Button></>}>
       <p className="mb-3">La vinculación está pendiente de conexión.</p>
       <Dropdown label={translateScreen("surveySetup.instrument")} value="" disabled options={[{ value: "", label: translateScreen("screens.34") }]} onChange={() => {}} />

@@ -1,35 +1,44 @@
+import { useEffect, useState } from "react";
 import { LoginForm } from "@epi/login";
 import { useAuthStore } from "../../store/auth.store";
 import Logo from "../../assets/logo.svg";
 import LogoText from "../../assets/logo-text.svg";
-import mexicoOne from "../../assets/header-icon-mexico.svg";
-import mexicoTwo from "../../assets/satisfactory-icon-mexico.svg";
-import belizeOne from "../../assets/header-icon-belice.svg";
-import belizeTwo from "../../assets/satisfactory-icon-belice.svg";
-import costaRicaOne from "../../assets/header-icon-cr.svg";
-import costaRicaTwo from "../../assets/satisfactory-icon-cr.svg";
-import galapagosOne from "../../assets/header-icon-galapagos.svg";
-import galapagosTwo from "../../assets/satisfactory-icon-galapagos.svg";
-import yellowstoneOne from "../../assets/header-icon-yell.svg";
-import yellowstoneTwo from "../../assets/satisfactory-icon-yell.svg";
+import photo1 from "../../assets/login/field-forest.jpg";
+import photo2 from "../../assets/login/field-snow-group.jpg";
+import photo3 from "../../assets/login/field-ocean.jpg";
+import photo4 from "../../assets/login/field-wildlife.jpg";
+import photo5 from "../../assets/login/field-snow-break.jpg";
+import photo6 from "../../assets/login/field-beach.jpg";
 import { useI18n } from "../../lib/i18n";
 import "./login.css";
 
-const sites = [
-  { name: "México", nameEn: "Mexico", animals: [mexicoOne, mexicoTwo] },
-  { name: "Belice", nameEn: "Belize", animals: [belizeOne, belizeTwo] },
-  { name: "Costa Rica", nameEn: "Costa Rica", animals: [costaRicaOne, costaRicaTwo] },
-  { name: "Galápagos", nameEn: "Galápagos", animals: [galapagosOne, galapagosTwo] },
-  { name: "Yellowstone", nameEn: "Yellowstone", animals: [yellowstoneOne, yellowstoneTwo] },
-] as const;
+const photos = [photo1, photo2, photo3, photo4, photo5, photo6];
 
 export function LoginPage() {
   const { login, isLoading, error, errorCode, clearError } = useAuthStore();
   const { t, lang, setLang, errorMessage } = useI18n();
+  const [photo, setPhoto] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!media) return;
+    const update = () => setReducedMotion(media.matches);
+    update(); media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    if (paused || reducedMotion) return;
+    const timer = window.setInterval(() => setPhoto(current => (current + 1) % photos.length), 7000);
+    return () => window.clearInterval(timer);
+  }, [paused, reducedMotion]);
 
   return (
     <main className="login-shell">
       <section className="login-story" aria-label={t("login.natureLabel")}>
+        <div className="login-carousel" aria-hidden="true">
+          {photos.map((src, index) => <img key={src} src={src} alt="" className={`login-carousel__image${index === photo ? " is-visible" : ""}`} />)}
+        </div>
         <div className="login-story__brand">
           <img src={Logo} alt="" />
           <img src={LogoText} alt={t("app.name")} />
@@ -37,16 +46,9 @@ export function LoginPage() {
         <p className="login-story__tagline">
           Conservation<br />for the next<br />generation
         </p>
-        <div className="login-wildlife" aria-hidden="true">
-          <div className="login-wildlife__ring login-wildlife__ring--one" />
-          <div className="login-wildlife__ring login-wildlife__ring--two" />
-          {sites.map((site, index) => (
-            <div key={site.name} className={`login-wildlife__scene login-wildlife__scene--${index}`}>
-              <img className="login-wildlife__animal login-wildlife__animal--one" src={site.animals[0]} alt="" />
-              <img className="login-wildlife__animal login-wildlife__animal--two" src={site.animals[1]} alt="" />
-              <span className="login-wildlife__site">{lang === "en" ? site.nameEn : site.name}</span>
-            </div>
-          ))}
+        <div className="login-carousel__controls" role="group" aria-label={lang === "en" ? "Photo carousel" : "Carrusel de fotos"}>
+          {photos.map((src, index) => <button key={src} type="button" className={`login-carousel__dot${index === photo ? " is-active" : ""}`} aria-label={`${lang === "en" ? "Show photo" : "Mostrar foto"} ${index + 1}`} aria-pressed={index === photo} onClick={() => { setPhoto(index); setPaused(true); }} />)}
+          {!reducedMotion && <button type="button" className="login-carousel__pause" onClick={() => setPaused(value => !value)} aria-label={paused ? (lang === "en" ? "Play slideshow" : "Reanudar carrusel") : (lang === "en" ? "Pause slideshow" : "Pausar carrusel")}>{paused ? "▶" : "Ⅱ"}</button>}
         </div>
       </section>
 

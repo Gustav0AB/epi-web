@@ -26,13 +26,15 @@ describe("reusable login form", () => {
 
 
 describe("login page", () => {
-  it("shows the accessible login with both site illustrations and no previous ocean animation", () => {
+  it("shows the photo carousel and accessible login", () => {
     const html = renderToStaticMarkup(<LoginPage />);
     expect(html).toContain('for="username"');
     expect(html).toContain('autoComplete="current-password"');
     expect(html).toContain('id="login-language"');
-    expect(html).toContain("header-icon-mexico");
-    expect(html).toContain("satisfactory-icon-yell");
+    expect(html).toContain("field-forest.jpg");
+    expect(html).toContain("field-beach.jpg");
+    expect(html).toContain("Mostrar foto 6");
+    expect(html).toContain("Pausar carrusel");
     expect(html).not.toContain("login-ocean");
     expect(html).not.toContain("Activar animación");
   });
