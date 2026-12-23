@@ -494,15 +494,20 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     {!target && <Card className="sge-filter-panel">
       <Label variant="subtitle">{t("jotformCatalog.title")}</Label>
       <p className="mb-4 text-sm text-gray-500">{t("jotformCatalog.body")}</p>
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="sge-catalog-filters mb-3 flex flex-wrap items-end gap-3">
         <Dropdown label={t("jotformCatalog.account")} options={[
           { label: t("jotformCatalog.allAccounts"), value: "" },
           ...accounts.map((account) => ({ label: account.name, value: account.id })),
         ]} value={accountId} onChange={(value) => { setAccountId(value); setLabelFilter(""); setPage(1); }} />
         <Dropdown label={t("jotformCatalog.labels")} value={labelFilter} options={[{ value: "", label: t("jotformCatalog.allLabels") }, { value: "none", label: t("jotformCatalog.noLabels") }, ...labels.map(label => ({ value: `label:${label.id}`, label: label.name }))]} onChange={(value) => { setLabelFilter(value); setPage(1); }} />
-        {!accountId && <p className="text-sm text-gray-500">{t("jotformCatalog.selectLabelAccount")}</p>}
-        {labelsError && <p role="alert" className="text-danger">{labelsError}</p>}
-
+        <TextField label={t("i18nPass.buscar_instrumento_84")} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
+        <Dropdown label={t("i18nPass.estado_de_configuracion_85")} value={registrationFilter} options={[{ value: "true", label: t("i18nPass.configurados_86") }, { value: "draft", label: t("i18nPass.borrador_87") }, { value: "false", label: translateScreen("screens.26") }, { value: "", label: translateScreen("reports.all") }]} onChange={value => { setRegistrationFilter(value); setPage(1); }} />
+      </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          {!accountId && <p className="text-sm text-gray-500">{t("jotformCatalog.selectLabelAccount")}</p>}
+          {labelsError && <p role="alert" className="text-danger">{labelsError}</p>}
+        </div>
         <Button size="sm" variant="secondary" loading={syncing} onClick={() => void handleSync()}>{t("jotformCatalog.sync")}</Button>
       </div>
       {syncMessage && <p role="status" className="mb-3 text-sm text-primary">{syncMessage}</p>}
@@ -510,7 +515,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
         <p>{loadError ?? optionsError}</p>
         <Button variant="secondary" size="sm" onClick={() => setRevision((value) => value + 1)}>{t("jotformCatalog.retry")}</Button>
       </div>}
-      <div className="mb-4 flex flex-wrap items-end gap-3"><TextField label={t("i18nPass.buscar_instrumento_84")} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /><Dropdown label={t("i18nPass.estado_de_configuracion_85")} value={registrationFilter} options={[{ value: "true", label: t("i18nPass.configurados_86") }, { value: "draft", label: t("i18nPass.borrador_87") }, { value: "false", label: translateScreen("screens.26") }, { value: "", label: translateScreen("reports.all") }]} onChange={value => { setRegistrationFilter(value); setPage(1); }} /></div>
       <Table columns={columns} rows={loadError ? [] : result.forms} keyExtractor={(form) => form.id} loading={loading} emptyText={t(accountId ? "jotformCatalog.noMatches" : "jotformCatalog.empty")} />
       <Menu anchorEl={formMenu?.anchor ?? null} open={!!formMenu} onClose={() => setFormMenu(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
         <MenuItem onClick={() => { if (formMenu) openModal(formMenu.form); setFormMenu(null); }}>{translateScreen("common.edit")}</MenuItem>

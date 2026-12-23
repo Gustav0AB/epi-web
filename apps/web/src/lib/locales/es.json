@@ -1287,5 +1287,7 @@
   "login.formEyebrow": "BIENVENIDO A EPI",
   "login.welcome": "Qué gusto verte de nuevo",
   "login.formDescription": "Ingresa tus datos para acceder a tu cuenta.",
-  "login.footer": "Sistema de gestión educativa"
+  "login.footer": "Sistema de gestión educativa",
+  "courses.menCount": "hombres",
+  "courses.womenCount": "mujeres"
 }

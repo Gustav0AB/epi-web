@@ -2,7 +2,7 @@ import { cqsProvisional } from "./cqs-provisional.js";
 import { CqsMappingSchema, relativeChange, SurveySetupQuestionSchema, type CourseComplementResultsDto, type CourseResultsDto, type ComplementDistribution } from "@epi/shared";
 import { courseResultBases, courseResultsAnswers, type ResultsDefinition, type ResultsReceipt } from "./course-results.js";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
-export function complementaryResults(primary: CourseResultsDto, definition: ResultsDefinition, receipts: ResultsReceipt[], showComments = false): CourseComplementResultsDto {
+export function complementaryResults(primary: Pick<CourseResultsDto, "aggregates" | "primaryDefinitionId" | "courseId" | "name">, definition: ResultsDefinition, receipts: ResultsReceipt[], showComments = false): CourseComplementResultsDto {
  const adapted = {...definition,instrumentKind:"LEARNING"};
  const bases = courseResultBases(receipts.map(receipt=>({...receipt,definition:adapted,moment:"POST"})),[adapted]);
  const mapping = definition.instrumentKind === "CQS" ? CqsMappingSchema.safeParse((definition as ResultsDefinition & { cqsMapping?: unknown }).cqsMapping) : null;

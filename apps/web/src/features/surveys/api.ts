@@ -55,7 +55,15 @@ export type PublishedReportFilterOptions = {
   publications: { id: string; courseId: string; name: string; school: string; version: number; siteId: string; definitionId: string; dates: string[] }[];
 };
 
+export type DashboardSummary = {
+  sites: { id: string; name: string; programs: string[] }[]; siteId: string | null; year: number; program: string; currentEnd: string; previousEnd: string;
+  groups: number; pending: number; participants: number; missingParticipants: number;
+  satisfaction: { value: number | null; responses: number; comparable: boolean; key: string | null }; priorSatisfaction: { value: number | null; responses: number; comparable: boolean; key: string | null }; recommendation: { value: number | null; responses: number; comparable: boolean; key: string | null };
+  instructors: { id: string; name: string; value: number; responses: number; courses: number }[]; activities: { name: string; value: number; responses: number }[]; monthly: { month: number; groups: number }[];
+};
+
 export const surveyApi = {
+  dashboard: (filters: { siteId?: string; year?: string; program?: string } = {}) => call<DashboardSummary>(`/api/surveys/dashboard?${new URLSearchParams(filters)}`),
   followupCohort: (input: { siteId: string; learningId: string; followupId: string; courseFrom: string; courseTo: string; eventFrom: string; eventTo: string }) => call<{ courses: number; pre: number; post: number; followup: number; excludedForReview: number; matches: { category: string; subcategory: string }[]; comparisons: { category: string; subcategory: string; pre: number | null; post: number | null; followup: number | null; preN: number; postN: number; followupN: number; issue: string | null }[]; categories: { category: string; pre: number | null; post: number | null; followup: number | null; issue: string | null }[] }>("/api/surveys/followup-cohort", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) }),
   publishedReportAggregate: (filters: { definitionId?: string; siteId?: string; program?: string; from: string; to: string }) =>
     call<{ template: import("@epi/shared").ReportDocumentTemplate; data: import("@epi/shared").ReportData; courseCount: number; courseDates: string[] } | null>(`/api/surveys/published-report-aggregate?${new URLSearchParams(filters)}`),

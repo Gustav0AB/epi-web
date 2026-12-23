@@ -26,13 +26,14 @@ describe("reusable login form", () => {
 
 
 describe("login page", () => {
-  it("shows the accessible login with both site illustrations and no previous ocean animation", () => {
+  it("shows the supplied conservation illustration and accessible login", () => {
     const html = renderToStaticMarkup(<LoginPage />);
     expect(html).toContain('for="username"');
     expect(html).toContain('autoComplete="current-password"');
     expect(html).toContain('id="login-language"');
-    expect(html).toContain("header-icon-mexico");
-    expect(html).toContain("satisfactory-icon-yell");
+    expect(html).toContain("conservation-next-generation.png");
+    expect(html).toContain("Conservation for the next generation");
+    expect(html).not.toContain("login-wildlife");
     expect(html).not.toContain("login-ocean");
     expect(html).not.toContain("Activar animación");
   });

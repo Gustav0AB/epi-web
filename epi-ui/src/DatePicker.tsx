@@ -9,6 +9,8 @@ type DatePickerProps = {
   value: string; // YYYY-MM-DD or ""
   onChange: (value: string) => void;
   placeholder?: string;
+  min?: string; // YYYY-MM-DD
+  max?: string; // YYYY-MM-DD
 };
 
 // Domingo 2023-01-01 .. Sábado 2023-01-07: semana de referencia para nombres de día.
@@ -28,7 +30,7 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function DatePicker({ label, value, onChange, placeholder }: DatePickerProps) {
+export function DatePicker({ label, value, onChange, placeholder, min, max }: DatePickerProps) {
   const { lang, t } = useI18n();
   const locale = lang === "es" ? "es-MX" : "en-US";
   const MONTHS = useMemo(
@@ -115,7 +117,7 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
     : "";
 
   return (
-    <div className="relative flex min-w-0 flex-col gap-1" ref={ref} onKeyDown={event => {
+    <div className="epi-field relative flex min-w-0 flex-col gap-1.5" ref={ref} onKeyDown={event => {
       if (open && event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -138,7 +140,7 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
           if (!open && value) setCursor(parseLocal(value));
           setOpen(!open);
         }}
-        className="flex min-h-11 items-center justify-between border border-gray-300 bg-white px-3.5 py-2.5 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+        className="flex min-h-11 w-full items-center justify-between rounded-md border border-gray-300 bg-white px-3.5 py-2.5 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
       >
         <span className={displayValue ? "text-gray-900" : "text-gray-400"}>
           {displayValue || placeholder || t("datePicker.placeholder")}
@@ -187,9 +189,10 @@ export function DatePicker({ label, value, onChange, placeholder }: DatePickerPr
                     type="button"
                     aria-label={new Date(year, month, day).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
                     aria-pressed={isSelected(day)}
+                    disabled={!!((min && toISO(new Date(year, month, day)) < min) || (max && toISO(new Date(year, month, day)) > max))}
                     onClick={() => select(day)}
                     className={[
-                      "h-full w-full text-sm font-medium transition-colors",
+                      "h-full w-full text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent",
                       isSelected(day)
                         ? "bg-primary-hover text-white"
                         : isToday(day)

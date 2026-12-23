@@ -14,8 +14,8 @@
   display: flex;
   flex-direction: column;
   border-radius: 18px;
-  background: linear-gradient(155deg, #214e5c 0%, #266d79 52%, #398e9d 100%);
-  color: #fff;
+  background: linear-gradient(155deg, #f0f7f4 0%, #dceee9 100%);
+  color: #193e4c;
   padding: clamp(32px, 4.2vw, 72px);
 }
 .login-story::before {
@@ -23,32 +23,14 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(ellipse at 82% 77%, rgba(167, 220, 215, .25), transparent 43%);
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 255, 255, .65), transparent 65%);
 }
 .login-story__brand, .login-access__mobile-brand { display: flex; align-items: center; gap: 11px; }
 .login-story__brand img:first-child, .login-access__mobile-brand img:first-child { width: 48px; height: 48px; object-fit: contain; }
 .login-story__brand img:last-child, .login-access__mobile-brand img:last-child { width: 170px; height: auto; }
-.login-story__brand img { filter: brightness(0) invert(1); }
-.login-story__tagline { position: relative; z-index: 2; margin-top: clamp(48px, 8vh, 90px); color: #fff; font-family: var(--font-heading, Georgia, serif); font-size: clamp(38px, 4.4vw, 64px); font-weight: 600; letter-spacing: -.025em; line-height: 1.08; }
+.login-story__artwork { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 28px 0; }
+.login-story__artwork img { display: block; width: min(100%, 570px); max-height: min(66vh, 570px); object-fit: contain; }
 .login-form-heading > span { font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .17em; }
-.login-wildlife { position: relative; flex: 1; min-height: 290px; margin: 8px -22px -10px; }
-.login-wildlife__ring { position: absolute; border: 1px solid rgba(204, 237, 232, .24); border-radius: 50%; pointer-events: none; }
-.login-wildlife__ring--one { width: min(34vw, 460px); aspect-ratio: 1; right: -4%; top: 4%; }
-.login-wildlife__ring--two { width: min(26vw, 345px); aspect-ratio: 1; right: 4%; top: 14%; }
-.login-wildlife__scene { position: absolute; inset: 0; opacity: 0; animation: login-wildlife-fade 35s ease-in-out infinite both; }
-.login-wildlife__scene--1 { animation-delay: 7s; }
-.login-wildlife__scene--2 { animation-delay: 14s; }
-.login-wildlife__scene--3 { animation-delay: 21s; }
-.login-wildlife__scene--4 { animation-delay: 28s; }
-.login-wildlife__animal { position: absolute; object-fit: contain; filter: brightness(0) invert(1); pointer-events: none; }
-.login-wildlife__animal--one { width: min(50%, 360px); height: 78%; right: 0; top: 0; opacity: .42; }
-.login-wildlife__animal--two { width: min(42%, 290px); height: 55%; left: 12%; bottom: 3%; opacity: .76; }
-.login-wildlife__site { position: absolute; right: 3%; bottom: 1%; font: 600 12px/1.4 system-ui, sans-serif; color: #e0f2ef; letter-spacing: .07em; }
-@keyframes login-wildlife-fade {
-  0% { opacity: 0; }
-  3%, 17% { opacity: 1; }
-  20%, 100% { opacity: 0; }
-}
 .login-access { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 88px 40px 45px; }
 .login-access__top { position: absolute; top: 28px; right: 28px; display: flex; align-items: center; gap: 9px; color: #536777; font-size: 12px; font-weight: 600; }
 .login-access__top select { padding: 7px 24px 7px 10px; border: 1px solid #dce5e6; border-radius: 8px; background: #fff; color: #304b5c; cursor: pointer; }
@@ -71,13 +53,8 @@
   .login-story { min-height: 215px; padding: 25px; border-radius: 14px; }
   .login-story__brand img:first-child { width: 38px; height: 38px; }
   .login-story__brand img:last-child { width: 140px; }
-  .login-story__tagline { margin-top: 22px; max-width: 60%; font-size: clamp(25px, 5vw, 36px); line-height: 1.08; }
-  .login-wildlife { position: absolute; inset: 10px 0 0 auto; width: 50%; min-height: 0; margin: 0; }
-  .login-wildlife__ring--one { width: 190px; right: -25px; top: 15px; }
-  .login-wildlife__ring--two { width: 140px; right: 0; top: 40px; }
-  .login-wildlife__animal--one { width: 58%; height: 67%; right: 3%; top: 5%; }
-  .login-wildlife__animal--two { width: 45%; height: 44%; left: 9%; bottom: 10%; }
-  .login-wildlife__site { right: 8%; bottom: 12%; font-size: 10px; }
+  .login-story__artwork { padding: 16px 0 4px; }
+  .login-story__artwork img { width: min(55%, 230px); max-height: 230px; }
   .login-access { padding: 76px 22px 45px; align-items: flex-start; }
   .login-access__top { top: 20px; right: 22px; }
 }
@@ -85,7 +62,4 @@
   .login-story { min-height: 190px; }
   .login-access { padding-inline: 14px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .login-wildlife__scene { animation: none; opacity: 0; }
-  .login-wildlife__scene--0 { opacity: 1; }
-}
+

@@ -38,7 +38,7 @@ export function Dropdown<T extends string = string>({
   const messageId = error || helperText ? `${selectId}-message` : undefined;
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="epi-field flex min-w-0 flex-col gap-1.5">
       {label && (
         <label htmlFor={selectId} className="text-sm font-medium text-gray-700">
           {label}
@@ -51,7 +51,7 @@ export function Dropdown<T extends string = string>({
         value={value ?? ""}
         onChange={(e) => onChange?.(e.target.value as T)}
         className={[
-          "min-h-11 rounded-lg border bg-white px-3.5 py-2.5 text-base text-gray-900",
+          "min-h-11 w-full rounded-md border bg-white px-3.5 py-2.5 text-base text-gray-900",
           "focus:outline-none focus:ring-2",
           error
             ? "border-danger focus:border-danger focus:ring-danger"

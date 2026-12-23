@@ -77,7 +77,7 @@ h1, h2, h3, h4, h5, h6 {
 .sge-shell { background: #faf9f6; }
 .sge-header {
   color: white;
-  background: linear-gradient(110deg, #29445f, var(--color-brand-dark-blue, #35587d));
+  background: var(--color-brand-dark-blue, #35587d);
 }
 .sge-header-control { color: #fff; }
 .sge-header-control:hover { background: #ffffff20; }
@@ -190,8 +190,10 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Contraste del logotipo sobre el encabezado oscuro. */
 .sge-brand-lockup {
-  background: white;
-  padding: .25rem .65rem;
+  padding: .25rem .15rem;
+}
+.sge-brand-lockup img {
+  filter: brightness(0) invert(1);
 }
 .sge-sidebar .sge-nav-item > svg {
   width: 2rem;
@@ -216,16 +218,16 @@ h1, h2, h3, h4, h5, h6 {
   .sge-sidebar.sge-sidebar-open {
     display: flex;
     position: fixed;
-    inset: 0 auto 0 0;
+    inset: 4rem auto 0 0;
     width: min(280px, 85vw);
-    height: 100dvh;
+    height: calc(100dvh - 4rem);
     z-index: 41;
     box-shadow: 4px 0 20px #20354f25;
   }
   .sge-mobile-backdrop {
     display: block;
     position: fixed;
-    inset: 0;
+    inset: 4rem 0 0;
     background: #20354f66;
     z-index: 40;
     border: 0;
@@ -378,3 +380,74 @@ h1, h2, h3, h4, h5, h6 {
   .epi-responsive-table .epi-table-value button { overflow-wrap: normal; }
   .sge-summary-card { min-width: 0; padding: .85rem; }
 }
+
+/* Campos y filtros comparten medidas sin cambiar su tipo de control. */
+.epi-field { width: 100%; max-width: 22rem; }
+.flex:not(.flex-col) > .epi-field { flex: 0 1 19rem; }
+.sge-filter-panel > .grid,
+.sge-filter-panel > fieldset,
+.sge-filter-panel > div > .grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 19rem));
+  max-width: 82rem;
+  justify-content: start;
+}
+.sge-header { position: relative; z-index: 45; }
+.sge-sidebar { border-top: 0; }
+@media (max-width: 640px) {
+  .sge-filter-panel > .grid,
+  .sge-filter-panel > fieldset,
+  .sge-filter-panel > div > .grid { grid-template-columns: minmax(0, 1fr); }
+  .flex:not(.flex-col) > .epi-field { flex-basis: 100%; }
+}
+
+/* Mantener la misma altura en selectores y campos de fecha. */
+.sge-shell .sge-filter-panel select,
+.sge-report-layout .sge-filter-panel select,
+.sge-shell .epi-field > select,
+.sge-report-layout .epi-field > select {
+  box-sizing: border-box;
+  min-height: 46px;
+  height: 46px;
+  padding-block: 0;
+  padding-inline: .875rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  border-radius: .375rem;
+}
+
+/* Colores del menú tomados de la propuesta visual de SGE. */
+.sge-sidebar { background: #f5f2eb; border-right-color: #e1ddd4; }
+.sge-nav-group + .sge-nav-group { margin-top: 1.5rem; }
+.sge-nav-heading {
+  margin: 0 .625rem .5rem;
+  color: #6e716a;
+  font-size: .6875rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.sge-nav-item { color: #405258; }
+.sge-nav-item:hover { background: #ebe7dc; color: #294e60; }
+.sge-nav-active, .sge-nav-active:hover { background: #dce7e9; color: #294e60; }
+.sge-sidebar .sge-nav-item > svg { background: #e9e5da; color: #626a60; }
+.sge-sidebar .sge-nav-active > svg { background: #315d70; color: white; }
+
+.sge-sidebar { position: relative; }
+.sge-sidebar-toggle {
+  position: absolute;
+  top: .5rem;
+  right: -2.5rem;
+  z-index: 5;
+  display: flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e1ddd4;
+  border-left: 0;
+  border-radius: 0 .5rem .5rem 0;
+  color: #626a60;
+  background: #f5f2eb;
+}
+.sge-sidebar-toggle:hover { background: #e9e5da; color: #294e60; }
+.sge-sidebar-toggle:focus-visible { outline: 2px solid #315d70; outline-offset: 2px; }

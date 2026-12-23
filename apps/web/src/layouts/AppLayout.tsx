@@ -20,12 +20,12 @@ export function AppLayout() {
   if (reportViewer) return <Navigate to="/interactive-reports" replace />;
 
   return (
-    <div className="sge-shell flex h-screen overflow-hidden">
-      {mobileOpen && <button type="button" className="sge-mobile-backdrop" aria-label="Cerrar navegación / Close navigation" onClick={() => setMobileOpen(false)} />}
-      <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Header onOpenNavigation={() => setMobileOpen(true)} navigationOpen={mobileOpen} />
-        <main className="sge-main min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-8">
+    <div className="sge-shell flex h-screen flex-col overflow-hidden">
+      <Header onOpenNavigation={() => setMobileOpen(true)} navigationOpen={mobileOpen} />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {mobileOpen && <button type="button" className="sge-mobile-backdrop" aria-label="Cerrar navegación / Close navigation" onClick={() => setMobileOpen(false)} />}
+        <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+        <main className="sge-main min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-8 sm:pl-12">
           <div className="sge-view">
             <ViewWatermark />
             <div className="sge-view-content"><Outlet /></div>

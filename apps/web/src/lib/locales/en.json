@@ -1287,5 +1287,7 @@
   "login.formEyebrow": "WELCOME TO EPI",
   "login.welcome": "Welcome back",
   "login.formDescription": "Enter your details to access your account.",
-  "login.footer": "Education management system"
+  "login.footer": "Education management system",
+  "courses.menCount": "men",
+  "courses.womenCount": "women"
 }

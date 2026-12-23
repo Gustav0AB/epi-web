@@ -208,3 +208,39 @@ instructorsRouter.get("/:id/cqs-results", requireAuth, requireFunctionality("sur
     res.json(apiSuccess({ instructor, courses: results, commentsAvailable: showComments }));
   } catch (error) { next(error); }
 });
+
+/** Comparable, confirmed instructor results for courses already in the dashboard scope. */
+export async function dashboardInstructorRanking(courseIds: string[], userId: string) {
+  if (!courseIds.length) return [];
+  const access = await scope(userId);
+  const identities = await prisma.cqsInstructorIdentity.findMany({ where: { courseId: { in: courseIds }, course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { courseId: true, nameKey: true, instructorId: true, instructor: { select: { id: true, name: true, isActive: true } } } });
+  const byInstructor = new Map<string, { name: string; questions: Map<string, { options: string[]; counts: Map<string, number>; courses: Set<string> }> }>();
+  for (const courseId of [...new Set(identities.map(identity => identity.courseId))]) {
+    const { entries } = await scopedCqsObservations(courseId, access);
+    const courseIdentities = identities.filter(identity => identity.courseId === courseId && identity.instructor.isActive);
+    for (const instructorId of [...new Set(courseIdentities.map(identity => identity.instructorId))]) {
+      const names = new Set(courseIdentities.filter(identity => identity.instructorId === instructorId).map(identity => identity.nameKey));
+      const candidates = entries.filter(entry => names.has(instructorNameKey(entry.name)));
+      const occurrence = new Map<string, number>();
+      for (const entry of candidates) occurrence.set(entry.submissionId, (occurrence.get(entry.submissionId) ?? 0) + 1);
+      const item = byInstructor.get(instructorId) ?? { name: courseIdentities.find(identity => identity.instructorId === instructorId)!.instructor.name, questions: new Map() };
+      for (const entry of candidates.filter(entry => occurrence.get(entry.submissionId) === 1)) for (const answer of entry.answers) {
+        if (!entry.reportUses.some(use => use.questionId === answer.questionId && use.use === "instructor_satisfaction")) continue;
+        const question = entry.questions.find(question => question.externalId === answer.questionId);
+        if (!question || answer.values.length !== 1 || !["string", "number"].includes(typeof answer.values[0])) continue;
+        const value = String(answer.values[0]).trim(); if (!question.options.includes(value)) continue;
+        const normalize = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase("und");
+        const key = JSON.stringify([normalize(question.text), question.options.map(normalize).sort()]);
+        const group = item.questions.get(key) ?? { options: question.options, counts: new Map<string, number>(), courses: new Set<string>() };
+        const canonical = group.options.find((option: string) => normalize(option) === normalize(value)); if (!canonical) continue;
+        group.counts.set(canonical, (group.counts.get(canonical) ?? 0) + 1); group.courses.add(courseId); item.questions.set(key, group);
+      }
+      byInstructor.set(instructorId, item);
+    }
+  }
+  return [...byInstructor].flatMap(([id, instructor]) => {
+    const groups = [...instructor.questions.values()]; if (groups.length !== 1) return [];
+    const group = groups[0]!; const result = cqsProvisional("instructor_satisfaction", group.options.map(value => ({ value, count: group.counts.get(value) ?? 0 })));
+    return result && result.total >= 5 && result.percentage !== null ? [{ id, name: instructor.name, value: result.percentage, responses: result.total, courses: group.courses.size }] : [];
+  }).sort((a, b) => b.value - a.value || b.responses - a.responses || a.name.localeCompare(b.name));
+}

@@ -1,3 +1,4 @@
+import { dashboardInstructorRanking } from "../instructors/instructors.routes.js";
 import { groupMigratedCqsInstructors } from "./cqs-auto-instructors.js";
 import { CqsMappingSchema } from "@epi/shared";
 import { JotformPayloadSchema } from "./surveys.schema.js";
@@ -8,7 +9,7 @@ import { addCourseStandardDeviations } from "./course-standard-deviation.js";
 import { z } from "zod";
 import { complementaryResults } from "./complementary-results.js";
 import { aggregatePublishedCourses } from "./published-report-aggregate.js";
-import { snapshotSeasonQuality } from "./season-quality.js";
+import { aggregateSeasonQuality, snapshotSeasonQuality } from "./season-quality.js";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
 import { courseResultBases, courseResultsAnswers } from "./course-results.js";
 import { courseResponseIssues } from "./course-context.js";
@@ -462,7 +463,7 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
   }
 }
 
-async function readSeasonQuality(courseId: string, primary: CourseResultsDto, scope: Awaited<ReturnType<typeof access>>["scope"]): Promise<CourseComplementResultsDto[]> {
+async function readSeasonQuality(courseId: string, primary: Pick<CourseResultsDto, "aggregates" | "primaryDefinitionId" | "courseId" | "name">, scope: Awaited<ReturnType<typeof access>>["scope"]): Promise<CourseComplementResultsDto[]> {
   return prisma.$transaction(async tx => {
     const course = await readCourse(courseId, scope, tx);
     const allowed = await relations(course, tx);
@@ -490,6 +491,48 @@ export async function internalCourseReport(input: unknown, userId: string) {
   catch (error) { throw fail(error instanceof Error ? error.message : "No se pudieron combinar los cursos"); }
   report.template = { ...report.template, blocks: report.template.blocks.map(block => block.id === "course-review-context" ? { ...block, title: "Consulta interna", content: `Consulta temporal de ${courses.length} cursos revisados. No es una publicación.\nCursos: ${courses.map(course => `${course.name} (${course.school})`).join(", ")}\nEnvíos Pre: ${results.reduce((sum, result) => sum + result.preReceipts, 0)}; Post: ${results.reduce((sum, result) => sum + result.postReceipts, 0)}.` } : block) };
   return { ...report, courses: courses.map(course => ({ id: course.id, name: course.name, school: course.school, dates: course.applications.map(application => application.date) })) };
+}
+
+export async function dashboardSummary(input: unknown, userId: string, canViewInstructors = false) {
+  const query = z.object({ siteId: z.string().uuid().optional(), year: z.coerce.number().int().min(2000).max(2100).optional(), program: z.string().max(200).optional() }).parse(input);
+  const { scope } = await access(userId);
+  const sites = await prisma.site.findMany({ where: { isActive: true, ...(scope.siteIds === undefined ? {} : { id: { in: scope.siteIds } }) }, select: { id: true, name: true, programs: true }, orderBy: { name: "asc" } });
+  if (query.siteId && !sites.some(site => site.id === query.siteId)) throw fail("Sitio fuera de tu alcance", 403);
+  const mexico = sites.find(site => site.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes("mexico"));
+  const site = sites.find(item => item.id === query.siteId) ?? (scope.siteIds === undefined ? mexico : null) ?? sites[0];
+  const year = query.year ?? new Date().getFullYear();
+  const today = new Date();
+  const thisYear = today.getFullYear();
+  const currentEnd = year === thisYear ? `${year}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}` : `${year}-12-31`;
+  const previousEnd = year === thisYear ? `${year-1}-${String(today.getMonth()+1).padStart(2,"0")}-${String(Math.min(today.getDate(), new Date(year-1, today.getMonth()+1, 0).getDate())).padStart(2,"0")}` : `${year-1}-12-31`;
+  if (query.program && site && !site.programs.includes(query.program)) throw fail("Programa no disponible", 400);
+  const found = site ? await prisma.courseEdition.findMany({ where: { ...courseWhere(scope), siteId: site.id, ...(query.program ? { primaryDefinition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { programName: query.program }] } } : {}), applications: { some: { date: { gte: `${year-1}-01-01`, lte: currentEnd }, moment: { in: ["PRE", "POST"] }, definition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { instrumentKind: "LEARNING" }] } } } }, select: { id: true, name: true, school: true, status: true, primaryDefinitionId: true, expectedParticipants: true, expectedParticipantsPre: true, expectedParticipantsPost: true, applications: { where: { moment: { in: ["PRE", "POST"] }, definition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { instrumentKind: "LEARNING" }] } }, select: { date: true, moment: true } }, complements: { where: { definition: { AND: [scopeToDefinitionWhere(scope) ?? {}, { instrumentKind: "CQS" }] } }, select: { definitionId: true } } } }) : [];
+  const courses = found.map(course => ({ ...course, date: course.applications.filter(app => app.moment === "PRE").map(app => app.date).sort()[0] ?? course.applications.map(app => app.date).sort()[0] ?? "" }));
+  const current = courses.filter(course => course.date >= `${year}-01-01` && course.date <= currentEnd);
+  const previous = courses.filter(course => course.date >= `${year-1}-01-01` && course.date <= previousEnd);
+  const confirmed = current.filter(course => ["REVIEWED", "COMPLETED"].includes(course.status));
+  const qualityCourses = [...confirmed, ...previous.filter(course => ["REVIEWED", "COMPLETED"].includes(course.status))].filter(course => course.complements.length);
+  const quality = new Map<string, CourseComplementResultsDto[]>();
+  for (let index = 0; index < qualityCourses.length; index += 5) {
+    await Promise.all(qualityCourses.slice(index, index + 5).map(async course => {
+      quality.set(course.id, await readSeasonQuality(course.id, { courseId: course.id, name: course.name, primaryDefinitionId: course.primaryDefinitionId, aggregates: [] }, scope));
+    }));
+  }
+  const rowsFor = (items: typeof current) => aggregateSeasonQuality(items.flatMap(course => quality.get(course.id) ?? [])).flatMap(item => item.distributions);
+  const measure = (items: typeof current, use: string) => {
+    const rows = rowsFor(items).filter(row => row.reportUse === use && row.proposal && row.proposal.total > 0);
+    if (rows.length !== 1) return { value: null, responses: 0, comparable: rows.length <= 1, key: null };
+    return { value: rows[0]!.proposal!.percentage, responses: rows[0]!.proposal!.total, comparable: true, key: rows[0]!.id };
+  };
+  const satisfaction = measure(confirmed, "overall_satisfaction");
+  const priorSatisfaction = measure(previous.filter(course => ["REVIEWED", "COMPLETED"].includes(course.status)), "overall_satisfaction");
+  const recommendation = measure(confirmed, "recommendation");
+  const activities = rowsFor(confirmed).filter(row => row.reportUse === "activity_satisfaction" && row.proposal && row.proposal.total > 0).map(row => ({ name: row.text, value: row.proposal!.percentage!, responses: row.proposal!.total })).sort((a,b) => b.value-a.value || b.responses-a.responses).slice(0,5);
+  const monthly = Array.from({ length: 12 }, (_, index) => ({ month: index + 1, groups: confirmed.filter(course => Number(course.date.slice(5,7)) === index + 1).length }));
+  const instructors = canViewInstructors ? await dashboardInstructorRanking(confirmed.map(course => course.id), userId) : [];
+  const participants = confirmed.reduce((sum, course) => sum + (course.expectedParticipants ?? course.expectedParticipantsPre ?? course.expectedParticipantsPost ?? 0), 0);
+  const missingParticipants = confirmed.filter(course => course.expectedParticipants === null && course.expectedParticipantsPre === null && course.expectedParticipantsPost === null).length;
+  return { sites, siteId: site?.id ?? null, year, program: query.program ?? "", currentEnd, previousEnd, groups: confirmed.length, pending: current.filter(course => course.status === "DRAFT").length, participants, missingParticipants, satisfaction, priorSatisfaction, recommendation, activities, monthly, instructors };
 }
 
 export async function homeSummary(userId: string) {

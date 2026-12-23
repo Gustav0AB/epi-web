@@ -268,3 +268,15 @@ it("calculates overall improvement from the same categories in both moments", ()
  const missingWeight = { ...source, distributions: [{...source.distributions[0]!, categoryWeights: [{category:"Learning",weight:null}]}] };
  expect(courseComparableImprovement(missingWeight).change).toBeNull();
 });
+
+
+it("shows the larger pre/post count separately for men and women", () => {
+ const data = { ...result, demographics: { pre: { men: 6, women: 3, other: 0, unknown: 0 }, post: { men: 7, women: 3, other: 0, unknown: 0 } } };
+ const html = renderToStaticMarkup(<CourseComparison result={data} />);
+ expect(html).toContain("7 hombres</h2><p>Pre: 6 · Post: 7</p>");
+ expect(html).toContain("3 mujeres</h2><p>Pre: 3 · Post: 3</p>");
+ const reverse = { ...data, demographics: { pre: { men: 8, women: 5, other: 0, unknown: 0 }, post: { men: 7, women: 3, other: 0, unknown: 0 } } };
+ const reversed = renderToStaticMarkup(<CourseComparison result={reverse} />);
+ expect(reversed).toContain("8 hombres</h2><p>Pre: 8 · Post: 7</p>");
+ expect(reversed).toContain("5 mujeres</h2><p>Pre: 5 · Post: 3</p>");
+});

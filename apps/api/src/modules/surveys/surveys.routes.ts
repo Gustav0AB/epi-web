@@ -7,7 +7,7 @@ import { deleteCourseSubmission, jotformAccountLabels, updateJotformAccountLabel
 import { reprocessEarlierVersions, versionReprocessProgress } from "./version-reprocess.service.js";
 import { CourseListQuerySchema } from "@epi/shared";
 import { listCourseVersionCandidates, previewCourseVersionUpdates, updateCourseVersion } from "./course-editions.service.js";
-import { internalCourseReport, homeSummary, publishedReportAggregate, publishedReportFilterOptions, confirmCourseSelection, setCourseMainSchool, splitCourseApplication, courseComplementResults, listPublishedCourseReports, publishedCourseReport, courseReportHistory, publishCourseEdition, setCourseExpectedParticipants, getCourseReportDraft, saveCourseReportDraft, courseResults, courseOptions, listCourseEditions, createCourseEdition, courseEditionDetail, courseResponseCandidates, setCourseInstrument, setCourseMembership } from "./course-editions.service.js";
+import { internalCourseReport, homeSummary, dashboardSummary, publishedReportAggregate, publishedReportFilterOptions, confirmCourseSelection, setCourseMainSchool, splitCourseApplication, courseComplementResults, listPublishedCourseReports, publishedCourseReport, courseReportHistory, publishCourseEdition, setCourseExpectedParticipants, getCourseReportDraft, saveCourseReportDraft, courseResults, courseOptions, listCourseEditions, createCourseEdition, courseEditionDetail, courseResponseCandidates, setCourseInstrument, setCourseMembership } from "./course-editions.service.js";
 import { setAssistantAutoSync, assistantMigrationStatus, assistantResponseCount, migrateAssistantResponses } from "./assistant-migration.service.js";
 import { AssistantSyncSettingsSchema, JotformLabelsQuerySchema } from "@epi/shared";
 import { listJotformLabels } from "./surveys.service.js";
@@ -38,6 +38,7 @@ webhooksRouter.post("/jotform", multer().none(), surveysController.webhook);
 // por organización/sitio desde el service (ver site-scope.ts).
 export const surveysRouter = Router();
 surveysRouter.post("/followup-cohort", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await followupCohort(req.body, req.user!.sub))); } catch (error) { next(error); } });
+surveysRouter.get("/dashboard", requireAuth, requireFunctionality("home"), async (req, res, next) => { try { res.json(apiSuccess(await dashboardSummary(req.query, req.user!.sub, req.user!.role === "system_admin" || req.user!.role === "org_admin" || req.user!.featureKeys.includes("surveys")))); } catch (error) { next(error); } });
 surveysRouter.get("/home-summary", requireAuth, requireFunctionality("home"), async (req, res, next) => { try { res.json(apiSuccess(await homeSummary(req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/published-courses", requireAuth, async (req,res,next) => { try { res.json(apiSuccess(await listPublishedCourseReports(req.query,req.user!.sub))); } catch(error) { next(error); } });
 surveysRouter.get("/published-report-aggregate", requireAuth, async (req, res, next) => {

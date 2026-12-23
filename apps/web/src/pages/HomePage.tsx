@@ -1,43 +1,48 @@
-import { Skeleton } from "@epi/ui";
-import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
-import PendingActionsOutlinedIcon from "@mui/icons-material/PendingActionsOutlined";
-import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
-import QueryStatsOutlinedIcon from "@mui/icons-material/QueryStatsOutlined";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Card, Label, Table } from "@epi/ui";
-import { surveyApi } from "../features/surveys/api";
+import { Card, Skeleton } from "@epi/ui";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import PeopleOutlineIcon from "@mui/icons-material/GroupsOutlined";
+import SentimentSatisfiedAltOutlinedIcon from "@mui/icons-material/SentimentSatisfiedAltOutlined";
+import PendingActionsOutlinedIcon from "@mui/icons-material/PendingActionsOutlined";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { surveyApi, type DashboardSummary } from "../features/surveys/api";
+import { useI18n } from "../lib/i18n";
 import { useAuthStore } from "../store/auth.store";
 
-type Summary = Awaited<ReturnType<typeof surveyApi.homeSummary>>;
+const copy = {
+ es: { title: "Panorama del sitio", intro: "Una vista general de los cursos y sus resultados durante el año calendario.", site: "Sitio", year: "Año", program: "Programa", all: "Todos los programas", groups: "Grupos revisados", participants: "Participantes registrados", satisfaction: "Satisfacción general", pending: "Cursos pendientes", recommendation: "Recomendarían el curso", responses: "respuestas válidas", missing: "cursos sin participantes registrados", monthly: "Grupos por mes", activities: "Actividades mejor valoradas", activityHelp: "Porcentaje de respuestas favorables, hasta las cinco actividades mejor valoradas.", noData: "Todavía no hay datos disponibles para estos filtros.", noQuality: "Sin respuestas válidas de CQS para estos filtros.", noSites: "No tienes sitios activos disponibles.", error: "No se pudo cargar el panorama. Inténtalo de nuevo.", retry: "Reintentar", courses: "Ver cursos", instructors: "Ver instructores", participantsHelp: "Suma de participantes registrados por curso; no identifica personas únicas.", comparison: "frente al mismo periodo del año anterior", unavailable: "Sin comparación disponible", incompatible: "Las preguntas o escalas no son comparables.", asOf: "Información hasta", view: "Explorar resultados", annual: "Año calendario", points: "pp", instructorsTitle: "Instructores destacados", instructorsHelp: "Respuestas favorables de CQS; mínimo de respuestas válidas por instructor.", minimum: "Mínimo", instructorEmpty: "Aún no hay instructores con suficientes respuestas comparables." },
+ en: { title: "Site overview", intro: "A quick view of courses and results during the calendar year.", site: "Site", year: "Year", program: "Program", all: "All programs", groups: "Reviewed groups", participants: "Registered participants", satisfaction: "Overall satisfaction", pending: "Courses awaiting review", recommendation: "Would recommend the course", responses: "valid responses", missing: "courses without registered participants", monthly: "Groups by month", activities: "Top-rated activities", activityHelp: "Percentage of favorable responses, showing up to the five highest-rated activities.", noData: "No data is available for these filters yet.", noQuality: "No valid CQS responses for these filters.", noSites: "You have no active sites available.", error: "The overview could not be loaded. Please try again.", retry: "Try again", courses: "View courses", instructors: "View instructors", participantsHelp: "Sum of participants registered per course; it does not identify unique people.", comparison: "compared with the same period last year", unavailable: "No comparison available", incompatible: "The questions or scales are not comparable.", asOf: "Data through", view: "Explore results", annual: "Calendar year", points: "pp", instructorsTitle: "Featured instructors", instructorsHelp: "Favorable CQS responses; minimum valid responses per instructor.", minimum: "Minimum", instructorEmpty: "No instructors have enough comparable responses yet." },
+} as const;
+const format = (value: number | null | undefined, lang: string) => value == null ? "—" : new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(Math.ceil((value - 1e-10) * 100) / 100);
+
 export function HomePage() {
-  const [data, setData] = useState<Summary | null>(null);
-  const [error, setError] = useState(false);
-  const user = useAuthStore(state => state.currentUser);
-  const canViewCourses = user?.role === "system_admin" || user?.role === "org_admin" || user?.featureKeys.includes("surveys");
-  useEffect(() => { let active = true; void surveyApi.homeSummary().then(value => { if (active) setData(value); }).catch(() => { if (active) setError(true); }); return () => { active = false; }; }, []);
-  const cards = [
-    { label: "Cursos revisados", value: data?.reviewed, icon: SchoolOutlinedIcon, tone: "ocean" },
-    { label: "Pendientes de revisión", value: data?.pending, icon: PendingActionsOutlinedIcon, tone: "sand" },
-    { label: "Respuestas recibidas", value: data?.responses, icon: AssignmentOutlinedIcon, tone: "turquoise" },
-    { label: "Reportes publicados", value: data?.reports, icon: QueryStatsOutlinedIcon, tone: "purple" },
-  ];
-  return <div className="space-y-6"><Label variant="title">Inicio</Label>
-    {error && <p role="alert">No se pudo cargar la información de inicio. Actualiza la página para reintentar.</p>}
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">{cards.map(card => <Card key={card.label} className="sge-summary-card">
-        <span className={"sge-summary-icon sge-tone-" + card.tone} aria-hidden="true"><card.icon fontSize="small" /></span>
-        <p className="mt-3 text-sm text-gray-600">{card.label}</p>
-        <p className="mt-1 text-3xl font-semibold text-primary">{card.value ?? "—"}</p>
-      </Card>)}</div>
-    <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Actividad reciente</h2>{canViewCourses && <Link className="text-primary underline" to="/courses">Ir a Cursos</Link>}</div>
-      {!data && !error && <Skeleton />}
-      {data && !data.recent.length && <p>No hay respuestas recientes.</p>}
-      {!!data?.recent.length && <Table rows={data.recent} keyExtractor={row => row.id} columns={[
-        { key: "receivedAt", header: "Respuesta recibida", render: row => new Date(row.receivedAt).toLocaleString("es") },
-        { key: "instrument", header: "Instrumento" },
-        { key: "site", header: "Sitio" },
-        { key: "program", header: "Programa" },
-      ]} />}
-    </Card>
-  </div>;
+ const { lang } = useI18n(); const t = copy[lang];
+ const user = useAuthStore(state => state.currentUser);
+ const canViewCourses = user?.role === "system_admin" || user?.role === "org_admin" || user?.featureKeys.includes("surveys");
+ const [data, setData] = useState<DashboardSummary | null>(null);
+ const [year, setYear] = useState(new Date().getFullYear()); const [siteId, setSiteId] = useState(""); const [program, setProgram] = useState("");
+ const [minimum, setMinimum] = useState(5);
+ const [loading, setLoading] = useState(true); const [error, setError] = useState(false); const [retry, setRetry] = useState(0);
+ useEffect(() => { let active = true; setLoading(true); setError(false); void surveyApi.dashboard({ year: String(year), ...(siteId ? { siteId } : {}), ...(program ? { program } : {}) }).then(result => { if (active) setData(result); }).catch(() => { if (active) { setData(null); setError(true); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [year, siteId, program, retry]);
+ const site = data?.sites.find(item => item.id === (siteId || data.siteId));
+ const difference = data?.satisfaction.value != null && data?.priorSatisfaction.value != null && data.satisfaction.key === data.priorSatisfaction.key ? data.satisfaction.value - data.priorSatisfaction.value : null;
+ const cards = [
+  { label: t.groups, value: data?.groups, icon: GroupsOutlinedIcon, tone: "ocean", note: t.annual },
+  { label: t.participants, value: data?.participants, icon: PeopleOutlineIcon, tone: "turquoise", note: t.participantsHelp },
+  { label: t.satisfaction, value: data?.satisfaction.value == null ? null : `${format(data.satisfaction.value, lang)}%`, icon: SentimentSatisfiedAltOutlinedIcon, tone: "purple", note: data?.satisfaction.comparable === false ? t.incompatible : `${data?.satisfaction.responses ?? 0} ${t.responses}` },
+  { label: t.pending, value: data?.pending, icon: PendingActionsOutlinedIcon, tone: "sand", note: t.annual },
+ ];
+ const selectClass = "mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800";
+ return <div className="space-y-6">
+  <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-primary">{t.annual}</p><h1 className="mt-1 text-3xl font-bold text-primary">{t.title}</h1><p className="mt-2 text-sm text-gray-600">{t.intro}</p></div>{canViewCourses && <Link to="/courses" className="text-sm font-semibold text-primary underline">{t.courses} →</Link>}</div>
+  <Card><div className="grid gap-4 sm:grid-cols-3"><label className="text-sm font-medium">{t.site}<select className={selectClass} value={siteId || data?.siteId || ""} onChange={event => { setSiteId(event.target.value); setProgram(""); }}><option value="" disabled>—</option>{data?.sites.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-sm font-medium">{t.year}<select className={selectClass} value={year} onChange={event => setYear(Number(event.target.value))}>{Array.from({length: 11}, (_, i) => new Date().getFullYear() - i).map(value => <option key={value} value={value}>{value}</option>)}</select></label><label className="text-sm font-medium">{t.program}<select className={selectClass} value={program} onChange={event => setProgram(event.target.value)}><option value="">{t.all}</option>{site?.programs.map(value => <option key={value} value={value}>{value}</option>)}</select></label></div>{data && <p className="mt-3 text-xs text-gray-500">{t.asOf}: {data.currentEnd}</p>}</Card>
+  {error && <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">{t.error} <button className="underline" onClick={() => setRetry(value => value + 1)}>{t.retry}</button></div>}
+  {loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0,1,2,3].map(i => <Card key={i}><Skeleton /><Skeleton /></Card>)}</div> : data && !data.siteId ? <Card><p>{t.noSites}</p></Card> : data && <>
+   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{cards.map(card => <Card key={card.label} className="sge-summary-card"><span className={`sge-summary-icon sge-tone-${card.tone}`} aria-hidden="true"><card.icon fontSize="small" /></span><p className="mt-3 text-sm text-gray-600">{card.label}</p><p className="mt-1 text-3xl font-semibold text-primary">{card.value ?? "—"}</p><p className="mt-2 text-xs text-gray-500">{card.note}</p>{card.label === t.participants && data.missingParticipants > 0 && <p className="mt-1 text-xs text-amber-700">{data.missingParticipants} {t.missing}</p>}{card.label === t.satisfaction && <p className="mt-2 text-xs text-gray-600">{difference == null ? t.unavailable : `${difference > 0 ? "+" : ""}${format(difference, lang)} ${t.points} ${t.comparison}`}</p>}</Card>)}</div>
+   <div className="grid gap-4 xl:grid-cols-3"><Card className="xl:col-span-2"><h2 className="text-lg font-semibold text-primary">{t.monthly}</h2>{data.groups ? <div className="mt-4 h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.monthly} margin={{left:-20,right:12}}><CartesianGrid vertical={false} stroke="#e5e7eb" strokeDasharray="3 3"/><XAxis dataKey="month" tickFormatter={month => new Intl.DateTimeFormat(lang, {month:"short"}).format(new Date(2020, Number(month)-1, 1))} tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip labelFormatter={month => new Intl.DateTimeFormat(lang,{month:"long"}).format(new Date(2020, Number(month)-1,1))}/><Bar dataKey="groups" name={t.groups} fill="#4098b7" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div> : <p className="mt-5 text-sm text-gray-500">{t.noData}</p>}</Card>
+   <div className="space-y-4"><Card><h2 className="text-lg font-semibold text-primary">{t.recommendation}</h2><p className="mt-3 text-4xl font-bold text-primary">{data.recommendation.value == null ? "—" : `${format(data.recommendation.value, lang)}%`}</p><p className="mt-2 text-sm text-gray-500">{data.recommendation.comparable ? `${data.recommendation.responses} ${t.responses}` : t.incompatible}</p></Card>{canViewCourses && <Card><h2 className="text-lg font-semibold text-primary">{t.instructorsTitle}</h2><p className="mt-2 text-sm text-gray-600">{t.instructorsHelp}</p><label className="mt-3 block text-xs text-gray-600">{t.minimum} <select value={minimum} onChange={event => setMinimum(Number(event.target.value))} className="ml-1 rounded border border-gray-300 bg-white p-1"><option value={5}>5</option><option value={10}>10</option><option value={20}>20</option></select></label>{data.instructors.filter(instructor => instructor.responses >= minimum).length ? <ol className="mt-3 space-y-2">{data.instructors.filter(instructor => instructor.responses >= minimum).slice(0, 5).map(instructor => <li key={instructor.id} className="flex justify-between gap-2 text-sm"><span>{instructor.name}</span><span className="font-semibold text-primary">{format(instructor.value, lang)}% <span className="font-normal text-gray-500">({instructor.responses})</span></span></li>)}</ol> : <p className="mt-3 text-sm text-gray-500">{t.instructorEmpty}</p>}<Link to="/instructors" className="mt-3 inline-block text-sm font-semibold text-primary underline">{t.instructors} →</Link></Card>}</div></div>
+   <Card><h2 className="text-lg font-semibold text-primary">{t.activities}</h2><p className="mt-1 text-sm text-gray-500">{t.activityHelp}</p>{data.activities.length ? <div className="mt-4 space-y-4">{data.activities.map((item,index) => <div key={`${item.name}-${index}`}><div className="mb-1 flex flex-wrap justify-between gap-2 text-sm"><span>{item.name}</span><span className="font-semibold text-primary">{format(item.value,lang)}% <span className="font-normal text-gray-500">· {item.responses} {t.responses}</span></span></div><div className="h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-[#4098b7]" style={{width:`${Math.max(0,Math.min(100,item.value))}%`}} /></div></div>)}</div> : <p className="mt-5 text-sm text-gray-500">{t.noQuality}</p>}</Card>
+  </>}
+ </div>;
 }

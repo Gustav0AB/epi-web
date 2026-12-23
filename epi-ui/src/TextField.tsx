@@ -22,7 +22,7 @@ export function TextField({
   const messageId = error || helperText ? `${inputId}-message` : undefined;
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="epi-field flex min-w-0 flex-col gap-1.5">
       {label && (
         <label htmlFor={inputId} className="text-sm font-medium text-gray-700">
           {label}
@@ -33,7 +33,7 @@ export function TextField({
         aria-invalid={error ? true : invalid}
         aria-describedby={[describedBy, messageId].filter(Boolean).join(" ") || undefined}
         className={[
-          "rounded-lg border px-3.5 py-2.5 text-base text-gray-900 placeholder-gray-400",
+          "min-h-11 w-full rounded-md border px-3.5 py-2.5 text-base text-gray-900 placeholder-gray-400",
           "focus:outline-none focus:ring-2",
           error
             ? "border-danger focus:border-danger focus:ring-danger"
