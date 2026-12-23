@@ -7,7 +7,7 @@ import type { SiteDto, SurveyDefinitionDto, SurveyFilterField, SurveyGroupSearch
 import { Badge, Button, Card, DatePicker, Dropdown, Label, Pagination, Table } from "@epi/ui";
 import { useAuthStore } from "../../store/auth.store";
 import { surveyApi } from "./api";
-import { currentYearRange, surveyFilterOptions } from "./survey-filter-options";
+import { courseInstrumentDefinitions, currentYearRange, surveyFilterOptions } from "./survey-filter-options";
 
 export function SurveyGroupsPage() {
   const { t } = useI18n();
@@ -39,7 +39,7 @@ export function SurveyGroupsPage() {
   const [filterError, setFilterError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const accessibleSites = user?.role === "system_admin" ? sites : sites.filter(site => user?.siteIds.includes(site.id));
-  const available = surveyFilterOptions(definitions.filter(definition => accessibleSites.some(site => site.id === definition.siteId)).map(definition => ({ ...definition, isWeighted: definition.isWeighted || definition.configurationVersion === 4 })), accessibleSites, siteId, definitionId);
+  const available = surveyFilterOptions(courseInstrumentDefinitions(definitions).filter(definition => accessibleSites.some(site => site.id === definition.siteId)).map(definition => ({ ...definition, isWeighted: definition.isWeighted || definition.configurationVersion === 4 })), accessibleSites, siteId, definitionId);
 
   useEffect(() => {
     let cancelled = false;

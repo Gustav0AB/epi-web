@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SurveyDefinitionDto, SiteDto } from "@epi/shared";
-import { currentYearRange, surveyFilterOptions } from "../features/surveys/survey-filter-options";
+import { courseInstrumentDefinitions, currentYearRange, surveyFilterOptions } from "../features/surveys/survey-filter-options";
 const sites: SiteDto[] = ["a", "b"].map((id) => ({ id, name: id, organizationId: "org", isActive: true }));
 const definitions: SurveyDefinitionDto[] = ["a", "b"].map((siteId) => ({ id: `def-${siteId}`, siteId, jotformFormId: siteId, title: siteId, type: "LOCAL", version: 1, organizationId: "org", accountName: null, isWeighted: true, openQuestionsSummary: null }));
 describe("survey filters", () => {
@@ -22,4 +22,14 @@ describe("survey filters", () => {
 it("shows the newest version per form and site", () => {
  const newer = { ...definitions[0]!, id: "def-a-v4", version: 4 };
  expect(surveyFilterOptions([definitions[0]!, newer, definitions[1]!], sites, "", "").definitions.map(d => d.id)).toEqual(["def-a-v4", "def-b"]);
+});
+
+it("excludes CQS and follow-up from course instruments, retaining learning and legacy definitions", () => {
+ const input = [
+  { ...definitions[0]!, id: "learning", instrumentKind: "LEARNING" },
+  { ...definitions[0]!, id: "quality", instrumentKind: "CQS" },
+  { ...definitions[0]!, id: "followup", instrumentKind: "FOLLOW_UP" },
+  { ...definitions[1]!, id: "legacy", instrumentKind: null },
+ ];
+ expect(courseInstrumentDefinitions(input).map(item => item.id)).toEqual(["learning", "legacy"]);
 });

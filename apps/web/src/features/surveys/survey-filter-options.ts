@@ -17,3 +17,8 @@ export function surveyFilterOptions(definitions: SurveyDefinitionDto[], sites: S
     sites: sites.filter((site) => !selected || selected.siteId === site.id),
   };
 }
+
+/** Course filters retain legacy instruments without a kind and exclude complementary instruments. */
+export function courseInstrumentDefinitions(definitions: SurveyDefinitionDto[]) {
+  return definitions.filter(definition => definition.instrumentKind !== "CQS" && definition.instrumentKind !== "FOLLOW_UP");
+}
