@@ -1,5 +1,5 @@
 import { matchSubcategory } from "./category-match";
-import { correctAnswerValues, csvCell, parseCsv, questionSection, questionClassification, instrumentQuestion, preserveOpenQuestion, SurveySetupDraftSchema, SurveySetupQuestionSchema, type SurveySetupDraft, type SurveySetupQuestion, type CategoryDto } from "@epi/shared";
+import { correctAnswerValues, csvCell, parseCsv, questionSection, questionClassification, instrumentQuestion, preserveOpenQuestion, SurveySetupDraftSchema, SurveySetupQuestionSchema, type SurveySetupDraft, type SurveySetupQuestion, type CategoryDto, type CqsMapping } from "@epi/shared";
 
 export const encodeCorrectAnswers = (values: string[]) => values.length > 1 ? JSON.stringify(values) : values[0] ?? "";
 export function decodeCorrectAnswers(value: string, options: string[]): string[] {
@@ -13,12 +13,30 @@ export const responseTypes = { LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta c
 export const questionRoles = { SCORED: "Evaluable", INFORMATIONAL: "Informativa", IDENTIFIER: "Identificador", MOMENT: "Momento de aplicación", SCHOOL_GROUP: "Escuela / Grupo", ACTIVITY: "Actividad / Curso", GENDER: "Género", AGE: "Edad", EXCLUDED: "Excluir" };
 export const configColumns = ["Sección", "Pregunta", "Tipo de respuesta", "Rol de la pregunta", "Subcategoría", "Usar como filtro", "Método de puntuación", "Puntaje máximo", "Respuesta correcta", "Puntuación inversa", "Peso subcategoría (%)", "Peso categoría (%)"];
 export const questionColumns = configColumns.slice(0, 6);
+export const cqsColumns = ["Asignación CQS", "Uso en reporte CQS", "Autodetección instructor revisada"] as const;
+export const cqsAssignments = { group: "Identificación del grupo", activity: "Identificación de actividad", participantType: "Tipo de participante", participantName: "Nombre del participante", instructorName1: "Identificación instructor 1", instructorName2: "Identificación instructor 2", instructorName3: "Identificación instructor 3", course: "Evaluación del curso", instructor1: "Evaluación instructor 1", instructor2: "Evaluación instructor 2", instructor3: "Evaluación instructor 3", professional: "Desarrollo profesional" } as const;
+export const cqsReportUses = { overall_satisfaction: "Satisfacción general", activity_satisfaction: "Satisfacción por actividad", recommendation: "Recomendación", testimonial: "Testimonio", instructor_satisfaction: "Satisfacción del instructor", professional_development: "Desarrollo profesional" } as const;
+const emptyCqs = (): CqsMapping => ({ groupQuestion: "", participantTypeQuestion: "", instructors: [0, 1, 2].map(() => ({ nameQuestion: "", questionIds: [] })), courseQuestions: [], professionalDevelopmentQuestions: [], reportUses: [] });
+function cqsAssignment(mapping: CqsMapping | undefined, id: string): string {
+  if (!mapping) return "";
+  if (mapping.groupQuestion === id) return cqsAssignments.group;
+  if (mapping.activityQuestion === id) return cqsAssignments.activity;
+  if (mapping.participantTypeQuestion === id) return cqsAssignments.participantType;
+  if (mapping.participantNameQuestion === id) return cqsAssignments.participantName;
+  const name = mapping.instructors.findIndex(item => item.nameQuestion === id);
+  if (name >= 0) return cqsAssignments[`instructorName${name + 1}` as "instructorName1" | "instructorName2" | "instructorName3"];
+  const instructor = mapping.instructors.findIndex(item => item.questionIds.includes(id));
+  if (instructor >= 0) return cqsAssignments[`instructor${instructor + 1}` as "instructor1" | "instructor2" | "instructor3"];
+  if (mapping.courseQuestions.includes(id)) return cqsAssignments.course;
+  if (mapping.professionalDevelopmentQuestions?.includes(id)) return cqsAssignments.professional;
+  return "";
+}
 export const scoreColumns = configColumns.slice(6);
 export const configRowKey = (row: ConfigRow) => JSON.stringify([normalized(row["Sección"] ?? ""), normalized(row.Pregunta ?? "")]);
 export const hasScoreValues = (row: ConfigRow) => Object.entries(row).some(([key, value]) => (scoreColumns.includes(key) || /^No puntuable \d+$/.test(key)) && value.trim());
 export const optionColumn = (kind: "Respuesta" | "Etiqueta de filtro" | "No puntuable" | "Momento", index: number) => `${kind} ${index + 1}`;
-export function configHeaders(optionCount: number) {
-  return [...configColumns, ...(["Respuesta", "Etiqueta de filtro", "No puntuable", "Momento"] as const).flatMap(kind => Array.from({ length: optionCount }, (_, i) => optionColumn(kind, i)))];
+export function configHeaders(optionCount: number, isCqs = false) {
+  return [...configColumns, ...(isCqs ? cqsColumns : []), ...(["Respuesta", "Etiqueta de filtro", "No puntuable", "Momento"] as const).flatMap(kind => Array.from({ length: optionCount }, (_, i) => optionColumn(kind, i)))];
 }
 export const categoryLabel = (category: string, subcategory: string) => `${subcategory} (${category})`;
 const normalized = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("es");
@@ -28,7 +46,7 @@ const unprotect = (value: string) => value.startsWith("'") && unsafe(value.slice
 export function instrumentConfigRows(draft: SurveySetupDraft, questions: ConfigQuestion[]) {
   const weights = draft.analysisWeights?.find(item => item.analysisType === "pre_post");
   const visible = questions.filter(question => !question.sourceContext?.matrixParent);
-  const headers = configHeaders(Math.min(500, Math.max(0, ...visible.map(question => question.options.length)) + 3));
+  const headers = configHeaders(Math.min(500, Math.max(0, ...visible.map(question => question.options.length)) + 3), draft.instrumentKind === "CQS");
   const rows = visible.map(question => {
     const rule = question.analysisScoring?.find(rule => rule.analysisType === "pre_post");
     const group = questionClassification(question);
@@ -44,6 +62,12 @@ export function instrumentConfigRows(draft: SurveySetupDraft, questions: ConfigQ
       "Peso subcategoría (%)": String(weights?.subcategoryWeights.find(item => item.category === group?.category && item.subcategory === group?.subcategory)?.weight ?? ""),
       "Peso categoría (%)": String(weights?.categoryWeights.find(item => item.category === group?.category)?.weight ?? ""),
     };
+    if (draft.instrumentKind === "CQS") {
+      row[cqsColumns[0]] = cqsAssignment(draft.cqsMapping, question.externalId);
+      const use = draft.cqsMapping?.reportUses?.find(item => item.questionId === question.externalId)?.use;
+      row[cqsColumns[1]] = use ? cqsReportUses[use] : "";
+      row[cqsColumns[2]] = draft.cqsMapping?.autoInstructorReviewedIds?.includes(question.externalId) ? "Sí" : "No";
+    }
     question.options.forEach((value, index) => {
       row[optionColumn("Respuesta", index)] = value;
       row[optionColumn("Etiqueta de filtro", index)] = question.optionLabels?.find(item => item.value === value)?.label ?? value;
@@ -81,6 +105,8 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
     scoring.set(key, row);
   });
   const source = questions.filter(question => !question.sourceContext?.matrixParent);
+  const cqsRows: { id: string; assignment: string; use: string; reviewed: string; line: number }[] = [];
+  const hasCqsAssignments = draft.instrumentKind === "CQS" && rows.some(row => (row[cqsColumns[0]] ?? "").trim() || (row[cqsColumns[1]] ?? "").trim() || ["sí", "si", "true"].includes(normalized(row[cqsColumns[2]] ?? "")));
   const seen = new Set<string>();
   const categoryWeights = new Map<string, number | null>(), subcategoryWeights = new Map<string, { category: string; subcategory: string; weight: number | null }>();
   const percent = (value: string, line: number) => {
@@ -163,6 +189,7 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
     const checked = SurveySetupQuestionSchema.safeParse(edit);
     if (!checked.success) { fail(line, checked.error.issues.map(issue => issue.message).join("; ")); return; }
     edits.set(target.externalId, instrumentQuestion(type === "OPEN_TEXT" ? preserveOpenQuestion({ ...target, ...checked.data }) : { ...target, ...checked.data }));
+    if (hasCqsAssignments) cqsRows.push({ id: target.externalId, assignment: row[cqsColumns[0]]?.trim() ?? "", use: row[cqsColumns[1]]?.trim() ?? "", reviewed: row[cqsColumns[2]]?.trim() ?? "", line });
     if (group && scored && score) {
       if (cell("Peso categoría (%)") || scoringRows === undefined) {
         const weight = percent(cell("Peso categoría (%)"), line);
@@ -177,8 +204,39 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
       }
     }
   });
+  let cqsMapping = draft.cqsMapping;
+  if (hasCqsAssignments) {
+    const mapping = emptyCqs();
+    const assigned = new Set<string>();
+    for (const item of cqsRows) {
+      if (item.reviewed && bool(item.reviewed, item.line)) (mapping.autoInstructorReviewedIds ??= []).push(item.id);
+      const assignment = item.assignment ? decode(cqsAssignments, item.assignment) : undefined;
+      const use = item.use ? decode(cqsReportUses, item.use) : undefined;
+      if (item.assignment && !assignment) { fail(item.line, "Asignación CQS desconocida"); continue; }
+      if (item.use && !use) { fail(item.line, "Uso de reporte CQS desconocido"); continue; }
+      if (assignment === "group" || assignment === "activity" || assignment === "participantType" || assignment === "participantName" || assignment?.startsWith("instructorName")) {
+        if (assigned.has(assignment)) { fail(item.line, "Este identificador CQS ya fue asignado a otra pregunta"); continue; }
+        assigned.add(assignment);
+      }
+      if (assignment === "group") mapping.groupQuestion = item.id;
+      else if (assignment === "activity") mapping.activityQuestion = item.id;
+      else if (assignment === "participantType") mapping.participantTypeQuestion = item.id;
+      else if (assignment === "participantName") mapping.participantNameQuestion = item.id;
+      else if (assignment?.startsWith("instructorName")) mapping.instructors[Number(assignment.slice(-1)) - 1]!.nameQuestion = item.id;
+      else if (assignment === "course") mapping.courseQuestions.push(item.id);
+      else if (assignment === "professional") mapping.professionalDevelopmentQuestions!.push(item.id);
+      else if (assignment?.startsWith("instructor")) mapping.instructors[Number(assignment.slice(-1)) - 1]!.questionIds.push(item.id);
+      if (use) {
+        const compatible = use === "instructor_satisfaction" ? assignment?.startsWith("instructor") && !assignment.startsWith("instructorName") : use === "professional_development" ? assignment === "professional" : assignment === "course";
+        if (!compatible) fail(item.line, "El uso del reporte no corresponde a la asignación CQS");
+        else if (["overall_satisfaction", "recommendation"].includes(use) && mapping.reportUses!.some(value => value.use === use)) fail(item.line, "Este uso de reporte CQS solo puede asignarse a una pregunta");
+        else mapping.reportUses!.push({ questionId: item.id, use });
+      }
+    }
+    cqsMapping = mapping;
+  }
   const weights = draft.analysisWeights?.find(item => item.analysisType === "pre_post");
-  const input = { ...draft, configurationMode: "instrument", matrixDefaults: [], questions: questions.map(question => edits.get(question.externalId) ?? question), analysisWeights: !categoryWeights.size && !subcategoryWeights.size ? draft.analysisWeights : [{ ...weights, analysisType: "pre_post", categoryWeights: [...(weights?.categoryWeights ?? []).filter(item => !categoryWeights.has(item.category)), ...[...categoryWeights].map(([category, weight]) => ({ category, weight }))], subcategoryWeights: [...(weights?.subcategoryWeights ?? []).filter(item => !subcategoryWeights.has(JSON.stringify([item.category, item.subcategory]))), ...subcategoryWeights.values()] }] };
+  const input = { ...draft, ...(cqsMapping ? { cqsMapping } : {}), configurationMode: "instrument", matrixDefaults: [], questions: questions.map(question => edits.get(question.externalId) ?? question), analysisWeights: !categoryWeights.size && !subcategoryWeights.size ? draft.analysisWeights : [{ ...weights, analysisType: "pre_post", categoryWeights: [...(weights?.categoryWeights ?? []).filter(item => !categoryWeights.has(item.category)), ...[...categoryWeights].map(([category, weight]) => ({ category, weight }))], subcategoryWeights: [...(weights?.subcategoryWeights ?? []).filter(item => !subcategoryWeights.has(JSON.stringify([item.category, item.subcategory]))), ...subcategoryWeights.values()] }] };
   const checked = SurveySetupDraftSchema.safeParse(input);
   if (!checked.success) fail(1, checked.error.issues.map(issue => issue.message).join("; "));
   if (!edits.size) fail(1, "No hay preguntas compatibles para aplicar");

@@ -43,7 +43,7 @@ export function InstrumentConfigCsv({ formId, draft, questions, sourceQuestions,
     setBusy(true);
     try {
       if (file.size > 2 * 1024 * 1024) throw Error("El archivo supera 2 MB");
-      const cleanDraft = { ...draft, questions: [], matrixDefaults: [] };
+      const cleanDraft = { ...draft, questions: [], matrixDefaults: [], ...(draft.instrumentKind === "CQS" ? { cqsMapping: { groupQuestion: "", participantTypeQuestion: "", instructors: [], courseQuestions: [], professionalDevelopmentQuestions: [], reportUses: [] } } : {}) };
       let result: { draft: SurveySetupDraft | null; count: number; omitted: number; warnings: string[] };
       if (/\.xlsx$/i.test(file.name)) {
         const { readInstrumentWorkbook } = await import("./instrument-config-workbook");

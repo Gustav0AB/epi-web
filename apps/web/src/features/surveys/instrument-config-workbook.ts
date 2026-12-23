@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { unzipSync } from "fflate";
 import type { CategoryDto, SurveySetupDraft } from "@epi/shared";
-import { blankInstrumentConfig, categoryLabel, configColumns, questionColumns, scoreColumns, instrumentConfigRows, questionRoles, responseTypes, type ConfigQuestion, type ConfigRow } from "./instrument-config-table";
+import { blankInstrumentConfig, categoryLabel, configColumns, questionColumns, cqsColumns, cqsAssignments, cqsReportUses, scoreColumns, instrumentConfigRows, questionRoles, responseTypes, type ConfigQuestion, type ConfigRow } from "./instrument-config-table";
 
 export function createInstrumentWorkbook(draft: SurveySetupDraft, questions: ConfigQuestion[], categories: CategoryDto[], blank = false) {
   const workbook = new ExcelJS.Workbook();
@@ -13,7 +13,7 @@ export function createInstrumentWorkbook(draft: SurveySetupDraft, questions: Con
   const visible = questions.filter(question => !question.sourceContext?.matrixParent);
   const { headers, rows: configuredRows } = instrumentConfigRows(draft, questions);
   const rows = blank ? configuredRows.map(blankInstrumentConfig) : configuredRows;
-  const questionsHeaders = [...questionColumns, ...headers.filter(header => /^(Respuesta|Etiqueta de filtro|Momento) \d+$/.test(header))];
+  const questionsHeaders = [...questionColumns, ...(draft.instrumentKind === "CQS" ? cqsColumns : []), ...headers.filter(header => /^(Respuesta|Etiqueta de filtro|Momento) \d+$/.test(header))];
   const scoreHeaders = [...questionColumns.slice(0, 2), ...scoreColumns, ...headers.filter(header => /^No puntuable \d+$/.test(header))];
   let listColumn = 1;
   function choicesRange(name: string, values: string[], title = name) {
@@ -24,6 +24,7 @@ export function createInstrumentWorkbook(draft: SurveySetupDraft, questions: Con
   }
   choicesRange("Subcategorias", [...new Set(categories.filter(item => item.isActive && item.subcategory).map(item => categoryLabel(item.name, item.subcategory!)))], "Subcategorías (categoría)");
   choicesRange("Tipos", Object.values(responseTypes), "Tipos de respuesta");
+  if (draft.instrumentKind === "CQS") { choicesRange("AsignacionesCQS", Object.values(cqsAssignments), "Asignaciones CQS"); choicesRange("UsosCQS", Object.values(cqsReportUses), "Usos en reporte CQS"); }
   choicesRange("TextoAbierto", ["Texto abierto"]);
   choicesRange("Roles", Object.values(questionRoles), "Roles de pregunta");
   choicesRange("RolesInformativos", Object.entries(questionRoles).filter(([key]) => key !== "SCORED").map(([, value]) => value));
@@ -31,7 +32,7 @@ export function createInstrumentWorkbook(draft: SurveySetupDraft, questions: Con
   choicesRange("Metodos", ["Respuesta correcta", "Escala"], "Métodos de puntuación");
   choicesRange("Momentos", ["PRE", "POST"]);
   [
-    "Preguntas corresponde al paso 2: tipo, rol, subcategoría, filtro y configuración de respuestas.",
+    draft.instrumentKind === "CQS" ? "Usa Asignación CQS y Uso en reporte CQS para conservar los identificadores y las evaluaciones de calidad." : "Preguntas corresponde al paso 2: tipo, rol, subcategoría, filtro y configuración de respuestas.",
     "Ponderaciones corresponde a los pasos 3 y 4: porcentajes de categorías y subcategorías, método, máximo, correcta e inversión. No incluye cálculos.",
     "Puedes importar solo Preguntas; deja Ponderaciones vacía o elige omitirla en la vista previa.",
     "En Ponderaciones, los campos vacíos conservan sus valores actuales. Usa el mismo porcentaje en cada grupo.",
@@ -76,6 +77,9 @@ export function createInstrumentWorkbook(draft: SurveySetupDraft, questions: Con
     questionsHeaders.forEach((header, column) => {
       if (/^Momento \d+$/.test(header)) list(row.getCell(column + 1), "Momentos");
       if (answers.length && /^Respuesta \d+$/.test(header)) list(row.getCell(column + 1), originalAnswers, false);
+      if (header === cqsColumns[0]) list(row.getCell(column + 1), "AsignacionesCQS");
+      if (header === cqsColumns[1]) list(row.getCell(column + 1), "UsosCQS");
+      if (header === cqsColumns[2]) list(row.getCell(column + 1), "SiNo");
     });
     if (open) return;
     const evaluated = data["Rol de la pregunta"] === "Evaluable";
@@ -123,7 +127,7 @@ export async function readInstrumentWorkbook(bytes: ArrayBuffer): Promise<{ ques
   if (!questions) throw Error("Falta la hoja Preguntas");
   const scores = workbook.getWorksheet("Ponderaciones");
   const read = (sheet: ExcelJS.Worksheet, required: string[]): ConfigRow[] => {
-    if (sheet.rowCount > 501 || sheet.columnCount > 2013) throw Error(`Máximo 500 preguntas y 500 respuestas por pregunta en ${sheet.name}`);
+    if (sheet.rowCount > 501 || sheet.columnCount > 2016) throw Error(`Máximo 500 preguntas y 500 respuestas por pregunta en ${sheet.name}`);
     const text = (cell: ExcelJS.Cell) => {
       if (cell.value === null || cell.value === undefined) return "";
       if (["string", "number", "boolean"].includes(typeof cell.value)) return String(cell.value).trim();
