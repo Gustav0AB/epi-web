@@ -40,3 +40,19 @@ export function applyCqsBulkChanges(value: CqsMapping, ids: string[], target: st
   }
   return { mapping, changed, skipped };
 }
+
+/** Bulk option rules are available only when every selected activity has identical options. */
+export function cqsBulkActivityOptions(mapping: CqsMapping, questions: { externalId: string; options?: string[] | undefined }[]): string[] | null {
+  if (!questions.length) return null;
+  const first = questions[0]?.options ?? [];
+  if (!first.length || new Set(first).size !== first.length) return null;
+  const expected = JSON.stringify([...first].sort());
+  if (questions.some(question => !mapping.reportUses?.some(item => item.questionId === question.externalId && item.use === "activity_satisfaction") || !question.options || new Set(question.options).size !== question.options.length || JSON.stringify([...question.options].sort()) !== expected)) return null;
+  return first;
+}
+export function applyCqsBulkActivityRules(mapping: CqsMapping, questions: { externalId: string; options?: string[] | undefined }[], favorableOptions: string[], excludedOptions: string[]): CqsMapping | null {
+  const options = cqsBulkActivityOptions(mapping, questions);
+  if (!options || !favorableOptions.length || new Set(favorableOptions).size !== favorableOptions.length || new Set(excludedOptions).size !== excludedOptions.length || favorableOptions.some(option => excludedOptions.includes(option)) || [...favorableOptions, ...excludedOptions].some(option => !options.includes(option))) return null;
+  const ids = new Set(questions.map(question => question.externalId));
+  return { ...mapping, reportUses: (mapping.reportUses ?? []).map(item => ids.has(item.questionId) ? { ...item, favorableOptions: [...favorableOptions], excludedOptions: [...excludedOptions] } : item) };
+}

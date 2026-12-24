@@ -20,7 +20,7 @@ Esta documentación describe el código presente en el repositorio. El contrato 
 
 ## Estado y límites
 
-Las reglas de actividad y recomendación CQS utilizan opciones favorables y excluidas configuradas por pregunta; los resultados publicados usan la instantánea guardada. Los cálculos de satisfacción general e instructor conservan sus criterios de reconocimiento. El seguimiento compara cohortes y no demuestra emparejamiento individual. El PDF de curso se genera desde la vista de documento; la vista inmersiva puede tener diferencias de tamaño y comportamiento.
+Las reglas de satisfacción general, actividad y recomendación CQS utilizan opciones favorables y excluidas configuradas por pregunta; los resultados publicados usan la instantánea guardada. Las definiciones antiguas de satisfacción general sin regla explícita y los cálculos de instructor conservan sus criterios de reconocimiento. El seguimiento compara cohortes y no demuestra emparejamiento individual. El PDF de curso se genera desde la vista de documento; la vista inmersiva puede tener diferencias de tamaño y comportamiento.
 
 La sincronización automática de seis horas está programada para nuevas activaciones y es independiente del webhook; las configuraciones existentes pueden no tenerla habilitada. La actualización de un instrumento no actualiza cursos automáticamente. La documentación describe también cambios locales aún no desplegados; comprueba la versión del ambiente antes de asumir que una función está disponible.
 

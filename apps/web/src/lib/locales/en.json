@@ -1318,5 +1318,9 @@
   "cqs.responseFavorable": "Favorable",
   "cqs.responseExcluded": "Exclude",
   "cqs.noResponseOptions": "This question has no available options to configure.",
-  "cqs.configureResponses": "Configure favorable and excluded answers in the CQS instrument."
+  "cqs.configureResponses": "Configure favorable and excluded answers in the CQS instrument.",
+  "cqs.bulkResponseRules": "Configure answers for selected activity questions",
+  "cqs.bulkResponseRulesHelp": "The same classification will be applied to the selected questions. Other answers count as unfavorable.",
+  "cqs.bulkResponseRulesIncompatible": "Available when all selected questions are activity satisfaction questions and have the same options.",
+  "cqs.bulkNeedsFavorable": "Select at least one favorable answer."
 }

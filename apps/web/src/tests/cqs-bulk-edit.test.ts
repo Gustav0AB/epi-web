@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCqsBulkChanges } from "../features/surveys/cqs-bulk-edit";
+import { applyCqsBulkChanges, cqsBulkActivityOptions, applyCqsBulkActivityRules } from "../features/surveys/cqs-bulk-edit";
 import { emptyCqsMapping } from "../features/surveys/CqsMappingEditor";
 
 describe("edición masiva CQS", () => {
@@ -32,5 +32,17 @@ describe("edición masiva CQS", () => {
     expect(result.mapping.reportUses).toEqual([]);
     expect(result.mapping.professionalDevelopmentQuestions).toEqual(["a"]);
     expect(result.mapping.autoInstructorReviewedIds).toContain("a");
+  });
+  it("applies the same explicit rule only to activities with the same options", () => {
+    const input = { ...emptyCqsMapping(), courseQuestions: ["a", "b", "c"], reportUses: [{ questionId: "a", use: "activity_satisfaction" as const }, { questionId: "b", use: "activity_satisfaction" as const }, { questionId: "c", use: "recommendation" as const }] };
+    const selected = [{ externalId: "a", options: ["Mala", "Buena", "N/A"] }, { externalId: "b", options: ["N/A", "Buena", "Mala"] }];
+    expect(cqsBulkActivityOptions(input, selected)).toEqual(selected[0]!.options);
+    const result = applyCqsBulkActivityRules(input, selected, ["Buena"], ["N/A"]);
+    expect(result?.reportUses?.slice(0, 2)).toEqual([{ questionId: "a", use: "activity_satisfaction", favorableOptions: ["Buena"], excludedOptions: ["N/A"] }, { questionId: "b", use: "activity_satisfaction", favorableOptions: ["Buena"], excludedOptions: ["N/A"] }]);
+    expect(input.reportUses[0]).not.toHaveProperty("favorableOptions");
+    expect(applyCqsBulkActivityRules(input, [...selected, { externalId: "c", options: selected[0]!.options }], ["Buena"], [])).toBeNull();
+    expect(applyCqsBulkActivityRules(input, [{ externalId: "a", options: ["Mala", "Buena"] }, { externalId: "b", options: ["Mala", "Otra"] }], ["Buena"], [])).toBeNull();
+    expect(applyCqsBulkActivityRules(input, selected, [], [])).toBeNull();
+    expect(applyCqsBulkActivityRules(input, selected, ["Buena"], ["Buena"])).toBeNull();
   });
 });

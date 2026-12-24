@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { cqsProvisional } from "./cqs-provisional.js";
 const numeric = [1,2,3,4,5].map(value => ({ value: String(value), count: value === 4 ? 3 : value === 5 ? 5 : 1 }));
 assert.equal(cqsProvisional("overall_satisfaction", numeric)?.favorable, 8);
+assert.equal(cqsProvisional("overall_satisfaction", numeric, { favorableOptions: ["5"], excludedOptions: ["1"] })?.percentage, 5 / 10 * 100);
+assert.equal(cqsProvisional("overall_satisfaction", numeric, { favorableOptions: [] }), null);
 assert.equal(cqsProvisional("instructor_satisfaction", numeric)?.favorable, 8);
 assert.equal(cqsProvisional("activity_satisfaction", numeric), null);
 assert.equal(cqsProvisional("activity_satisfaction", numeric, { favorableOptions: ["4", "5"] })?.percentage, 8/11*100);

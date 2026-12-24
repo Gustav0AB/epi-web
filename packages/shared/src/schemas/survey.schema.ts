@@ -160,7 +160,7 @@ export function cqsMappingIssues(mapping: CqsMapping | undefined, questionIds: r
 export function cqsReportRuleIssues(mapping: CqsMapping | undefined, questions: readonly { externalId: string; text: string; options: string[] }[]): string[] {
   const issues: string[] = [];
   for (const item of mapping?.reportUses ?? []) {
-    if (!["activity_satisfaction", "recommendation"].includes(item.use)) continue;
+    if (!["overall_satisfaction", "activity_satisfaction", "recommendation"].includes(item.use)) continue;
     const question = questions.find(q => q.externalId === item.questionId);
     if (!question) continue;
     const favorable = item.favorableOptions ?? [], excluded = item.excludedOptions ?? [];

@@ -27,6 +27,8 @@ describe("CQS mapping", () => {
   it("requires explicit favorable answers and validates excluded options", () => {
     const question = [{ externalId: "general", text: "Recomendación", options: ["Sí", "No", "Tal vez"] }];
     const item = { questionId: "general", use: "recommendation" as const };
+    expect(cqsReportRuleIssues({ ...mapping, reportUses: [{ questionId: "general", use: "overall_satisfaction" }] }, question)).not.toEqual([]);
+    expect(cqsReportRuleIssues({ ...mapping, reportUses: [{ questionId: "general", use: "overall_satisfaction", favorableOptions: ["Sí"] }] }, question)).toEqual([]);
     expect(cqsReportRuleIssues({ ...mapping, reportUses: [item] }, question)).not.toEqual([]);
     expect(cqsReportRuleIssues({ ...mapping, reportUses: [{ ...item, favorableOptions: ["Sí"], excludedOptions: ["Tal vez"] }] }, question)).toEqual([]);
     expect(cqsReportRuleIssues({ ...mapping, reportUses: [{ ...item, favorableOptions: ["Sí"], excludedOptions: ["Sí"] }] }, question)).not.toEqual([]);

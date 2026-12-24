@@ -1,7 +1,7 @@
 /** Proposal only: require the complete option vocabulary to be recognizable. */
 export function cqsProvisional(use: string, options: { value: string; count: number }[], configured?: { favorableOptions?: string[] | undefined; excludedOptions?: string[] | undefined }) {
   if (!["overall_satisfaction", "activity_satisfaction", "recommendation", "instructor_satisfaction"].includes(use) || !options.length) return null;
-  if (use === "activity_satisfaction" || use === "recommendation") {
+  if (use === "activity_satisfaction" || use === "recommendation" || (use === "overall_satisfaction" && configured?.favorableOptions !== undefined)) {
     const favorable = configured?.favorableOptions ?? [], excluded = configured?.excludedOptions ?? [];
     const available = new Set(options.map(option => option.value));
     if (!favorable.length || new Set(favorable).size !== favorable.length || new Set(excluded).size !== excluded.length || favorable.some(value => excluded.includes(value)) || [...favorable, ...excluded].some(value => !available.has(value)) || available.size !== options.length || options.some(option => !Number.isSafeInteger(option.count) || option.count < 0)) return null;
