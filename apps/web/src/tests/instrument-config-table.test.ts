@@ -248,7 +248,7 @@ describe("prefilled filters", () => {
 
 describe("CQS configuration files", () => {
  const cqsQuestions: ConfigQuestion[] = ["group", "activity", "participant", "name", "teacher1", "teacher2", "teacher3", "course", "instructor1", "instructor2", "instructor3", "professional"].map(id => ({ externalId: id, text: `Pregunta ${id}`, type: "ONE_ANSWER", role: "INFORMATIONAL", controlType: "control_radio", options: ["Sí", "No"] }));
- const mapping = { groupQuestion: "group", activityQuestion: "activity", participantTypeQuestion: "participant", participantNameQuestion: "name", instructors: [1, 2, 3].map(n => ({ nameQuestion: `teacher${n}`, questionIds: [`instructor${n}`] })), courseQuestions: ["course"], professionalDevelopmentQuestions: ["professional"], autoInstructorReviewedIds: ["instructor2"], reportUses: [{ questionId: "course", use: "recommendation" as const }, { questionId: "instructor1", use: "instructor_satisfaction" as const }, { questionId: "professional", use: "professional_development" as const }] };
+ const mapping = { groupQuestion: "group", activityQuestion: "activity", participantTypeQuestion: "participant", participantNameQuestion: "name", instructors: [1, 2, 3].map(n => ({ nameQuestion: `teacher${n}`, questionIds: [`instructor${n}`] })), courseQuestions: ["course"], professionalDevelopmentQuestions: ["professional"], autoInstructorReviewedIds: ["instructor2"], reportUses: [{ questionId: "course", use: "recommendation" as const, favorableOptions: ["Sí"], excludedOptions: ["No"] }, { questionId: "instructor1", use: "instructor_satisfaction" as const }, { questionId: "professional", use: "professional_development" as const }] };
  const original = SurveySetupDraftSchema.parse({ ...draft, instrumentKind: "CQS", cqsMapping: mapping, questions: cqsQuestions });
  const destination = { ...original, cqsMapping: undefined, questions: [] };
  const targets = cqsQuestions.map(q => ({ ...q, externalId: `new-${q.externalId}` }));
@@ -257,7 +257,7 @@ describe("CQS configuration files", () => {
   expect(value.draft?.cqsMapping).toMatchObject({ groupQuestion: "new-group", activityQuestion: "new-activity", participantTypeQuestion: "new-participant", participantNameQuestion: "new-name", courseQuestions: ["new-course"], professionalDevelopmentQuestions: ["new-professional"] });
   expect(value.draft?.cqsMapping?.autoInstructorReviewedIds).toEqual(["new-instructor2"]);
   expect(value.draft?.cqsMapping?.instructors).toEqual([1,2,3].map(n => ({ nameQuestion: `new-teacher${n}`, questionIds: [`new-instructor${n}`] })));
-  expect(value.draft?.cqsMapping?.reportUses).toEqual([{ questionId: "new-course", use: "recommendation" }, { questionId: "new-instructor1", use: "instructor_satisfaction" }, { questionId: "new-professional", use: "professional_development" }]);
+  expect(value.draft?.cqsMapping?.reportUses).toEqual([{ questionId: "new-course", use: "recommendation", favorableOptions: ["Sí"], excludedOptions: ["No"] }, { questionId: "new-instructor1", use: "instructor_satisfaction" }, { questionId: "new-professional", use: "professional_development" }]);
  };
  it("preserves CQS roles and report uses when CSV is loaded into another instrument", () => {
   const csv = exportInstrumentTableCsv(original, cqsQuestions);
@@ -270,7 +270,7 @@ describe("CQS configuration files", () => {
   expectRemapped(automaticConfigImport(imported, destination, targets, []));
  });
  it("loads old CQS files without guessing roles and warns that assignments are missing", () => {
-  const old = instrumentConfigRows(original, cqsQuestions).rows.map(row => { const { ["Asignación CQS"]: _assignment, ["Uso en reporte CQS"]: _use, ["Autodetección instructor revisada"]: _reviewed, ...rest } = row; return rest; });
+  const old = instrumentConfigRows(original, cqsQuestions).rows.map(row => { const { ["Asignación CQS"]: _assignment, ["Uso en reporte CQS"]: _use, ["Autodetección instructor revisada"]: _reviewed, ["Respuestas favorables CQS"]: _favorable, ["Respuestas excluidas CQS"]: _excluded, ...rest } = row; return rest; });
   const output = automaticConfigImport({ questions: old }, destination, targets, []);
   expect(output.count).toBe(cqsQuestions.length); expect(output.draft?.cqsMapping).toBeUndefined();
   expect(output.warnings.join(" ")).toContain("no contiene las asignaciones de CQS");

@@ -1309,5 +1309,14 @@
   "cqs.match_activity_mismatch": "La actividad no coincide con la del curso.",
   "cqs.match_date_mismatch": "La fecha no coincide con las fechas del curso.",
   "cqs.match_mapping_missing": "El instrumento no tiene la configuración CQS completa; sus resultados pueden no mostrarse.",
-  "cqs.match_unresolved_answers": "Hay respuestas de origen que requieren revisión; sus resultados pueden no mostrarse."
+  "cqs.match_unresolved_answers": "Hay respuestas de origen que requieren revisión; sus resultados pueden no mostrarse.",
+  "cqs.filterDate": "Buscar por fecha",
+  "cqs.noGroupsForFilters": "No hay grupos que coincidan con los filtros seleccionados.",
+  "cqs.responseRule": "Clasificación de respuestas para el cálculo",
+  "cqs.responseRuleHelp": "Marca las respuestas favorables y las que deben excluirse. Las demás cuentan como no favorables.",
+  "cqs.responseUnfavorable": "No favorable",
+  "cqs.responseFavorable": "Favorable",
+  "cqs.responseExcluded": "Excluir",
+  "cqs.noResponseOptions": "Esta pregunta no tiene opciones disponibles para configurar.",
+  "cqs.configureResponses": "Configura las respuestas favorables y excluidas en el instrumento CQS."
 }

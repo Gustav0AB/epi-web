@@ -1,4 +1,4 @@
-import { CqsMappingSchema, cqsMappingIssues } from "@epi/shared";
+import { CqsMappingSchema, cqsMappingIssues, cqsReportRuleIssues } from "@epi/shared";
 import { relativeChange, learningContextIssues } from "@epi/shared";
 import { assertSubmissionCourseEditable } from "./surveys.repository.js";
 import { normalizeFormQuestions } from "./jotform-client.js";
@@ -678,7 +678,7 @@ export async function registerDefinition(
     if (issues.length) throw Object.assign(new Error(issues.join(" ")), { statusCode: 400, code: "BAD_REQUEST" });
   }
   if (setup?.draft.instrumentKind === "CQS" && setup.draft.scoringWeightsVersion === 4) {
-    const issues = cqsMappingIssues(setup.draft.cqsMapping, configuredQuestions.map(question => question.externalId));
+    const issues = [...cqsMappingIssues(setup.draft.cqsMapping, configuredQuestions.map(question => question.externalId)), ...cqsReportRuleIssues(setup.draft.cqsMapping, configuredQuestions)];
     if (issues.length) throw Object.assign(new Error(issues.join(" ")), { statusCode: 400, code: "BAD_REQUEST" });
   }
   if (setup && setup.draft.instrumentKind !== "CQS") await validateSetupQuestionCatalog(configuredQuestions, input.siteId, setup.draft.scoringWeightsVersion === 4);

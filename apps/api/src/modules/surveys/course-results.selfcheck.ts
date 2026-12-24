@@ -81,6 +81,11 @@ assert.equal(complement.distributions[0]!.options.find(option=>option.value === 
 assert.equal(JSON.stringify([primaryResult,followDefinition,followReceipts]),untouched);
 const qualityResult = complementaryResults(primaryResult,{...followDefinition,instrumentKind:"CQS",cqsMapping:{groupQuestion:"scale",participantTypeQuestion:"",instructors:[],courseQuestions:["scale","choice"]}},followReceipts);
 assert.deepEqual(qualityResult.comparison,[]);assert.ok(qualityResult.pending[0]!.includes("instrumento de calidad seleccionado"));assert.equal(qualityResult.distributions[0]!.answered,1);
+const qualityConfig = { ...followDefinition, instrumentKind: "CQS", cqsMapping: { groupQuestion: "scale", participantTypeQuestion: "", instructors: [], courseQuestions: ["choice"], reportUses: [{ questionId: "choice", use: "recommendation", favorableOptions: ["A"], excludedOptions: [] }] } };
+const configuredQuality = complementaryResults(primaryResult, qualityConfig, [receipt([{ questionId: "choice", value: "A" }], { definition: qualityConfig }), receipt([{ questionId: "choice", value: "B" }], { definition: qualityConfig })]);
+assert.equal(configuredQuality.distributions[0]!.proposal?.percentage, 50);
+const missingRule = { ...qualityConfig, cqsMapping: { ...qualityConfig.cqsMapping, reportUses: [{ questionId: "choice", use: "recommendation" }] } };
+assert.equal(complementaryResults(primaryResult, missingRule, [receipt([{ questionId: "choice", value: "A" }], { definition: missingRule })]).distributions[0]!.proposal, null);
 assert.equal(complementaryResults(primaryResult,followDefinition,[]).comparison[0]!.followUp,null);
 console.log("complement results passed: classification comparison, own distributions, nulls, exclusions and immutable sources");
 

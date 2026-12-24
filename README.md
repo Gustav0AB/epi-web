@@ -61,11 +61,11 @@ Por defecto el seed crea catalogos base y el super usuario. Los datos demo solo 
 - [Manual de usuario](./docs/manual-usuario.md)
 - [API](./docs/api.md)
 - [Mantenimiento](./docs/mantenimiento.md)
-- [User stories para QA](./docs/user-stories/README.md)
+- [Contexto funcional](./docs/contexto-funcional.md)
+- [Casos particulares de cursos y CQS](./docs/casos-particulares.md)
 
 Documentos tecnicos existentes reutilizados como anexos:
 
-- [Analisis del proyecto](./docs/analisis-proyecto.md)
 - [Arquitectura frontend/backend detallada](./docs/arquitectura-front-backend.md)
 - [Flujo de administracion y accesos](./docs/administracion-accesos-flujo.md)
 - [Flujo de evaluaciones](./docs/evaluaciones-flujo.md)
@@ -83,10 +83,3 @@ Documentos tecnicos existentes reutilizados como anexos:
 | `npm run typecheck` | Typecheck/build de todo el monorepo |
 | `npm run db:migrate` | Migraciones Prisma en desarrollo |
 | `npm run db:studio` | Prisma Studio |
-
-## Que podria faltar
-
-- Swagger/OpenAPI generado automaticamente.
-- Politica formal de backups, retencion y anonimizado de datos Jotform.
-- Matriz de permisos por accion fina, si EPI necesita algo mas granular que rol + feature/template.
-- Runbook de incidentes con responsables, RTO/RPO y checklist de restauracion.

@@ -13,7 +13,7 @@ export const responseTypes = { LIKERT: "Escala Likert", ONE_ANSWER: "Respuesta c
 export const questionRoles = { SCORED: "Evaluable", INFORMATIONAL: "Informativa", IDENTIFIER: "Identificador", MOMENT: "Momento de aplicación", SCHOOL_GROUP: "Escuela / Grupo", ACTIVITY: "Actividad / Curso", GENDER: "Género", AGE: "Edad", EXCLUDED: "Excluir" };
 export const configColumns = ["Sección", "Pregunta", "Tipo de respuesta", "Rol de la pregunta", "Subcategoría", "Usar como filtro", "Método de puntuación", "Puntaje máximo", "Respuesta correcta", "Puntuación inversa", "Peso subcategoría (%)", "Peso categoría (%)"];
 export const questionColumns = configColumns.slice(0, 6);
-export const cqsColumns = ["Asignación CQS", "Uso en reporte CQS", "Autodetección instructor revisada"] as const;
+export const cqsColumns = ["Asignación CQS", "Uso en reporte CQS", "Autodetección instructor revisada", "Respuestas favorables CQS", "Respuestas excluidas CQS"] as const;
 export const cqsAssignments = { group: "Identificación del grupo", activity: "Identificación de actividad", participantType: "Tipo de participante", participantName: "Nombre del participante", instructorName1: "Identificación instructor 1", instructorName2: "Identificación instructor 2", instructorName3: "Identificación instructor 3", course: "Evaluación del curso", instructor1: "Evaluación instructor 1", instructor2: "Evaluación instructor 2", instructor3: "Evaluación instructor 3", professional: "Desarrollo profesional" } as const;
 export const cqsReportUses = { overall_satisfaction: "Satisfacción general", activity_satisfaction: "Satisfacción por actividad", recommendation: "Recomendación", testimonial: "Testimonio", instructor_satisfaction: "Satisfacción del instructor", professional_development: "Desarrollo profesional" } as const;
 const emptyCqs = (): CqsMapping => ({ groupQuestion: "", participantTypeQuestion: "", instructors: [0, 1, 2].map(() => ({ nameQuestion: "", questionIds: [] })), courseQuestions: [], professionalDevelopmentQuestions: [], reportUses: [] });
@@ -67,6 +67,9 @@ export function instrumentConfigRows(draft: SurveySetupDraft, questions: ConfigQ
       const use = draft.cqsMapping?.reportUses?.find(item => item.questionId === question.externalId)?.use;
       row[cqsColumns[1]] = use ? cqsReportUses[use] : "";
       row[cqsColumns[2]] = draft.cqsMapping?.autoInstructorReviewedIds?.includes(question.externalId) ? "Sí" : "No";
+      const reportRule = draft.cqsMapping?.reportUses?.find(item => item.questionId === question.externalId);
+      row[cqsColumns[3]] = reportRule?.favorableOptions ? JSON.stringify(reportRule.favorableOptions) : "";
+      row[cqsColumns[4]] = reportRule?.excludedOptions ? JSON.stringify(reportRule.excludedOptions) : "";
     }
     question.options.forEach((value, index) => {
       row[optionColumn("Respuesta", index)] = value;
@@ -105,7 +108,7 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
     scoring.set(key, row);
   });
   const source = questions.filter(question => !question.sourceContext?.matrixParent);
-  const cqsRows: { id: string; assignment: string; use: string; reviewed: string; line: number }[] = [];
+  const cqsRows: { id: string; assignment: string; use: string; reviewed: string; favorable: string; excluded: string; line: number }[] = [];
   const hasCqsAssignments = draft.instrumentKind === "CQS" && rows.some(row => (row[cqsColumns[0]] ?? "").trim() || (row[cqsColumns[1]] ?? "").trim() || ["sí", "si", "true"].includes(normalized(row[cqsColumns[2]] ?? "")));
   const seen = new Set<string>();
   const categoryWeights = new Map<string, number | null>(), subcategoryWeights = new Map<string, { category: string; subcategory: string; weight: number | null }>();
@@ -189,7 +192,7 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
     const checked = SurveySetupQuestionSchema.safeParse(edit);
     if (!checked.success) { fail(line, checked.error.issues.map(issue => issue.message).join("; ")); return; }
     edits.set(target.externalId, instrumentQuestion(type === "OPEN_TEXT" ? preserveOpenQuestion({ ...target, ...checked.data }) : { ...target, ...checked.data }));
-    if (hasCqsAssignments) cqsRows.push({ id: target.externalId, assignment: row[cqsColumns[0]]?.trim() ?? "", use: row[cqsColumns[1]]?.trim() ?? "", reviewed: row[cqsColumns[2]]?.trim() ?? "", line });
+    if (hasCqsAssignments) cqsRows.push({ id: target.externalId, assignment: row[cqsColumns[0]]?.trim() ?? "", use: row[cqsColumns[1]]?.trim() ?? "", reviewed: row[cqsColumns[2]]?.trim() ?? "", favorable: row[cqsColumns[3]]?.trim() ?? "", excluded: row[cqsColumns[4]]?.trim() ?? "", line });
     if (group && scored && score) {
       if (cell("Peso categoría (%)") || scoringRows === undefined) {
         const weight = percent(cell("Peso categoría (%)"), line);
@@ -230,7 +233,16 @@ export function previewInstrumentTable(rows: ConfigRow[], draft: SurveySetupDraf
         const compatible = use === "instructor_satisfaction" ? assignment?.startsWith("instructor") && !assignment.startsWith("instructorName") : use === "professional_development" ? assignment === "professional" : assignment === "course";
         if (!compatible) fail(item.line, "El uso del reporte no corresponde a la asignación CQS");
         else if (["overall_satisfaction", "recommendation"].includes(use) && mapping.reportUses!.some(value => value.use === use)) fail(item.line, "Este uso de reporte CQS solo puede asignarse a una pregunta");
-        else mapping.reportUses!.push({ questionId: item.id, use });
+        else {
+          const prior = draft.cqsMapping?.reportUses?.find(entry => entry.questionId === item.id && entry.use === use);
+          const parseOptions = (cell: string, fallback: string[] | undefined) => {
+            if (!cell) return fallback;
+            try { const parsed: unknown = JSON.parse(cell); if (Array.isArray(parsed) && parsed.every(entry => typeof entry === "string")) return parsed as string[]; } catch { /* reported below */ }
+            fail(item.line, "Las respuestas CQS deben ser una lista JSON de opciones"); return undefined;
+          };
+          const favorableOptions = parseOptions(item.favorable, prior?.favorableOptions), excludedOptions = parseOptions(item.excluded, prior?.excludedOptions);
+          mapping.reportUses!.push({ questionId: item.id, use, ...(favorableOptions ? { favorableOptions } : {}), ...(excludedOptions ? { excludedOptions } : {}) });
+        }
       }
     }
     cqsMapping = mapping;

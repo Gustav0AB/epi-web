@@ -40,7 +40,18 @@ export function expandMatrixAnswers(answers: Answer[], questions: { externalId: 
     if (parents.length !== 1 || value === null || typeof value !== "object" || Array.isArray(value) || expanded.some(answer => answer.questionId === question.externalId)) {
       warnings.push(`Respuesta de matriz ambigua: ${matrix.text}`); continue;
     }
-    if (Object.prototype.hasOwnProperty.call(value, matrix.rowLabel)) expanded.push({ questionId: question.externalId, value: value[matrix.rowLabel]! });
+    if (Object.prototype.hasOwnProperty.call(value, matrix.rowLabel)) {
+      const sourceRows = sourceAnswers && typeof sourceAnswers === "object" && !Array.isArray(sourceAnswers) ? Object.entries(sourceAnswers as Record<string, unknown>).filter(([key, item]) => item && typeof item === "object" && !Array.isArray(item) && (item as Record<string, unknown>).name === matrix.externalId && (!matrix.qid || key === matrix.qid)) : [];
+      const source = sourceRows.length === 1 ? sourceRows[0]![1] as Record<string, unknown> : null;
+      const answer = value[matrix.rowLabel]!;
+      if (source?.inputType === "Emoji Slider" && answer !== null && answer !== "") {
+        const labels = typeof source.mrows === "string" ? source.mrows.split("|").map(row => row.trim()) : [];
+        const codes = ["1", "2", "4", "6", "7"];
+        const valid = String(source.emojiCount) === "5" && source.reverseSliderValues !== "Yes" && labels[matrix.rowIndex] === matrix.rowLabel && JSON.stringify(source.answer) === JSON.stringify(value) && (!question.options || JSON.stringify(question.options) === JSON.stringify(["1", "2", "3", "4", "5"])) && (typeof answer === "string" || typeof answer === "number") && codes.includes(String(answer));
+        if (!valid) { warnings.push(`Respuesta de matriz ambigua: ${matrix.text}`); continue; }
+        expanded.push({ questionId: question.externalId, value: String(codes.indexOf(String(answer)) + 1) });
+      } else expanded.push({ questionId: question.externalId, value: answer });
+    }
   }
   return { answers: expanded, warnings: [...new Set(warnings)] };
 }

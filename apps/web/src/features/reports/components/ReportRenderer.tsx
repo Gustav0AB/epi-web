@@ -184,7 +184,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
         </div>
 
         <div className="relative order-2 min-w-0 sm:order-none sm:pr-5"><span aria-hidden="true" className="absolute right-0 top-0 z-0 hidden h-full w-px sm:block" style={{ backgroundColor: brandColors.orange }} />
-          <div className={`relative z-10 mt-5 h-72 w-full overflow-hidden text-center text-white sm:w-[125%] ${siteArtwork ? "" : "rounded-[50%] bg-primary"}`}>
+          <div className={`relative z-10 mt-5 h-72 w-full max-w-[410px] overflow-hidden text-center text-white sm:w-[125%] ${siteArtwork ? "" : "rounded-[50%] bg-primary"}`}>
             {siteArtwork && <img src={siteArtwork.recommendation} alt="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-auto w-full" />}
             <div className="absolute inset-x-0 top-[17%] flex flex-col items-center px-4">
               <div className="max-w-full break-words text-[clamp(1.5rem,4vw,3rem)] font-light leading-tight">{indicator(recommendation === "Pendiente" ? t("report.impact.noValue") : recommendation)}</div>

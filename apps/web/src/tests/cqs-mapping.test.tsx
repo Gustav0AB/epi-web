@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../lib/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
-import { cqsMappingIssues, CqsMappingSchema } from "@epi/shared";
+import { cqsMappingIssues, cqsReportRuleIssues, CqsMappingSchema } from "@epi/shared";
 import { CqsMappingEditor, emptyCqsMapping, detectCqsInstructors } from "../features/surveys/CqsMappingEditor";
 import { editableDraft } from "../features/surveys/JotformFormsCatalog";
 
@@ -23,6 +23,14 @@ describe("CQS mapping", () => {
     expect(cqsMappingIssues({ ...mapping, participantTypeQuestion: "", professionalDevelopmentQuestions: ["general"] }, questions.map(q => q.externalId))).not.toEqual([]);
     expect(cqsMappingIssues({ ...mapping, participantTypeQuestion: "", courseQuestions: [], professionalDevelopmentQuestions: ["general"] }, questions.map(q => q.externalId))).toEqual([]);
     expect(cqsMappingIssues({ ...mapping, instructors: [mapping.instructors[0]!, { nameQuestion: "", questionIds: ["q2"] }] }, questions.map(q => q.externalId))).not.toEqual([]);
+  });
+  it("requires explicit favorable answers and validates excluded options", () => {
+    const question = [{ externalId: "general", text: "Recomendación", options: ["Sí", "No", "Tal vez"] }];
+    const item = { questionId: "general", use: "recommendation" as const };
+    expect(cqsReportRuleIssues({ ...mapping, reportUses: [item] }, question)).not.toEqual([]);
+    expect(cqsReportRuleIssues({ ...mapping, reportUses: [{ ...item, favorableOptions: ["Sí"], excludedOptions: ["Tal vez"] }] }, question)).toEqual([]);
+    expect(cqsReportRuleIssues({ ...mapping, reportUses: [{ ...item, favorableOptions: ["Sí"], excludedOptions: ["Sí"] }] }, question)).not.toEqual([]);
+    expect(cqsReportRuleIssues({ ...mapping, reportUses: [{ ...item, favorableOptions: ["Otra"] }] }, question)).not.toEqual([]);
   });
   it("renders the identification fields and detects unsaved mapping edits", () => {
     const html = renderToStaticMarkup(<CqsMappingEditor value={mapping} questions={questions} onChange={() => {}} />);

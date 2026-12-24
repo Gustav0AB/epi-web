@@ -7,8 +7,10 @@ La aplicación monta rutas en `apps/api/src/app.ts`. Salvo salud y el webhook, `
 ## Rutas principales de cursos y CQS
 
 - `GET /api/surveys/courses/:id/results`: resultados de aprendizaje con alcance.
-- `GET /api/surveys/courses/:id/cqs-pending`: grupos CQS no vinculados disponibles en el sitio/programa.
-- `POST /api/surveys/courses/:id/cqs-pending`: confirma un solo grupo con `groupId`, `signature`, `expectedRevision` y `expectedCount`; rechaza cambios concurrentes.
+- `GET /api/surveys/courses/:id/cqs-pending`: devuelve revisión del curso, instrumentos CQS autorizados del mismo sitio, grupos vinculados, candidatos, indicadores de coincidencia y si el curso admite agrupación múltiple. Los candidatos incluyen respuestas sin membresía y grupos en cursos borrador accesibles.
+- `POST /api/surveys/courses/:id/cqs-pending`: confirma una lista `groups` con `groupId`, `signature` y `expectedCount`, además de `expectedRevision`. Mantiene el formato anterior de un solo grupo. Una selección admite hasta 100 grupos y 5.000 respuestas; los cursos normales admiten un grupo y los agrupados manualmente varios. Comprueba alcance, estado y concurrencia en una transacción.
+- `POST /api/surveys/courses/:id/cqs-unlink`: desvincula los grupos indicados con la misma firma, cantidad y revisión; conserva los envíos y desactiva su reasignación automática.
+- `POST /api/surveys/course-selection/confirm`: confirma las respuestas de aprendizaje y correcciones autorizadas; `manuallyGrouped` registra el tipo de selección para el flujo CQS.
 - `GET /api/surveys/courses/:id/complements/:definitionId/results`: resultados del complemento ya vinculado.
 - `GET/PUT /api/surveys/courses/:id/report-draft`: lectura y guardado versionado del borrador; `POST .../publications` publica bajo las reglas del servidor.
 - `POST /api/surveys/followup-cohort`: comparación de cohortes y rangos autorizados.
@@ -86,6 +88,7 @@ Fuente: `apps/api/src/modules/surveys/surveys.routes.ts`. Prefijo habitual: `/ap
 | `surveysRouter` | `PUT` | `/courses/:id/report-draft` |
 | `surveysRouter` | `GET` | `/courses/:id/cqs-pending` |
 | `surveysRouter` | `POST` | `/courses/:id/cqs-pending` |
+| `surveysRouter` | `POST` | `/courses/:id/cqs-unlink` |
 | `surveysRouter` | `GET` | `/courses/:id/complements/:definitionId/results` |
 | `surveysRouter` | `POST` | `/courses/:id/version` |
 | `surveysRouter` | `GET` | `/courses/:id/results` |

@@ -40,8 +40,8 @@ export function complementaryResults(primary: Pick<CourseResultsDto, "aggregates
  }
  if (definition.instrumentKind === "CQS" && mapping?.success) for (const row of distributions) {
   const source = definition.questions.find(question => question.id === row.id)!;
-  const use = mapping.data.reportUses?.find(item => item.questionId === source.externalId)?.use;
-  if (use) { row.reportUse = use; row.proposal = cqsProvisional(use, row.options); }
+  const configuration = mapping.data.reportUses?.find(item => item.questionId === source.externalId);
+  if (configuration) { row.reportUse = configuration.use; row.proposal = cqsProvisional(configuration.use, row.options, configuration); }
  }
  const main=primary.aggregates.filter(row=>row.definitionId===primary.primaryDefinitionId && row.level!=="index");
  const follow=definition.instrumentKind==="FOLLOW_UP" ? aggregateCourseQuestions(bases.questions,[adapted]).filter(row=>row.level!=="index") : [];

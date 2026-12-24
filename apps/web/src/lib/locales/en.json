@@ -1309,5 +1309,14 @@
   "cqs.match_activity_mismatch": "The activity does not match the course.",
   "cqs.match_date_mismatch": "The date does not match the course dates.",
   "cqs.match_mapping_missing": "The instrument’s CQS configuration is incomplete; results may not appear.",
-  "cqs.match_unresolved_answers": "Some source responses need review; results may not appear."
+  "cqs.match_unresolved_answers": "Some source responses need review; results may not appear.",
+  "cqs.filterDate": "Search by date",
+  "cqs.noGroupsForFilters": "No groups match the selected filters.",
+  "cqs.responseRule": "Answer classification for the calculation",
+  "cqs.responseRuleHelp": "Mark favorable answers and those to exclude. All others count as unfavorable.",
+  "cqs.responseUnfavorable": "Unfavorable",
+  "cqs.responseFavorable": "Favorable",
+  "cqs.responseExcluded": "Exclude",
+  "cqs.noResponseOptions": "This question has no available options to configure.",
+  "cqs.configureResponses": "Configure favorable and excluded answers in the CQS instrument."
 }

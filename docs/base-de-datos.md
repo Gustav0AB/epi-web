@@ -13,6 +13,14 @@ PostgreSQL y `apps/api/prisma/schema.prisma` son la fuente de verdad. Este dicci
 
 La publicación y los resultados históricos no deben reinterpretarse automáticamente con una definición nueva. Las operaciones de actualización usan revisiones y validaciones. Consulta [evaluaciones](evaluaciones-flujo.md) antes de tocar datos.
 
+## Configuración CQS y trazabilidad
+
+`SurveyDefinition.cqsMapping` es JSON validado por `CqsMappingSchema`: identifica grupo, actividad y participantes, hasta tres instructores, preguntas de curso/desarrollo profesional y usos en reporte. Para `activity_satisfaction` y `recommendation`, cada entrada de `reportUses` puede guardar `favorableOptions` y `excludedOptions`; ambas listas contienen valores originales de las opciones de esa pregunta. Las demás opciones válidas son no favorables. La configuración pertenece a la definición/version, no a la respuesta ni al curso; no se requiere una tabla nueva para estas listas.
+
+`CourseComplement` identifica el instrumento asociado; `CourseApplication` y `CourseMembership` indican qué envíos pertenecen al curso. La membresía es única por envío. Desvincular conserva `Submission`, incrementa su revisión y establece `autoCourseDisabled` para impedir una reasignación automática. Los enlaces y retiros registran auditoría; la agrupación manual se registra en los metadatos de confirmación disponibles. No editar estas relaciones directamente para resolver un caso operativo.
+
+Una `CourseEditionPublication` contiene una instantánea: cambios posteriores en definiciones, membresías o borradores no reescriben publicaciones guardadas. El comportamiento y los límites se describen en [casos particulares](casos-particulares.md).
+
 ## Declaraciones
 
 ### User (model)

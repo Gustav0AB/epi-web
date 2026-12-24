@@ -1,6 +1,6 @@
 import { applyWeightedScoring } from "./apply-weighted-scoring";
 import { useI18n as useScreenTranslations } from "../../lib/i18n";
-import { cqsMappingIssues, type CqsMapping } from "@epi/shared";
+import { cqsMappingIssues, cqsReportRuleIssues, type CqsMapping } from "@epi/shared";
 import { CqsMappingEditor, emptyCqsMapping } from "./CqsMappingEditor";
 import { Skeleton } from "@epi/ui";
 import { CourseVersionPreview } from "./CourseVersionPreview";
@@ -410,7 +410,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const catalogQuestionsReady = !categoriesLoading && !categoryError && configuredQuestions.every(question => !questionCatalogIssue(question, categoryCatalog.organizationId === organizationId ? categoryCatalog.items : [], organizationId, true));
   const invalidQuestions = multipleActivities || multipleSchools || multipleMoments || multipleIdentifiers || staleEdits.length > 0 || questionEdits.some((edit) => !edit.text.trim());
 
-  const mappingErrors = cqsMappingIssues(cqsMapping, configuredQuestions.map(question => question.externalId));
+  const mappingErrors = [...cqsMappingIssues(cqsMapping, configuredQuestions.map(question => question.externalId)), ...cqsReportRuleIssues(cqsMapping, configuredQuestions)];
   const stepState = {
     generalReady: !!setup && !!siteId && !!instrumentName.trim() && !!instrumentKind && !!programName && !!activityType && !!selectedSite?.programs?.includes(programName) && !!selectedSite?.activityTypes?.includes(activityType) && !optionsError,
     questionsReady: (instrumentKind === "CQS" || catalogQuestionsReady) && !!preview && !preview.skipped.some(question => question.type === "control_matrix") && !previewError && !invalidQuestions && !incompleteMoment && !invalidFilter && !contextIssues.length,

@@ -132,7 +132,7 @@ export const CqsMappingSchema = z.object({
   courseQuestions: z.array(z.string().min(1).max(200)).max(500),
   professionalDevelopmentQuestions: z.array(z.string().min(1).max(200)).max(500).optional(),
   autoInstructorReviewedIds: z.array(z.string().min(1).max(200)).max(500).optional(),
-  reportUses: z.array(z.object({ questionId: z.string().min(1).max(200), use: z.enum(CQS_REPORT_USES) }).strict()).max(500).optional(),
+  reportUses: z.array(z.object({ questionId: z.string().min(1).max(200), use: z.enum(CQS_REPORT_USES), favorableOptions: z.array(z.string().min(1).max(500)).max(500).optional(), excludedOptions: z.array(z.string().min(1).max(500)).max(500).optional() }).strict()).max(500).optional(),
 }).strict();
 export type CqsMapping = z.infer<typeof CqsMappingSchema>;
 
@@ -152,6 +152,20 @@ export function cqsMappingIssues(mapping: CqsMapping | undefined, questionIds: r
   for (const item of reportUses) {
     const compatible = item.use === "instructor_satisfaction" ? mapping.instructors.some(instructor => instructor.questionIds.includes(item.questionId)) : item.use === "professional_development" ? (mapping.professionalDevelopmentQuestions ?? []).includes(item.questionId) : mapping.courseQuestions.includes(item.questionId);
     if (!compatible || !questionIds.includes(item.questionId)) issues.push("Hay usos del reporte que no corresponden al rol de la pregunta.");
+  }
+  return issues;
+}
+
+/** Require explicit choices for configurable CQS report calculations. */
+export function cqsReportRuleIssues(mapping: CqsMapping | undefined, questions: readonly { externalId: string; text: string; options: string[] }[]): string[] {
+  const issues: string[] = [];
+  for (const item of mapping?.reportUses ?? []) {
+    if (!["activity_satisfaction", "recommendation"].includes(item.use)) continue;
+    const question = questions.find(q => q.externalId === item.questionId);
+    if (!question) continue;
+    const favorable = item.favorableOptions ?? [], excluded = item.excludedOptions ?? [];
+    if (!favorable.length) issues.push(`${question.text}: selecciona al menos una respuesta favorable.`);
+    if (new Set(favorable).size !== favorable.length || new Set(excluded).size !== excluded.length || favorable.some(option => excluded.includes(option)) || [...favorable, ...excluded].some(option => !question.options.includes(option))) issues.push(`${question.text}: revisa las respuestas favorables y excluidas; deben corresponder a las opciones actuales.`);
   }
   return issues;
 }

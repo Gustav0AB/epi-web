@@ -207,6 +207,16 @@ assert.deepEqual(transportRows.map(q => expandedEmoji.answers.find(answer => ans
 assert.equal(expandMatrixAnswers([{ questionId: "opinions", value: ["6", "7"] }], transportRows).warnings.length, 1);
 assert.equal(expandMatrixAnswers([{ questionId: "opinions", value: ["6", "7"] }], transportRows, { "matrix-id": { ...rawEmoji["matrix-id"], mrows: "Driver|Vehicles" } }).warnings.length, 1);
 assert.equal(expandMatrixAnswers([{ questionId: "opinions", value: ["6", "3"] }], transportRows, { "matrix-id": { ...rawEmoji["matrix-id"], answer: ["6", "3"] } }).warnings.length, 1);
+const objectEmojiAnswer = { Vehicles: "6", Driver: "7" };
+const objectEmojiSource = { "matrix-id": { ...rawEmoji["matrix-id"], answer: objectEmojiAnswer } };
+const expandedObjectEmoji = expandMatrixAnswers([{ questionId: "opinions", value: objectEmojiAnswer }], transportRows, objectEmojiSource);
+assert.deepEqual(expandedObjectEmoji.warnings, []);
+assert.deepEqual(transportRows.map(q => expandedObjectEmoji.answers.find(answer => answer.questionId === q.externalId)?.value), ["4", "5"]);
+assert.ok(expandMatrixAnswers([{ questionId: "opinions", value: objectEmojiAnswer }], transportRows, { "matrix-id": { ...objectEmojiSource["matrix-id"], emojiCount: "7" } }).warnings.length);
+const blankEmojiAnswer = { Vehicles: null, Driver: "7" };
+const blankEmoji = expandMatrixAnswers([{ questionId: "opinions", value: blankEmojiAnswer }], transportRows, { "matrix-id": { ...rawEmoji["matrix-id"], answer: blankEmojiAnswer } });
+assert.deepEqual(blankEmoji.warnings, []);
+assert.deepEqual(transportRows.map(q => blankEmoji.answers.find(answer => answer.questionId === q.externalId)?.value), [null, "5"]);
 const slider = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Slider" }], []);
 assert.deepEqual(slider.scoredQuestions.filter(q => q.sourceContext?.matrix).map(q => q.options), [["Agree", "Neutral", "Disagree"], ["Agree", "Neutral", "Disagree"]]);
 const emoji = mapJotformQuestions([{ ...matrixSource[1]!, inputType: "Emoji Slider", emojiCount: "5", reverseSliderValues: "No" }], []);

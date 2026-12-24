@@ -33,7 +33,7 @@ export function applyCqsBulkChanges(value: CqsMapping, ids: string[], target: st
       courseQuestions: [...mapping.courseQuestions.filter(item => item !== id), ...(next === "course" ? [id] : [])],
       professionalDevelopmentQuestions: [...(mapping.professionalDevelopmentQuestions ?? []).filter(item => item !== id), ...(next === "professional" ? [id] : [])],
       instructors: mapping.instructors.map((item, index) => ({ ...item, questionIds: [...item.questionIds.filter(questionId => questionId !== id), ...(next === `instructor${index}` ? [id] : [])] })),
-      reportUses: [...(mapping.reportUses ?? []).filter(item => item.questionId !== id), ...(nextUse && compatible ? [{ questionId: id, use: nextUse }] : [])],
+      reportUses: [...(mapping.reportUses ?? []).filter(item => item.questionId !== id), ...(nextUse && compatible ? [mapping.reportUses?.find(item => item.questionId === id && item.use === nextUse) ?? { questionId: id, use: nextUse }] : [])],
       autoInstructorReviewedIds: [...new Set([...(mapping.autoInstructorReviewedIds ?? []), id])],
     };
     changed.push(id);

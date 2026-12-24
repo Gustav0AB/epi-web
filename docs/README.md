@@ -7,7 +7,9 @@ Esta documentación describe el código presente en el repositorio. El contrato 
 - [Instalación y despliegue](instalacion.md): requisitos, variables, arranque y webhook.
 - [Arquitectura](arquitectura.md) y [frontend y backend](arquitectura-front-backend.md): componentes, rutas, integración y operación.
 - [Pantallas](pantallas.md): navegación, controles y acciones por área.
-- [Manual de usuario](manual-usuario.md): operación diaria y resolución de casos frecuentes.
+- [Contexto funcional](contexto-funcional.md): conceptos y flujo general de aprendizaje, seguimiento y CQS.
+- [Manual de usuario](manual-usuario.md): operación diaria y preparación de reportes.
+- [Casos particulares](casos-particulares.md): agrupación manual, selección y desvinculación CQS, errores y versiones.
 - [Manual de administración](manual-admin.md) y [roles y acceso](administracion-accesos-flujo.md).
 - [Flujo de instrumentos y respuestas](evaluaciones-flujo.md) y [gestión de evaluaciones](modulo-gestion-de-evalaciones.md).
 - [Cálculos y resultados](calculos-resultados.md): bases, pesos, CQS y seguimiento.
@@ -18,6 +20,8 @@ Esta documentación describe el código presente en el repositorio. El contrato 
 
 ## Estado y límites
 
-Las fórmulas CQS se presentan como propuestas en vista previa, pendientes de aprobación; no deben tratarse como resultados oficiales aprobados. El seguimiento compara cohortes y no demuestra emparejamiento individual. El PDF institucional es una representación separada de la vista HTML y no reproduce necesariamente su diseño o sus imágenes por sitio. La sincronización automática de seis horas está programada para nuevas activaciones; las configuraciones existentes pueden no tenerla habilitada. Los resultados y publicaciones existentes conservan su versión; la actualización de un instrumento no actualiza cursos automáticamente.
+Las reglas de actividad y recomendación CQS utilizan opciones favorables y excluidas configuradas por pregunta; los resultados publicados usan la instantánea guardada. Los cálculos de satisfacción general e instructor conservan sus criterios de reconocimiento. El seguimiento compara cohortes y no demuestra emparejamiento individual. El PDF de curso se genera desde la vista de documento; la vista inmersiva puede tener diferencias de tamaño y comportamiento.
+
+La sincronización automática de seis horas está programada para nuevas activaciones y es independiente del webhook; las configuraciones existentes pueden no tenerla habilitada. La actualización de un instrumento no actualiza cursos automáticamente. La documentación describe también cambios locales aún no desplegados; comprueba la versión del ambiente antes de asumir que una función está disponible.
 
 Esta documentación es técnica y operativa; no afirma que se hayan ejecutado pruebas de integración, verificado datos reales ni desplegado cambios. Las credenciales y archivos `.env` reales nunca deben incluirse aquí.

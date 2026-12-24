@@ -22,7 +22,7 @@ flowchart LR
 
 ## Persistencia y publicación
 
-La definición, preguntas, configuración, envíos, membresías de curso, instructores y auditoría se almacenan en PostgreSQL. El borrador del reporte se guarda en el curso; la publicación guarda una instantánea versionada. La vista HTML y el PDF son representaciones distintas. Las fotos de borrador admiten JPG/PNG de hasta 5 MB; también se aceptan URLs HTTP(S) validadas. Los data URL pueden guardarse en el borrador: no asumir almacenamiento externo.
+La definición, preguntas, configuración, envíos, membresías de curso, instructores y auditoría se almacenan en PostgreSQL. El borrador del reporte se guarda en el curso; la publicación guarda una instantánea versionada. El PDF del reporte de curso captura la vista de documento; la vista inmersiva usa la misma plantilla con presentación adaptable. Las fotos de borrador admiten JPG/PNG de hasta 5 MB; también se aceptan URLs HTTP(S) validadas. Los data URL pueden guardarse en el borrador: no asumir almacenamiento externo.
 
 ## Fuentes
 
