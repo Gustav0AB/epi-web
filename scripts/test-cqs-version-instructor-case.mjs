@@ -51,5 +51,12 @@ const rawMerge=await fetch(`http://127.0.0.1:${server.address().port}/api/instru
 const maria=await db.instructor.findFirstOrThrow({where:{organizationId:org.id,nameKey:'maria luna'}});assert.equal((await db.instructorAlias.findFirstOrThrow({where:{nameKey:'maria l luna'}})).instructorId,maria.id);
 const rawOptions=await fetch(`http://127.0.0.1:${server.address().port}/api/instructors/cqs-options`,{headers:{authorization:`Bearer ${token}`}});const rawData=await rawOptions.json();assert(rawData.data.observations.some(item=>item.name==='Maria Luna' && item.instructorId===maria.id && !item.courseId));assert(!rawData.data.observations.some(item=>item.name==='Maria L Luna'));
 const fakeMerge=await fetch(`http://127.0.0.1:${server.address().port}/api/instructors/merge`,{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({targetId:maria.id,sourceNames:[{name:'Invented person',siteId:site.id}]})});assert.equal(fakeMerge.status,409);
+// Editing the course total updates both coverage bases and leaves responses untouched.
+const {setCourseTotalParticipants,courseResults: readCourseResults}=await import(`${root}/apps/api/src/modules/surveys/course-editions.service.ts`);
+const beforeCount=await db.submission.count();const beforeResults=await readCourseResults(course.id,{},actor.id);
+await setCourseTotalParticipants(course.id,{expectedRevision:beforeResults.revision,participants:15},actor.id);
+const afterResults=await readCourseResults(course.id,{},actor.id);assert.equal(afterResults.expectedParticipants,15);assert.equal(afterResults.expectedParticipantsPre,15);assert.equal(afterResults.expectedParticipantsPost,15);assert.equal(await db.submission.count(),beforeCount);
+await assert.rejects(()=>setCourseTotalParticipants(course.id,{expectedRevision:beforeResults.revision,participants:16},actor.id),{statusCode:409});
+await assert.rejects(()=>setCourseTotalParticipants(course.id,{expectedRevision:afterResults.revision,participants:0},actor.id));
 console.log('Versión CQS, testimonio, correcciones, membresías y agrupación de instructores verificadas en datos aislados.');
 }finally{if(server)await new Promise(resolve=>server.close(resolve));const {prisma}=await import(`${root}/apps/api/src/db/prisma.ts`);await prisma.$disconnect();await db?.$disconnect();if(created)await base.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);await base.$disconnect()}

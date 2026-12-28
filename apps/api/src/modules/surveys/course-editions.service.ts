@@ -126,6 +126,17 @@ export async function setCourseExpectedParticipants(id: string, input: unknown, 
     return { saved: true, revision: data.expectedRevision + 1 };
   });
 }
+export async function setCourseTotalParticipants(id: string, input: unknown, userId: string) {
+  const data = z.object({ expectedRevision: z.number().int().min(0), participants: z.number().int().min(1).max(2147483647) }).strict().parse(input);
+  const { actor, scope } = await access(userId);
+  return prisma.$transaction(async tx => {
+    const course = await readCourse(id, scope, tx);
+    await lockCourse(course, data.expectedRevision, tx, scope);
+    await tx.courseEdition.update({ where: { id }, data: { expectedParticipants: data.participants, expectedParticipantsPre: data.participants, expectedParticipantsPost: data.participants } });
+    await audit(tx, actor, "COURSE_TOTAL_PARTICIPANTS_SAVE", id, { previous: { total: course.expectedParticipants, pre: course.expectedParticipantsPre, post: course.expectedParticipantsPost }, participants: data.participants, revision: data.expectedRevision + 1 });
+    return { saved: true, revision: data.expectedRevision + 1 };
+  });
+}
 export async function setCourseMainSchool(id: string, input: unknown, userId: string) {
   const data = z.object({ expectedRevision: z.number().int().nonnegative(), school: z.string().trim().max(200), isOpenPublic: z.boolean().default(false) }).strict().parse(input);
   const { actor, scope } = await access(userId);

@@ -53,6 +53,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
   const [revision, setRevision] = useState(0);
   const [mainSchool, setMainSchool] = useState(groups.find(group => group.courseStatus === "DRAFT")?.school ?? "");
   const [isOpenPublic, setIsOpenPublic] = useState(false);
+  const [editingParticipants, setEditingParticipants] = useState(false);
   const [participants, setParticipants] = useState(String(groups.find(group => group.courseId)?.confirmedParticipants ?? groups.reduce((sum, group) => sum + group.preCount, 0)));
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     let cancelled = false;
     setResult(null); setResultError(null);
     if (courseId && confirmed) void Promise.all([surveyApi.courseResults(courseId), surveyApi.courseReportDraft(courseId)]).then(([result, draft]) => {
-      if (!cancelled) { setResult(result); setStoredDraft(draft); setIncludedCategories(result.categorySelection?.included ?? draft.draft.categories ?? courseResultCategories(result)); }
+      if (!cancelled) { setResult(result); setParticipants(result.expectedParticipants === null ? "" : String(result.expectedParticipants)); setStoredDraft(draft); setIncludedCategories(result.categorySelection?.included ?? draft.draft.categories ?? courseResultCategories(result)); }
     }).catch(error => { if (!cancelled) setResultError(error instanceof Error ? error.message : "No se pudieron cargar los resultados"); });
     return () => { cancelled = true; };
   }, [courseId, confirmed, revision]);
@@ -132,6 +133,17 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     catch (error) { setError(error instanceof Error ? error.message : "No se pudo eliminar la respuesta"); setDeleting(null); setRevision(value => value + 1); }
     finally { setSaving(false); }
   }
+  async function saveParticipants() {
+    if (!courseId || !result) return;
+    const value = Number(participants);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647) return;
+    setSaving(true); setError(null);
+    try {
+      await surveyApi.setCourseTotalParticipants(courseId, result.revision, value);
+      setEditingParticipants(false); setRevision(current => current + 1);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : (lang === "es" ? "No se pudo guardar el total de alumnos" : "Could not save the total number of participants")); }
+    finally { setSaving(false); }
+  }
   async function saveMainSchool() {
     if (!courseId || !result) return;
     setSaving(true); setError(null);
@@ -167,7 +179,9 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     <Button variant="ghost" disabled={saving} onClick={onBack}>{sgeTranslate("languageAudit.131")}</Button>
       <Card>
         <div className="flex flex-wrap items-end gap-4">
-          <TextField label={sgeTranslate("languageAudit.132")} disabled={confirmed || saving} type="number" min={1} step={1} value={participants} onChange={event => setParticipants(event.target.value)} />
+          <TextField label={sgeTranslate("languageAudit.132")} disabled={saving || confirmed && !editingParticipants} type="number" min={1} step={1} value={participants} onChange={event => setParticipants(event.target.value)} />
+          {confirmed && !completed && result && (editingParticipants ? <><Button disabled={saving || !Number.isSafeInteger(Number(participants)) || Number(participants) < 1 || Number(participants) > 2147483647} onClick={() => void saveParticipants()}>{lang === "es" ? "Guardar y recalcular" : "Save and recalculate"}</Button><Button variant="secondary" disabled={saving} onClick={() => { setParticipants(result.expectedParticipants === null ? "" : String(result.expectedParticipants)); setEditingParticipants(false); setError(null); }}>{lang === "es" ? "Cancelar" : "Cancel"}</Button></> : <Button variant="secondary" disabled={saving || loading} onClick={() => setEditingParticipants(true)}>{lang === "es" ? "Editar alumnos" : "Edit participants"}</Button>)}
+
 
         </div>
         {selectionTooLarge && <p role="alert" className="mt-2 text-danger">{sgeTranslate("languageAudit.133")}{" "}{responses.length}{" "}{sgeTranslate("languageAudit.134")}</p>}
