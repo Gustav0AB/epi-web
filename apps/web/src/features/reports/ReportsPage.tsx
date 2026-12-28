@@ -239,7 +239,7 @@ function SectionCard({
                 {section.selectedCategories.length > 0 && (
                   <button
                     onClick={() => onUpdate({ selectedCategories: [] })}
-                    className="text-xs text-primary hover:underline"
+                    className="sge-action-link"
                   >
                     {t("reportBuilder.showAll")}
                   </button>
@@ -460,7 +460,7 @@ export function ReportsPage() {
           <DatePicker label={t("surveys.filter.to")} value={filters.to} onChange={(v) => set({ to: v })} />
         </div>
         {Object.values(filters).some(Boolean) && (
-          <button onClick={() => { setFilters(EMPTY); setSections([]); }} className="mt-3 text-sm font-medium text-primary hover:underline">
+          <button onClick={() => { setFilters(EMPTY); setSections([]); }} className="sge-action-link mt-3">
             {t("surveys.filter.clear")}
           </button>
         )}

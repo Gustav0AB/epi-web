@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ANALYSIS_TYPES, canConfigureAnalysis, configuredForAnalysis, setAnalysisParticipation, type SurveySetupQuestion } from "@epi/shared";
 import { Button, Pagination, Table } from "@epi/ui";
 import { useI18n } from "../../lib/i18n";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 const labels = { pre_post: "Pre/Post", pre_post_post: "Pre/Post + Post-post" };
 export function analysisParticipationText(question: SurveySetupQuestion) {
@@ -16,6 +17,7 @@ export function QuestionAnalysisParticipation({ questions, disabled = false, onC
   disabled?: boolean;
   onChange: (questions: SurveySetupQuestion[]) => void;
 }) {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const [selected, setSelected] = useState<string[]>([]);
@@ -25,13 +27,13 @@ export function QuestionAnalysisParticipation({ questions, disabled = false, onC
   const totalPages = Math.ceil(questions.length / 10);
   const currentPage = Math.min(page, Math.max(1, totalPages));
   return <section className="space-y-3 rounded border p-3">
-    <h3 className="font-semibold">Participación en análisis</h3>
-    <p className="text-sm">Las dos casillas son independientes. Una pregunta puede participar en ambos análisis, solo uno o ninguno. Esto conserva la configuración; todavía no activa cálculos ni vincula instrumentos de seguimiento.</p>
-    {disabled && <p role="status" className="text-sm">La participación de CQS requiere su metodología independiente y no se configura aquí. Si existe una selección anterior, se conserva sin aplicarla a CQS.</p>}
+    <h3 className="font-semibold">{sgeTranslate("languageAudit.300")}</h3>
+    <p className="text-sm">{sgeTranslate("languageAudit.301")}</p>
+    {disabled && <p role="status" className="text-sm">{sgeTranslate("languageAudit.302")}</p>}
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="secondary" disabled={disabled || !eligible.length} onClick={() => setSelected(eligible.map(question => question.externalId))}>Seleccionar todas las evaluables</Button>
+      <Button size="sm" variant="secondary" disabled={disabled || !eligible.length} onClick={() => setSelected(eligible.map(question => question.externalId))}>{sgeTranslate("languageAudit.303")}</Button>
       <Button size="sm" variant="secondary" disabled={!selected.length} onClick={() => setSelected([])}>{translateScreen("interface.extra40")}</Button>
-      <span className="text-sm" role="status">{selectedEligible.length} seleccionadas</span>
+      <span className="text-sm" role="status">{selectedEligible.length}{" "}{sgeTranslate("languageAudit.304")}</span>
     </div>
     <div className="flex flex-wrap gap-2">{ANALYSIS_TYPES.map(type => <div key={type} className="flex gap-2">
       <Button size="sm" disabled={disabled || !selectedEligible.length} onClick={() => onChange(setAnalysisParticipation(questions, selectedEligible, type, true))}>{translateScreen("common.activate")} {labels[type]}</Button>
@@ -45,6 +47,6 @@ export function QuestionAnalysisParticipation({ questions, disabled = false, onC
       ...ANALYSIS_TYPES.map(type => ({ key: type, header: labels[type], render: (question: SurveySetupQuestion) => <input type="checkbox" aria-label={`${labels[type]}: ${question.text}`} disabled={disabled || !canConfigureAnalysis(question)} checked={configuredForAnalysis(question, type)} onChange={event => onChange(setAnalysisParticipation(questions, [question.externalId], type, event.target.checked))} /> })),
     ]} />
     <Pagination meta={{ page: currentPage, pageSize: 10, total: questions.length, totalPages }} onPageChange={setPage} />
-    <p className="text-sm text-gray-500">Cambiar una pregunta a información, contexto o excluida desactiva su participación efectiva y conserva la selección para recuperarla al volver a evaluable. Las preguntas históricas no se configuran automáticamente.</p>
+    <p className="text-sm text-gray-500">{sgeTranslate("languageAudit.305")}</p>
   </section>;
 }

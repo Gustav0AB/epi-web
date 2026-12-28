@@ -6,6 +6,7 @@ import { equalWeights, scoringGroups, questionClassification, type AnalysisType,
 import { useEffect } from "react";
 import { Button, Dropdown, Label, Pagination, Table, TextField } from "@epi/ui";
 import { useI18n } from "../../lib/i18n";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 type Question = SurveySetupQuestion & { options: string[]; visibility?: QuestionVisibility };
 const displayMaximum = (value: number | null) => value === null ? "—" : (Math.ceil((value - Number.EPSILON * Math.max(1, Math.abs(value)) * 4) * 100) / 100).toFixed(2);
@@ -38,6 +39,7 @@ export function SetupWeightsTable({ showErrors = true, groupsOnly = false, inclu
   onCategoryWeightsChange?: (weights: CategoryWeightSetting[]) => void;
   onSubcategoryWeightsChange?: (weights: SubcategoryWeightSetting[]) => void;
 }) {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const id = useId();
@@ -95,20 +97,20 @@ export function SetupWeightsTable({ showErrors = true, groupsOnly = false, inclu
           { key: "maxQuestion", header: translateScreen("interface.extra21"), align: "right", render: group => displayMaximum(includeIaa ? weightedMaximum(category, group.subcategory, group.questionCount, categoryWeights, subcategoryWeights)?.perQuestion ?? null : groupMaxima(category, group.subcategory).maximum) },
           { key: "maxSubcategory", header: translateScreen("assistant.extra5"), align: "right", render: group => displayMaximum(includeIaa ? weightedMaximum(category, group.subcategory, group.questionCount, categoryWeights, subcategoryWeights)?.total ?? null : groupMaxima(category, group.subcategory).total) },
         ]} />
-        <p className={`text-sm ${Math.abs(sum - 100) < 1e-8 ? "text-green-700" : "text-amber-700"}`}>{Math.abs(sum - 100) < 1e-8 ? "Suma 100%" : "La suma de las subcategorías debe ser 100%."} · Máximo de categoría: {displayMaximum(includeIaa ? points : groupMaxima(category).total)}</p>
+        <p className={`text-sm ${Math.abs(sum - 100) < 1e-8 ? "text-green-700" : "text-amber-700"}`}>{Math.abs(sum - 100) < 1e-8 ? "Suma 100%" : "La suma de las subcategorías debe ser 100%."}{" "}{sgeTranslate("languageAudit.288")}{" "}{displayMaximum(includeIaa ? points : groupMaxima(category).total)}</p>
       </section>;
     })}
     {includeIaa && <>
-    <p className="text-sm">Puntos asignados: {formatDisplayNumber(categoryWeights.reduce((sum, item) => sum + (item.weight ?? 0), 0))} / 100 · Disponibles: {formatDisplayNumber(100 - categoryWeights.reduce((sum, item) => sum + (item.weight ?? 0), 0))}</p>
+    <p className="text-sm">{sgeTranslate("languageAudit.289")}{" "}{formatDisplayNumber(categoryWeights.reduce((sum, item) => sum + (item.weight ?? 0), 0))}{" "}{sgeTranslate("languageAudit.290")}{" "}{formatDisplayNumber(100 - categoryWeights.reduce((sum, item) => sum + (item.weight ?? 0), 0))}</p>
     </>}
     {!groupsOnly && <>
     <Label variant="subtitle">{translateScreen("interface.long25")}</Label>
     <Table rows={rows.slice((currentPage - 1) * 10, currentPage * 10)} keyExtractor={question => question.externalId} emptyText={t("jotformCatalog.noQuestions")} columns={[
       { key: "category", header: t("surveySetup.categoryAndSubcategory"), render: question => <div className="max-w-36 break-words"><p>{question.weight?.category || "—"}</p><p className="text-xs text-gray-500">{question.weight?.subcategory}</p></div> },
-      { key: "text", header: t("jotformCatalog.question"), render: question => <div>{(question.visibility?.hidden || !!question.visibility?.rules.length) && <span className="text-xs text-amber-700">Condicional</span>}<details className="w-44"><summary className="cursor-pointer truncate" title={jotformDisplayText(question.text)}>{jotformDisplayText(question.text)}</summary><p className="mt-2 whitespace-pre-wrap break-words">{jotformDisplayText(question.text)}</p></details></div> },
+      { key: "text", header: t("jotformCatalog.question"), render: question => <div>{(question.visibility?.hidden || !!question.visibility?.rules.length) && <span className="text-xs text-amber-700">{sgeTranslate("languageAudit.291")}</span>}<details className="w-44"><summary className="cursor-pointer truncate" title={jotformDisplayText(question.text)}>{jotformDisplayText(question.text)}</summary><p className="mt-2 whitespace-pre-wrap break-words">{jotformDisplayText(question.text)}</p></details></div> },
       { key: "maxScore", header: translateScreen("interface.extra43"), render: question => <TextField id={`${id}-${question.externalId}-max`} aria-label={`Máximo de escala: ${question.text}`} className="w-20" type="number" min={0} step="any" value={question.weight?.maxScore ?? ""} onChange={event => update(question, { maxScore: event.target.value === "" ? null : Number(event.target.value) })} /> },
-      { key: "calculatedMaximum", header: "Máximo de subcategoría por pregunta", render: question => displayMaximum(groupMaxima(questionClassification(question)?.category ?? "", questionClassification(question)?.subcategory ?? "").maximum) },
-      { key: "subcategoryWeight", header: "Peso de subcategoría", render: question => {
+      { key: "calculatedMaximum", header: sgeTranslate("languageAudit.292"), render: question => displayMaximum(groupMaxima(questionClassification(question)?.category ?? "", questionClassification(question)?.subcategory ?? "").maximum) },
+      { key: "subcategoryWeight", header: sgeTranslate("languageAudit.293"), render: question => {
         const weight = subcategoryWeights.find(item => item.category === question.weight?.category && item.subcategory === question.weight?.subcategory)?.weight;
         return weight == null || !Number.isFinite(weight) || weight < 0 || weight > 100 ? "—" : `${weight}%`;
       } },

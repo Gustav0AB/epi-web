@@ -284,6 +284,7 @@ model SurveySetupOption {
 }
 
 model SurveyDefinition {
+  cqsResultCorrections CqsResultCorrection[]
   courseComplements CourseComplement[]
   primaryCourses CourseEdition[]
   primaryRelations InstrumentRelation[] @relation("PrimaryInstrument")
@@ -712,4 +713,21 @@ model CourseComplement {
   @@id([courseId, definitionId])
   @@index([definitionId])
   @@map("course_complements")
+}
+
+// Corrections apply at calculation time; source answers and published snapshots remain unchanged.
+model CqsResultCorrection {
+  id String @id @default(uuid())
+  definitionId String
+  scopeKey String
+  questionId String
+  definition SurveyDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  favorableOptions Json?
+  inverse Boolean?
+  responseMappings Json
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  @@unique([definitionId, scopeKey, questionId])
+  @@index([definitionId, scopeKey])
+  @@map("cqs_result_corrections")
 }

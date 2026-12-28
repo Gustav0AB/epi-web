@@ -63,3 +63,19 @@ const unassignedDefinition = { ...definition, cqsMapping: { ...mapping, courseQu
 const unassigned = complementaryResults(primary, unassignedDefinition, [{ ...receipt(values), definition: unassignedDefinition }]);
 assert.deepEqual(unassigned.distributions.map(row => [row.id, row.cqsRole, row.answered, row.reportUse]), [["general", "unassigned", 1, undefined]]);
 assert.equal(unassigned.distributions[0]!.proposal, undefined);
+
+// Corrections affect calculations, never the original submission, and do not expose unmatched values to non-admin users.
+const correctedDefinition = { ...definition, cqsMapping: { ...mapping, reportUses: [{ questionId: "general", use: "recommendation" }] }, questions: definition.questions.map(q => q.id === "general" ? { ...q, options: ["No", "Sí"] } : q) };
+const sourceReceipt = { ...receipt([{ questionId: "general", value: "Claro" }]), definition: correctedDefinition };
+const originalReceipt = JSON.stringify(sourceReceipt.rawJsonData);
+const unresolved = complementaryResults(primary, correctedDefinition, [sourceReceipt], true).distributions[0]!;
+assert.equal(unresolved.invalid, 1); assert.deepEqual(unresolved.invalidOptions, [{ value: "Claro", count: 1 }]);
+const correction = { questionId: "general", scopeKey: "*", updatedAt: new Date("2026-01-01"), favorableOptions: ["Sí"], inverse: null, responseMappings: { Claro: "Sí" } };
+const corrected = complementaryResults(primary, correctedDefinition, [sourceReceipt], true, [correction]).distributions[0]!;
+assert.equal(corrected.invalid, 0); assert.equal(corrected.proposal?.percentage, 100);
+assert.equal(JSON.stringify(sourceReceipt.rawJsonData), originalReceipt);
+assert.equal(complementaryResults(primary, correctedDefinition, [sourceReceipt], false).distributions[0]!.invalidOptions, undefined);
+const local = { ...correction, scopeKey: "course", updatedAt: new Date("2026-01-02"), favorableOptions: ["No"], responseMappings: { Claro: "No" } };
+assert.equal(complementaryResults(primary, correctedDefinition, [sourceReceipt], true, [local, correction]).distributions[0]!.proposal?.percentage, 100);
+const laterGlobal = { ...correction, updatedAt: new Date("2026-01-03"), favorableOptions: ["No"] };
+assert.equal(complementaryResults(primary, correctedDefinition, [sourceReceipt], true, [local, laterGlobal]).distributions[0]!.proposal?.percentage, 0);

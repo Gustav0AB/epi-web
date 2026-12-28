@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import type { SchoolCatalogDto } from "@epi/shared";
 import { apiClient } from "../../lib/api-client";
 import { Button, Card, Dropdown, Label, Table } from "@epi/ui";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 export function SchoolCatalog() {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t: translateScreen } = useScreenTranslations();
   const [data, setData] = useState<SchoolCatalogDto>({ schools: [], unresolvedCount: 0 });
   const [siteId, setSiteId] = useState("");
@@ -22,17 +24,17 @@ export function SchoolCatalog() {
   }, [revision]);
   const sites = [...new Map(data.schools.map(row => [row.siteId, row.siteName])).entries()];
   return <Card>
-    <Label variant="subtitle">Escuelas detectadas en respuestas</Label>
-    <p className="mb-3 text-sm text-gray-500">Se alimentan del campo Escuela/Grupo y de las revisiones confirmadas. No requieren alta manual. Los conteos son respuestas recibidas, no personas únicas ni resultados publicados.</p>
+    <Label variant="subtitle">{sgeTranslate("languageAudit.282")}</Label>
+    <p className="mb-3 text-sm text-gray-500">{sgeTranslate("languageAudit.283")}</p>
     <div className="mb-3 flex flex-wrap items-end gap-3">
       <Dropdown label={translateScreen("reports.site")} value={siteId} onChange={setSiteId} options={[{ value: "", label: translateScreen("courses.screen2") }, ...sites.map(([value, label]) => ({ value, label }))]} />
-      <Button variant="secondary" disabled={loading} onClick={() => setRevision(value => value + 1)}>Actualizar escuelas</Button>
+      <Button variant="secondary" disabled={loading} onClick={() => setRevision(value => value + 1)}>{sgeTranslate("languageAudit.284")}</Button>
     </div>
     {error ? <p role="alert" className="text-danger">{error}</p> : <>
-      <Table key={siteId} loading={loading} rows={data.schools.filter(row => !siteId || row.siteId === siteId)} keyExtractor={row => JSON.stringify([row.siteId, row.name])} pageSize={10} emptyText="Todavía no hay escuelas identificadas en las respuestas autorizadas." columns={[
-        { key: "siteName", header: translateScreen("reports.site") }, { key: "name", header: translateScreen("surveyGroups.detectedSchool") }, { key: "responseCount", header: "Respuestas" }, { key: "confirmedCount", header: "Con escuela confirmada" },
+      <Table key={siteId} loading={loading} rows={data.schools.filter(row => !siteId || row.siteId === siteId)} keyExtractor={row => JSON.stringify([row.siteId, row.name])} pageSize={10} emptyText={sgeTranslate("languageAudit.285")} columns={[
+        { key: "siteName", header: translateScreen("reports.site") }, { key: "name", header: translateScreen("surveyGroups.detectedSchool") }, { key: "responseCount", header: sgeTranslate("languageAudit.64") }, { key: "confirmedCount", header: sgeTranslate("languageAudit.286") },
       ]} />
-      {!loading && data.unresolvedCount > 0 && <p role="status" className="mt-3 text-sm">{data.unresolvedCount} respuestas sin escuela identificable en el conjunto de sitios autorizados. Revisa su contexto en Encuestas; no se asignaron por suposición.</p>}
+      {!loading && data.unresolvedCount > 0 && <p role="status" className="mt-3 text-sm">{data.unresolvedCount}{" "}{sgeTranslate("languageAudit.287")}</p>}
     </>}
   </Card>;
 }

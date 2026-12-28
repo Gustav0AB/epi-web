@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
 import { cqsProvisional } from "./cqs-provisional.js";
-const numeric = [1,2,3,4,5].map(value => ({ value: String(value), count: value === 4 ? 3 : value === 5 ? 5 : 1 }));
-assert.equal(cqsProvisional("overall_satisfaction", numeric)?.favorable, 8);
-assert.equal(cqsProvisional("overall_satisfaction", numeric, { favorableOptions: ["5"], excludedOptions: ["1"] })?.percentage, 5 / 10 * 100);
-assert.equal(cqsProvisional("overall_satisfaction", numeric, { favorableOptions: [] }), null);
-assert.equal(cqsProvisional("instructor_satisfaction", numeric)?.favorable, 8);
-assert.equal(cqsProvisional("activity_satisfaction", numeric), null);
-assert.equal(cqsProvisional("activity_satisfaction", numeric, { favorableOptions: ["4", "5"] })?.percentage, 8/11*100);
-const local = [{ value: "Esta actividad no forma parte del curso", count: 3 }, { value: "Muy mala", count: 1 }, { value: "Mala", count: 1 }, { value: "Promedio", count: 2 }, { value: "Buena", count: 4 }, { value: "¡Excelente!", count: 2 }];
-assert.equal(cqsProvisional("activity_satisfaction", local, { favorableOptions: ["Buena", "¡Excelente!"], excludedOptions: ["Esta actividad no forma parte del curso"] })?.percentage, 60);
-assert.equal(cqsProvisional("activity_satisfaction", local, { favorableOptions: ["Buena"], excludedOptions: ["Buena"] }), null);
-assert.equal(cqsProvisional("activity_satisfaction", local, { favorableOptions: ["missing"] }), null);
-const recommendation = [{ value: "NO.", count: 1 }, { value: "Tal vez.", count: 2 }, { value: "SÍ.", count: 3 }];
-assert.equal(cqsProvisional("recommendation", recommendation), null);
-assert.equal(cqsProvisional("recommendation", recommendation, { favorableOptions: ["SÍ."], excludedOptions: ["Tal vez."] })?.percentage, 75);
-assert.equal(cqsProvisional("recommendation", recommendation, { favorableOptions: ["SÍ."], excludedOptions: [] })?.percentage, 50);
-assert.equal(cqsProvisional("testimonial", numeric), null);
-console.log("CQS configured favorable and excluded options verified");
+for (const length of [3, 4, 5, 6]) {
+ const options = Array.from({ length }, (_, index) => ({ value: `opción ${index + 1}`, count: index + 1 }));
+ const expected = length + length - 1;
+ for (const use of ["overall_satisfaction", "activity_satisfaction", "instructor_satisfaction"]) {
+  assert.equal(cqsProvisional(use, options)?.favorable, expected);
+  assert.equal(cqsProvisional(use, options, { inverse: false })?.favorable, 3);
+  assert.equal(cqsProvisional(use, options, { favorableOptions: [options[0]!.value] })?.favorable, expected);
+ }
+}
+const choices = [{value:"No",count:1},{value:"Sí",count:3}];
+assert.equal(cqsProvisional("recommendation", choices), null);
+assert.equal(cqsProvisional("recommendation", choices, { favorableOptions: ["Sí"] })?.percentage, 75);
+assert.equal(cqsProvisional("activity_satisfaction", [{value:"única",count:1}]), null);
+console.log("CQS ordered scales and explicit recommendation verified");

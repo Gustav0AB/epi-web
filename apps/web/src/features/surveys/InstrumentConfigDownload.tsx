@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { CategoryDto, SurveySetupDraft } from "@epi/shared";
 import { Button } from "@epi/ui";
 import { exportInstrumentTableCsv, type ConfigQuestion } from "./instrument-config-table";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 export function instrumentDownloadName(instrument: string, site: string, date: Date, extension: "xlsx" | "csv") {
   const safe = (value: string) => value.normalize("NFC").replace(/[\\/:*?"<>|\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+|\.+$/g, "").slice(0, 80) || "sin-nombre";
@@ -11,6 +12,7 @@ export function instrumentDownloadName(instrument: string, site: string, date: D
 }
 
 export function InstrumentConfigDownload({ draft, questions, categories, siteName, blank = false, disabled = false }: { draft: SurveySetupDraft; questions: ConfigQuestion[]; categories: CategoryDto[]; siteName: string; blank?: boolean; disabled?: boolean }) {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function download(excel: boolean) {
@@ -29,5 +31,5 @@ export function InstrumentConfigDownload({ draft, questions, categories, siteNam
     finally { setBusy(false); }
   }
   const legacy = questions.some(question => question.analysisScoring?.some(rule => rule.optionScores !== undefined || rule.numericRange !== undefined || rule.scoringMode === "option_scores" || rule.scoringMode === "numeric_range"));
-  return <div className="space-y-2">{!blank && legacy && <p role="status" className="text-sm text-amber-700">Las reglas antiguas por opción o rango se marcan para revisión y no se pueden reconstruir automáticamente desde este archivo.</p>}<div className="flex flex-wrap gap-2"><Button disabled={disabled || busy} loading={busy} onClick={() => void download(true)}>{blank ? "Descargar plantilla Excel" : "Descargar configuración Excel"}</Button><Button variant="secondary" disabled={disabled || busy} onClick={() => void download(false)}>{blank ? "Descargar plantilla CSV" : "Descargar configuración CSV"}</Button></div>{error && <p role="alert" className="text-danger">{error}</p>}</div>;
+  return <div className="space-y-2">{!blank && legacy && <p role="status" className="text-sm text-amber-700">{sgeTranslate("languageAudit.332")}</p>}<div className="flex flex-wrap gap-2"><Button disabled={disabled || busy} loading={busy} onClick={() => void download(true)}>{blank ? "Descargar plantilla Excel" : "Descargar configuración Excel"}</Button><Button variant="secondary" disabled={disabled || busy} onClick={() => void download(false)}>{blank ? "Descargar plantilla CSV" : "Descargar configuración CSV"}</Button></div>{error && <p role="alert" className="text-danger">{error}</p>}</div>;
 }

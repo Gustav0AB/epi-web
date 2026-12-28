@@ -2,7 +2,8 @@ import { cqsProvisional } from "./cqs-provisional.js";
 import { CqsMappingSchema, relativeChange, SurveySetupQuestionSchema, type CourseComplementResultsDto, type CourseResultsDto, type ComplementDistribution } from "@epi/shared";
 import { courseResultBases, courseResultsAnswers, type ResultsDefinition, type ResultsReceipt } from "./course-results.js";
 import { aggregateCourseQuestions } from "./course-aggregation.js";
-export function complementaryResults(primary: Pick<CourseResultsDto, "aggregates" | "primaryDefinitionId" | "courseId" | "name">, definition: ResultsDefinition, receipts: ResultsReceipt[], showComments = false): CourseComplementResultsDto {
+export type CqsResultCorrection = { questionId: string; scopeKey: string; updatedAt: Date; favorableOptions: unknown; inverse: boolean | null; responseMappings: unknown };
+export function complementaryResults(primary: Pick<CourseResultsDto, "aggregates" | "primaryDefinitionId" | "courseId" | "name">, definition: ResultsDefinition, receipts: ResultsReceipt[], showComments = false, corrections: CqsResultCorrection[] = []): CourseComplementResultsDto {
  const adapted = {...definition,instrumentKind:"LEARNING"};
  const bases = courseResultBases(receipts.map(receipt=>({...receipt,definition:adapted,moment:"POST"})),[adapted]);
  const mapping = definition.instrumentKind === "CQS" ? CqsMappingSchema.safeParse((definition as ResultsDefinition & { cqsMapping?: unknown }).cqsMapping) : null;
@@ -13,7 +14,7 @@ export function complementaryResults(primary: Pick<CourseResultsDto, "aggregates
  const testimonials: NonNullable<CourseComplementResultsDto["testimonials"]> = [];
  const distributions: ComplementDistribution[] = definition.questions.filter(question=>(definition.instrumentKind === "CQS" ? (generalIds?.has(question.externalId) || unassignedIds.has(question.externalId)) : question.role==="SCORED") && (definition.instrumentKind === "CQS" || question.type!=="OPEN_TEXT")).map(question=>{
   const parsed=SurveySetupQuestionSchema.safeParse({...question,weight:undefined});
-  return {...(definition.instrumentKind === "CQS" && mapping?.success ? { cqsRole: unassignedIds.has(question.externalId) ? "unassigned" as const : mapping.data.professionalDevelopmentQuestions?.includes(question.externalId) ? "professionalDevelopment" as const : "course" as const } : {}),id:question.id,text:question.text,category:parsed.success ? parsed.data.classification?.category ?? null : null,subcategory:parsed.success ? parsed.data.classification?.subcategory ?? null : null,answered:0,blank:0,invalid:0,...(question.type === "OPEN_TEXT" ? { comments: [] as string[], commentsAvailable: showComments } : {}),options:question.options.map(value=>({value,count:0}))};
+  return {...(definition.instrumentKind === "CQS" && mapping?.success ? { cqsRole: unassignedIds.has(question.externalId) ? "unassigned" as const : mapping.data.professionalDevelopmentQuestions?.includes(question.externalId) ? "professionalDevelopment" as const : "course" as const } : {}),id:question.id,externalId:question.externalId,...(showComments ? { invalidOptions: [] as { value: string; count: number }[] } : {}),text:question.text,category:parsed.success ? parsed.data.classification?.category ?? null : null,subcategory:parsed.success ? parsed.data.classification?.subcategory ?? null : null,answered:0,blank:0,invalid:0,...(question.type === "OPEN_TEXT" ? { comments: [] as string[], commentsAvailable: showComments } : {}),options:question.options.map(value=>({value,count:0}))};
  });
  for(const receipt of receipts){
   if(receipt.excluded || receipt.contextPending)continue;
@@ -34,14 +35,24 @@ export function complementaryResults(primary: Pick<CourseResultsDto, "aggregates
    if(!values.length || values.length===1 && (values[0]===null || typeof values[0]==="string" && !values[0].trim())){row.blank++;continue;}
    const value=values.length===1 && (typeof values[0]==="string" || typeof values[0]==="number" && Number.isFinite(values[0])) ? String(values[0]).trim() : null;
    if (source.type === "OPEN_TEXT") { if (value) { row.answered++; if (showComments) row.comments?.push(value); } else row.invalid++; continue; }
-   const option=value===null ? null : row.options.find(option=>option.value===value);
-   if(option){option.count++;row.answered++;}else row.invalid++;
+   const applicable = corrections.filter(item => item.questionId === source.externalId).sort((a,b) => a.updatedAt.getTime() - b.updatedAt.getTime() || Number(a.scopeKey !== "*") - Number(b.scopeKey !== "*"));
+   const replacements = new Map<string, string>();
+   for (const item of applicable) if (item.responseMappings && typeof item.responseMappings === "object" && !Array.isArray(item.responseMappings)) for (const [from, to] of Object.entries(item.responseMappings)) if (typeof to === "string") replacements.set(from, to);
+   const corrected = value !== null ? replacements.get(value) ?? value : null;
+   const option=corrected===null ? null : row.options.find(option=>option.value===corrected);
+   if(option){option.count++;row.answered++;}else { row.invalid++; if (showComments && value) { const existing = row.invalidOptions?.find(item => item.value === value); if (existing) existing.count++; else row.invalidOptions?.push({ value, count: 1 }); } }
   }
  }
  if (definition.instrumentKind === "CQS" && mapping?.success) for (const row of distributions) {
   const source = definition.questions.find(question => question.id === row.id)!;
   const configuration = mapping.data.reportUses?.find(item => item.questionId === source.externalId);
-  if (configuration) { row.reportUse = configuration.use; row.proposal = cqsProvisional(configuration.use, row.options, configuration); }
+  if (configuration) {
+   const applicable = corrections.filter(item => item.questionId === source.externalId).sort((a,b) => a.updatedAt.getTime() - b.updatedAt.getTime() || Number(a.scopeKey !== "*") - Number(b.scopeKey !== "*"));
+   const effective = { ...configuration };
+   for (const correction of applicable) { if (correction.inverse !== null) effective.inverse = correction.inverse; if (Array.isArray(correction.favorableOptions) && correction.favorableOptions.every(value => typeof value === "string")) effective.favorableOptions = correction.favorableOptions as string[]; }
+   row.reportUse = configuration.use; row.proposal = cqsProvisional(configuration.use, row.options, effective);
+   row.effectiveInverse = effective.inverse ?? true; if (configuration.use === "recommendation") row.effectiveFavorableOptions = effective.favorableOptions ?? [];
+  }
  }
  const main=primary.aggregates.filter(row=>row.definitionId===primary.primaryDefinitionId && row.level!=="index");
  const follow=definition.instrumentKind==="FOLLOW_UP" ? aggregateCourseQuestions(bases.questions,[adapted]).filter(row=>row.level!=="index") : [];

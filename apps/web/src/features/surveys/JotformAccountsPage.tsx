@@ -6,8 +6,10 @@ import { Badge, Button, Card, Label, Modal, Table, TextField } from "@epi/ui";
 import type { Column } from "@epi/ui";
 import { apiClient } from "../../lib/api-client";
 import { useI18n } from "../../lib/i18n";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 export function JotformAccountsPage() {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const [accounts, setAccounts] = useState<JotformAccountDto[]>([]);
@@ -57,7 +59,7 @@ export function JotformAccountsPage() {
     catch (e) { setError(e instanceof Error ? e.message : t("common.genericError")); }
     finally { setSaving(false); }
   }
-  const labelChoices = labels && <div className="space-y-2"><p className="text-sm">Selecciona las etiquetas que quieres incluir. Solo se mostrarán formularios con al menos una etiqueta seleccionada; los formularios sin etiqueta no se incluyen.</p>{labels.length ? labels.map(label => <label key={label.id} className="sge-account-label flex items-center gap-2 text-sm"><input type="checkbox" checked={included.includes(label.id)} onChange={event => setIncluded(current => event.target.checked ? [...current, label.id] : current.filter(id => id !== label.id))} />{label.name}</label>) : <p>No se encontraron etiquetas.</p>}</div>;
+  const labelChoices = labels && <div className="space-y-2"><p className="text-sm">{sgeTranslate("languageAudit.306")}</p>{labels.length ? labels.map(label => <label key={label.id} className="sge-account-label flex items-center gap-2 text-sm"><input type="checkbox" checked={included.includes(label.id)} onChange={event => setIncluded(current => event.target.checked ? [...current, label.id] : current.filter(id => id !== label.id))} />{label.name}</label>) : <p>{sgeTranslate("languageAudit.307")}</p>}</div>;
 
   async function save() {
     if (!name.trim() || !apiKey.trim() || !labels) return;
@@ -131,14 +133,14 @@ export function JotformAccountsPage() {
             value={apiKey}
             onChange={(e) => { setApiKey(e.target.value); setLabels(null); setIncluded([]); }}
           />
-          <div className="sge-account-actions"><Button variant="secondary" disabled={!apiKey.trim()} loading={saving} onClick={() => void previewLabels()}>Consultar etiquetas</Button>
+          <div className="sge-account-actions"><Button variant="secondary" disabled={!apiKey.trim()} loading={saving} onClick={() => void previewLabels()}>{sgeTranslate("languageAudit.308")}</Button>
           <Button loading={saving} disabled={!labels} onClick={save}>
             {t("common.add")}
           </Button></div>
         </div>
         {!editing && labelChoices}
       </Card>
-      <Modal open={!!editing} title={translateScreen("interface.extra34")} onClose={() => { if (!saving) { setEditing(null); setLabels(null); } }} footer={<Button loading={saving} disabled={!labels} onClick={() => void saveLabels()}>Guardar selección</Button>} >{legacyLabels && <p className="mb-3 text-sm">Esta cuenta usa exclusiones. Al guardar, se aplicará la selección de etiquetas y dejarán de mostrarse los formularios sin etiqueta.</p>}{labelChoices}</Modal>
+      <Modal open={!!editing} title={translateScreen("interface.extra34")} onClose={() => { if (!saving) { setEditing(null); setLabels(null); } }} footer={<Button loading={saving} disabled={!labels} onClick={() => void saveLabels()}>{sgeTranslate("languageAudit.309")}</Button>} >{legacyLabels && <p className="mb-3 text-sm">{sgeTranslate("languageAudit.310")}</p>}{labelChoices}</Modal>
 
       <Table
         columns={columns}

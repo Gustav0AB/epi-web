@@ -16,6 +16,7 @@ import { Button, Card, Dropdown, Label, Modal, Table, TextField } from "@epi/ui"
 import type { Column, DropdownOption } from "@epi/ui";
 import { surveyApi } from "./api";
 import { useI18n } from "../../lib/i18n";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 const QUESTION_TYPE_OPTIONS: DropdownOption[] = QUESTION_TYPES.map((t) => ({ label: t, value: t }));
 
@@ -34,6 +35,7 @@ function editFromWeight(q: QuestionWithWeight): Edit {
 }
 
 export function ScoringPage() {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t } = useI18n();
   const role = useAuthStore(state => state.currentUser?.role);
   const [definitions, setDefinitions] = useState<SurveyDefinitionDto[]>([]);
@@ -429,7 +431,7 @@ export function ScoringPage() {
         )}
       </Card>
 
-      {versioned && selectedDefinition && <Card><p>Esta configuración está versionada. Las reglas activas y sus respuestas se conservan; los cambios se preparan y activan desde el asistente.</p>{role === "system_admin" ? <Link className="text-primary underline" to={`/instruments/forms?configureForm=${encodeURIComponent(selectedDefinition.jotformFormId)}`}>Editar en el asistente de versiones</Link> : <p>Un administrador del sistema puede preparar una nueva versión.</p>}</Card>}
+      {versioned && selectedDefinition && <Card><p>{sgeTranslate("languageAudit.321")}</p>{role === "system_admin" ? <Link className="sge-action-link" to={`/instruments/forms?configureForm=${encodeURIComponent(selectedDefinition.jotformFormId)}`}>{sgeTranslate("languageAudit.322")}</Link> : <p>{sgeTranslate("languageAudit.323")}</p>}</Card>}
       {selectedId && !versioned && (
         <Table
           columns={columns}

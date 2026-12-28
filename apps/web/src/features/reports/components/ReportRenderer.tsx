@@ -19,6 +19,7 @@ import { formatValue } from "../lib/format";
 import { useI18n } from "../../../lib/i18n";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useI18n as useSgeStaticI18n } from "../../../lib/i18n";
 
 type ReportRendererProps = {
   template: ReportTemplate;
@@ -122,6 +123,7 @@ export function orderedImpactCategories(rows: Record<string, unknown>[]) {
 }
 
 function CourseImpactReportView({ template, data, mode, noDataText, editContent, editImage }: ReportRendererProps & { noDataText: string }) {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t } = useI18n();
   const siteName = (data.texts.siteName ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
   const artwork: Record<string, { header: string; recommendation: string }> = {
@@ -228,7 +230,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
           </div>
           <div className="mt-6 grid gap-6 border-t border-dashed border-secondary pt-5 lg:grid-cols-2">
             <div>{spotlightChart?.type === "chart" && <ChartBlockView block={{ ...spotlightChart, title: t("report.impact.scientificChart") }} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode !== "document"} />}</div>
-            {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-xl font-bold">{t("report.impact.spotlight")}</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">{t("report.impact.science")}{data.texts.scientificTopOne && <> {t("report.impact.scienceImproved")} <strong className="text-primary">{data.texts.scientificTopOne}</strong>{data.texts.scientificTopTwo && <> {t("report.impact.and")} <strong className="text-primary">{data.texts.scientificTopTwo}</strong></>}.</>}</p></div> : <div><EditableReportText label="Impact Spotlight" value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
+            {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-xl font-bold">{t("report.impact.spotlight")}</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">{t("report.impact.science")}{data.texts.scientificTopOne && <> {t("report.impact.scienceImproved")} <strong className="text-primary">{data.texts.scientificTopOne}</strong>{data.texts.scientificTopTwo && <> {t("report.impact.and")} <strong className="text-primary">{data.texts.scientificTopTwo}</strong></>}.</>}</p></div> : <div><EditableReportText label={sgeTranslate("languageAudit.314")} value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
           </div>
           <div className="mt-6 flex justify-end"><div className="flex flex-col items-center gap-1" aria-label="Ecology Project International"><img src={epiLogo} alt="" className="h-12 w-auto" /><img src={epiLogoText} alt="Ecology Project International" className="h-auto w-24" /></div></div>
         </div>

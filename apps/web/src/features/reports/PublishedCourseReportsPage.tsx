@@ -10,8 +10,10 @@ import { surveyApi } from "../surveys/api";
 import { ReportRenderer } from "./components/ReportRenderer";
 import { DocumentReportPage } from "./DocumentReportPage";
 import { courseReportFilename } from "./lib/report-filename";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 export function PublishedCourseReportsPage() {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t: translateScreen } = useScreenTranslations();
   const { publicationId } = useParams();
   const navigate = useNavigate();
@@ -69,33 +71,33 @@ export function PublishedCourseReportsPage() {
       <Label variant="title">{translateScreen("nav.reports")}</Label>
       {canPrepare && <ReportTabs />}
       <div className="flex flex-wrap items-center gap-3">
-        {publicationId && <Link className="text-primary underline" to="/reports">← Ver todos los reportes</Link>}
+        {publicationId && <Link className="sge-action-link" to="/reports">{sgeTranslate("languageAudit.258")}</Link>}
       </div>
       {loading && <Skeleton />}
       {error && <p role="alert" className="text-danger">{error}</p>}
-      {!publicationId && canPrepare && <Card><h2 className="mb-3 font-semibold">Cursos revisados · pendientes de publicación</h2>
+      {!publicationId && canPrepare && <Card><h2 className="mb-3 font-semibold">{sgeTranslate("languageAudit.259")}</h2>
         {courseError && <p role="alert" className="text-danger">{courseError}</p>}
-        {courses && <><Table rows={courses.rows} keyExtractor={row => row.id} emptyText="No hay cursos revisados pendientes." columns={[
+        {courses && <><Table rows={courses.rows} keyExtractor={row => row.id} emptyText={sgeTranslate("languageAudit.260")} columns={[
           { key: "name", header: translateScreen("courses.screen34") }, { key: "school", header: translateScreen("surveyGroups.detectedSchool") }, { key: "siteName", header: translateScreen("reports.site") },
           { key: "status", header: translateScreen("surveys.filter.status"), render: () => "Revisado" },
-          { key: "open", header: translateScreen("interface.extra4"), render: row => <Link className="text-primary underline" to={`/reports/prepare/${encodeURIComponent(row.id)}`}>{translateScreen("screens.55")}</Link> },
+          { key: "open", header: translateScreen("interface.extra4"), render: row => <Link className="sge-action-link" to={`/reports/prepare/${encodeURIComponent(row.id)}`}>{translateScreen("screens.55")}</Link> },
         ]} />{courses.totalPages > 1 && <Pagination meta={{ page: courses.page, pageSize: 25, total: courses.total, totalPages: courses.totalPages }} onPageChange={setCoursePage} />}</>}
       </Card>}
       {!publicationId && list && <Card><h2 className="mb-3 font-semibold">{translateScreen("nav.publishedReports")}</h2>
-        <Table rows={list.rows} keyExtractor={row => row.id} emptyText="No hay reportes publicados en tu alcance." columns={[
+        <Table rows={list.rows} keyExtractor={row => row.id} emptyText={sgeTranslate("languageAudit.261")} columns={[
           { key: "name", header: translateScreen("courses.screen34") },
           { key: "school", header: translateScreen("surveyGroups.detectedSchool") },
           { key: "version", header: translateScreen("reportAssignments.table.version") },
-          { key: "createdAt", header: "Fecha de publicación", render: row => new Date(row.createdAt).toLocaleString("es") },
-          { key: "open", header: translateScreen("interface.extra4"), render: row => <Link className="text-primary underline" to={`/reports/${encodeURIComponent(row.id)}`}>Ver reporte</Link> },
+          { key: "createdAt", header: sgeTranslate("languageAudit.262"), render: row => new Date(row.createdAt).toLocaleString("es") },
+          { key: "open", header: translateScreen("interface.extra4"), render: row => <Link className="sge-action-link" to={`/reports/${encodeURIComponent(row.id)}`}>{sgeTranslate("languageAudit.263")}</Link> },
         ]} />
         {list.totalPages > 1 && <Pagination meta={{ page: list.page, pageSize: 25, total: list.total, totalPages: list.totalPages }} onPageChange={setPage} />}
       </Card>}
       {selected && <>
         <div className="flex flex-wrap gap-2">
           {(user?.role === "system_admin" || user?.role === "org_admin") && <Button variant="secondary" loading={reopening} onClick={() => void reopen()}>{translateScreen("report.reopen")}</Button>}
-          <Button variant={mode === "document" ? "primary" : "secondary"} onClick={() => setMode("document")}>Documento y PDF</Button>
-          <Button variant={mode === "interactive" ? "primary" : "secondary"} onClick={() => setMode("interactive")}>Vista interactiva</Button>
+          <Button variant={mode === "document" ? "primary" : "secondary"} onClick={() => setMode("document")}>{sgeTranslate("languageAudit.264")}</Button>
+          <Button variant={mode === "interactive" ? "primary" : "secondary"} onClick={() => setMode("interactive")}>{sgeTranslate("languageAudit.265")}</Button>
         </div>
         {mode === "document" ? (
           <DocumentReportPage
@@ -105,7 +107,7 @@ export function PublishedCourseReportsPage() {
             appliedFilters={[
               { label: translateScreen("courses.screen34"), value: selected.name },
               { label: translateScreen("surveyGroups.detectedSchool"), value: selected.school },
-              { label: "Versión publicada", value: String(selected.version) },
+              { label: sgeTranslate("languageAudit.266"), value: String(selected.version) },
               { label: translateScreen("interface.extra3"), value: new Date(selected.createdAt).toLocaleString("es") },
             ]}
             notice={`Publicado · Aprendizaje · versión ${selected.version}`}

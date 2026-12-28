@@ -300,9 +300,10 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Navegación de las secciones de instrumentos y administración. */
-.sge-workspace-tabs > nav {
-  border-top: 1px solid #e2e2d9;
-  padding-top: .35rem;
+/* La navegación conserva únicamente el divisor bajo las pestañas. */
+.sge-admin-page > div:first-child:has(+ .sge-workspace-tabs) {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 .sge-workspace-tabs > nav a {
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
@@ -498,3 +499,20 @@ h1, h2, h3, h4, h5, h6 {
 }
 .sge-sidebar-toggle:hover { background: #e9e5da; color: #294e60; }
 .sge-sidebar-toggle:focus-visible { outline: 2px solid #315d70; outline-offset: 2px; }
+
+/* Enlaces de navegación con la misma apariencia que las acciones secundarias de tablas. */
+.sge-action-link {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: .375rem;
+  padding: .375rem .75rem;
+  color: #4b5563;
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+.sge-action-link:hover { background-color: #f3f4f6; text-decoration: none; }

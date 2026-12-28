@@ -1,3 +1,4 @@
+import { jotformDisplayText } from "../../surveys/jotform-display";
 import { formatDisplayNumber } from "../../../shared/format-number";
 import { brandColors } from "../../../config/theme";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -56,7 +57,8 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
   const filename = block.id;
   const [chartWidth, setChartWidth] = useState(0);
   const labelWidth = Math.max(4, Math.min(12, Math.floor(((chartWidth || 320) - 80) / Math.max(data.length, 1) / 5.8)));
-  const labelHeight = Math.max(28, ...data.map(row => wrapAxisLabel(String(row[block.xKey] ?? ""), labelWidth).length * 12 + 10));
+  const displayData = data.map(row => ({ ...row, [block.xKey]: typeof row[block.xKey] === "string" ? jotformDisplayText(row[block.xKey] as string) : row[block.xKey] }));
+  const labelHeight = Math.max(28, ...displayData.map(row => wrapAxisLabel(String(row[block.xKey] ?? ""), labelWidth).length * 12 + 10));
   const barHeight = Math.max(block.height ?? 300, 210 + labelHeight);
 
   useEffect(() => {
@@ -98,7 +100,7 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
       <div ref={containerRef}>
         <ResponsiveContainer width="100%" height={block.chartType === "bar" ? barHeight : block.height ?? 300}>
           {block.chartType === "bar" ? (
-            <BarChart data={data} margin={{ right: 16 }}>
+            <BarChart data={displayData} margin={{ right: 16 }}>
               <CartesianGrid vertical={false} stroke="#eceae4" />
               <XAxis dataKey={block.xKey} interval={0} height={labelHeight} tick={<WrappedHorizontalTick maxLength={labelWidth} />} tickLine={false} axisLine={false} />
               <YAxis tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
@@ -109,7 +111,7 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
               ))}
             </BarChart>
           ) : block.chartType === "line" ? (
-            <LineChart data={data} margin={{ right: 16 }}>
+            <LineChart data={displayData} margin={{ right: 16 }}>
               <CartesianGrid vertical={false} stroke="#eceae4" />
               <XAxis dataKey={block.xKey} tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
               <YAxis tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} />
@@ -123,7 +125,7 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
             <PieChart>
               <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} />
               <Legend />
-              <Pie data={data} dataKey={block.series[0]?.key ?? ""} nameKey={block.xKey} outerRadius="75%" label isAnimationActive={inView} animationBegin={150} animationDuration={900}>
+              <Pie data={displayData} dataKey={block.series[0]?.key ?? ""} nameKey={block.xKey} outerRadius="75%" label isAnimationActive={inView} animationBegin={150} animationDuration={900}>
                 {data.map((_, i) => (
                   <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length] ?? brandColors.blue} />
                 ))}

@@ -132,7 +132,7 @@ export const CqsMappingSchema = z.object({
   courseQuestions: z.array(z.string().min(1).max(200)).max(500),
   professionalDevelopmentQuestions: z.array(z.string().min(1).max(200)).max(500).optional(),
   autoInstructorReviewedIds: z.array(z.string().min(1).max(200)).max(500).optional(),
-  reportUses: z.array(z.object({ questionId: z.string().min(1).max(200), use: z.enum(CQS_REPORT_USES), favorableOptions: z.array(z.string().min(1).max(500)).max(500).optional(), excludedOptions: z.array(z.string().min(1).max(500)).max(500).optional() }).strict()).max(500).optional(),
+  reportUses: z.array(z.object({ questionId: z.string().min(1).max(200), use: z.enum(CQS_REPORT_USES), inverse: z.boolean().optional(), favorableOptions: z.array(z.string().min(1).max(500)).max(500).optional(), excludedOptions: z.array(z.string().min(1).max(500)).max(500).optional() }).strict()).max(500).optional(),
 }).strict();
 export type CqsMapping = z.infer<typeof CqsMappingSchema>;
 
@@ -160,7 +160,7 @@ export function cqsMappingIssues(mapping: CqsMapping | undefined, questionIds: r
 export function cqsReportRuleIssues(mapping: CqsMapping | undefined, questions: readonly { externalId: string; text: string; options: string[] }[]): string[] {
   const issues: string[] = [];
   for (const item of mapping?.reportUses ?? []) {
-    if (!["overall_satisfaction", "activity_satisfaction", "recommendation"].includes(item.use)) continue;
+    if (item.use !== "recommendation") continue;
     const question = questions.find(q => q.externalId === item.questionId);
     if (!question) continue;
     const favorable = item.favorableOptions ?? [], excluded = item.excludedOptions ?? [];

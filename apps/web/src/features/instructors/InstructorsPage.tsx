@@ -109,7 +109,7 @@ export function InstructorsPage() {
     const chosen = result && courses.find(course => course.courseId === selectedCourse);
     const display = result && chosen ? [{ ...result, courses: [chosen] }] : [];
     const range = [from, to].filter(Boolean).join(" – ");
-    return <div className="sge-instructors space-y-5"><Link className="inline-flex items-center gap-1 text-primary underline" to={`/instructors${filters ? `?${filters}` : ""}`}>← {t("instructors.back")}</Link>
+    return <div className="sge-instructors space-y-5"><Link className="sge-action-link" to={`/instructors${filters ? `?${filters}` : ""}`}>← {t("instructors.back")}</Link>
       <Label variant="title">{season ? t("instructors.seasonReport") : selected?.name ?? result?.instructor.name ?? t("nav.instructors")}</Label>
       {error && <p role="alert" className="text-danger">{error}</p>}
       {(loading || resultsLoading) && <Skeleton />}

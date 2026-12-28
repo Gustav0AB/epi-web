@@ -28,13 +28,12 @@ import { AuditLogPage } from "./features/audit/AuditLogPage";
 import { initSync } from "./lib/sync";
 import { useAuthStore } from "./store/auth.store";
 import { getDefaultRoute } from "./router/RoleGate";
+import { useI18n as useSgeStaticI18n } from "./lib/i18n";
 
 function NoAccessPage() {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   return (
-    <div className="flex h-screen items-center justify-center text-gray-500">
-      Tu cuenta no tiene ninguna función asignada todavía. Contacta a tu
-      administrador.
-    </div>
+    <div className="flex h-screen items-center justify-center text-gray-500">{sgeTranslate("languageAudit.330")}{" "}</div>
   );
 }
 

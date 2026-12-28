@@ -8,8 +8,10 @@ import type { Column, DropdownOption } from "@epi/ui";
 import { apiClient } from "../../lib/api-client";
 import { useAuthStore } from "../../store/auth.store";
 import { useI18n } from "../../lib/i18n";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 export function SitesPage() {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t: translateScreen } = useScreenTranslations();
   const { t } = useI18n();
   const currentUser = useAuthStore((s) => s.currentUser);
@@ -171,7 +173,7 @@ export function SitesPage() {
       </div>
 
       <WorkspaceTabs />
-      {isSystemAdmin && <Dropdown label="Filtrar sitios por organización" value={filterOrganization} options={[{ value: "", label: "Todas las organizaciones" }, ...orgs.map(org => ({ value: org.id, label: org.name }))]} onChange={id => setParams(id ? { organizationId: id } : {})} />}
+      {isSystemAdmin && <Dropdown label={sgeTranslate("languageAudit.223")} value={filterOrganization} options={[{ value: "", label: sgeTranslate("languageAudit.224") }, ...orgs.map(org => ({ value: org.id, label: org.name }))]} onChange={id => setParams(id ? { organizationId: id } : {})} />}
       <Table
         columns={columns}
         rows={filterOrganization ? sites.filter(site => site.organizationId === filterOrganization) : sites}
@@ -204,10 +206,10 @@ export function SitesPage() {
             onChange={(e) => setName(e.target.value)}
             placeholder="Baja California Sur"
           />
-          <TextField label="Programas (separados por coma; incluir Otro)" value={programs} onChange={event => setPrograms(event.target.value)} />
-          <TextField label="Tipos de actividad (separados por coma)" value={activityTypes} onChange={event => setActivityTypes(event.target.value)} />
-          <TextField label="Actividades (separadas por coma)" value={activities} onChange={event => setActivities(event.target.value)} />
-          <p className="text-sm text-gray-500">Estas opciones estarán disponibles únicamente en este sitio. Cambiar el catálogo no modifica instrumentos ya registrados.</p>
+          <TextField label={sgeTranslate("languageAudit.225")} value={programs} onChange={event => setPrograms(event.target.value)} />
+          <TextField label={sgeTranslate("languageAudit.226")} value={activityTypes} onChange={event => setActivityTypes(event.target.value)} />
+          <TextField label={sgeTranslate("languageAudit.227")} value={activities} onChange={event => setActivities(event.target.value)} />
+          <p className="text-sm text-gray-500">{sgeTranslate("languageAudit.228")}</p>
           {isSystemAdmin && (
             <Dropdown
               label={t("createUserModal.organization")}
@@ -220,10 +222,10 @@ export function SitesPage() {
         {error && <p className="mt-2 text-sm text-danger">{error}</p>}
       </Modal>
 
-      <Modal open={!!duplicateTarget} onClose={() => { if (!duplicateBusy) setDuplicateTarget(null); }} title={translateScreen("interface.extra12")} footer={<><Button variant="ghost" disabled={duplicateBusy} onClick={() => setDuplicateTarget(null)}>{translateScreen("unregistered.cancel")}</Button><Button loading={duplicateBusy} disabled={!sourceSite} onClick={() => void duplicateCatalogs()}>Duplicar</Button></>}>
-        <p className="mb-3">Destino: {duplicateTarget?.name}. Se agregarán los programas, actividades y tipos de actividad del sitio elegido; se conservarán las opciones existentes.</p>
-        <Dropdown label="Sitio de origen" value={sourceSite} options={[{ value: "", label: translateScreen("screens.33") }, ...catalogSources.map(site => ({ value: site.id, label: site.name }))]} onChange={setSourceSite} />
-        {!duplicateBusy && !catalogSources.length && <p>No hay otros sitios activos disponibles en esta organización.</p>}
+      <Modal open={!!duplicateTarget} onClose={() => { if (!duplicateBusy) setDuplicateTarget(null); }} title={translateScreen("interface.extra12")} footer={<><Button variant="ghost" disabled={duplicateBusy} onClick={() => setDuplicateTarget(null)}>{translateScreen("unregistered.cancel")}</Button><Button loading={duplicateBusy} disabled={!sourceSite} onClick={() => void duplicateCatalogs()}>{sgeTranslate("languageAudit.229")}</Button></>}>
+        <p className="mb-3">{sgeTranslate("languageAudit.230")}{" "}{duplicateTarget?.name}{sgeTranslate("languageAudit.231")}</p>
+        <Dropdown label={sgeTranslate("languageAudit.232")} value={sourceSite} options={[{ value: "", label: translateScreen("screens.33") }, ...catalogSources.map(site => ({ value: site.id, label: site.name }))]} onChange={setSourceSite} />
+        {!duplicateBusy && !catalogSources.length && <p>{sgeTranslate("languageAudit.233")}</p>}
         {duplicateError && <p role="alert" className="text-danger">{duplicateError}</p>}
       </Modal>
 

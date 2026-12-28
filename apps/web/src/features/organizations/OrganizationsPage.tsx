@@ -88,7 +88,7 @@ export function OrganizationsPage() {
       align: "right",
       render: (o) => (
         <div className="flex items-center justify-end gap-2">
-          <Link className="text-primary underline" to={`/organization-management/sites?${new URLSearchParams({ organizationId: o.id })}`}>{translateScreen("interface.extra72")}</Link>
+          <Link className="sge-action-link" to={`/organization-management/sites?${new URLSearchParams({ organizationId: o.id })}`}>{translateScreen("interface.extra72")}</Link>
           <Button variant="ghost" size="sm" onClick={() => openEdit(o)}>
             {t("common.edit")}
           </Button>

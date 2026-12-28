@@ -84,7 +84,7 @@ it("ranks positive, zero and negative changes using valid scoring bases, without
  expect(html.indexOf("Información por categoría")).toBeLessThan(html.indexOf("Información por pregunta"));
  expect(html.indexOf("Información por pregunta")).toBeLessThan(html.indexOf("Gráficas Pre/Post e índice"));
  expect(html).toContain("Categorías incluidas");
- expect(html).toContain("Greatest Improvement");
+ expect(html).toContain("Mayor mejora");
  const grouped = rankedCourseQuestions(comparable).map(row => ({ ...row, category: ["baja","sube"].includes(row.id) ? "B" : "A", subcategory: "Una" }));
  expect(orderCourseQuestions(grouped, "category-desc").map(row => row.id)).toEqual(["empate","igual","sin-post","sube","baja"]);
  expect(orderCourseQuestions(grouped, "category-asc").map(row => row.id)).toEqual(["igual","empate","sin-post","baja","sube"]);

@@ -3,11 +3,15 @@ import { jotformDisplayText } from "../features/surveys/jotform-display";
 
 describe("texto mostrado de Jotform", () => {
   it("elimina las etiquetas strong y conserva el texto y espacios", () => {
-    expect(jotformDisplayText('Antes <strong class="bold">del</strong> curso <STRONG> </STRONG>')).toBe("Antes del curso  ");
+    expect(jotformDisplayText('Antes <strong class="bold">del</strong> curso <STRONG> </STRONG>')).toBe("Antes del curso");
     expect(jotformDisplayText("Texto sin etiquetas")).toBe("Texto sin etiquetas");
   });
-  it("no altera otras palabras ni etiquetas distintas", () => {
-    expect(jotformDisplayText("<stronger> texto </stronger>")).toBe("<stronger> texto </stronger>");
+  it("limpia etiquetas y entidades sin alterar los valores originales", () => {
+    expect(jotformDisplayText("<div><strong>Muy</strong> <span>bueno</span></div><p>Otro&nbsp;valor</p>")).toBe("Muy bueno Otro valor");
+    expect(jotformDisplayText("&lt;span&gt;Sí&lt;/span&gt;")).toBe("Sí");
+  });
+  it("elimina otras etiquetas sin perder su contenido", () => {
+    expect(jotformDisplayText("<stronger> texto </stronger>")).toBe("texto");
   });
 });
 

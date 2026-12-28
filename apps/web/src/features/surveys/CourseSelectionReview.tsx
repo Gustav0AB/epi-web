@@ -1,3 +1,4 @@
+import { RefreshInstrumentData } from "./RefreshInstrumentData";
 import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { useI18n } from "../../lib/i18n";
 import { Skeleton } from "@epi/ui";
@@ -17,10 +18,12 @@ import { useNavigate } from "react-router-dom";
 import type { CourseResultsDto, SiteDto, CourseSubmissionDto, SurveyGroupSearchRow } from "@epi/shared";
 import { Button, Card, Dropdown, Label, Modal, Table, TextField } from "@epi/ui";
 import { surveyApi } from "./api";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 
 type Props = { groups: SurveyGroupSearchRow[]; sites: SiteDto[]; onBack: () => void };
 
 export function CourseSelectionReview({ groups, sites, onBack }: Props) {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const { t: translateScreen } = useScreenTranslations();
   const { t, lang } = useI18n();
   const [deleting, setDeleting] = useState<CourseSubmissionDto | null>(null);
@@ -161,13 +164,13 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
 
   return <div className="sge-course-review space-y-4">
     <Label variant="title" as="h1" className="block">{confirmed ? result?.name ?? "Curso confirmado" : courseId ? "Curso pendiente de revisión" : "Revisión de la selección"}</Label>
-    <Button variant="ghost" disabled={saving} onClick={onBack}>← Volver a Cursos</Button>
+    <Button variant="ghost" disabled={saving} onClick={onBack}>{sgeTranslate("languageAudit.131")}</Button>
       <Card>
         <div className="flex flex-wrap items-end gap-4">
-          <TextField label="Total de alumnos" disabled={confirmed || saving} type="number" min={1} step={1} value={participants} onChange={event => setParticipants(event.target.value)} />
+          <TextField label={sgeTranslate("languageAudit.132")} disabled={confirmed || saving} type="number" min={1} step={1} value={participants} onChange={event => setParticipants(event.target.value)} />
 
         </div>
-        {selectionTooLarge && <p role="alert" className="mt-2 text-danger">La selección contiene {responses.length} envíos; el máximo para confirmar un curso es 2,000. Reduce la selección y vuelve a intentarlo.</p>}
+        {selectionTooLarge && <p role="alert" className="mt-2 text-danger">{sgeTranslate("languageAudit.133")}{" "}{responses.length}{" "}{sgeTranslate("languageAudit.134")}</p>}
         <p className="mt-2 text-sm">{confirmed ? "Curso revisado. Puedes continuar con las categorías y los resultados." : "El total inicial corresponde a Pre. Se guarda al confirmar el curso."}</p>
         <h2 className="mt-4 font-semibold">{translateScreen("surveySetup.step1")}</h2>
         <dl className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -188,25 +191,25 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     </div>
     {error && <div role="alert"><p className="text-danger">{error}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>{translateScreen("translationReview.reloadResponses")}</Button></div>}
     {tab === "data" && <>
-      <Card><h2 className="font-semibold">Revisión de datos · {responses.length} envíos{blanks > 0 ? ` · ${blanks} respuestas vacías` : ""}</h2><div className="mt-4"><p className="mb-3 text-sm">{translateScreen("interface.long5")}</p>
-        {blanks > 0 && <div className="mb-3"><p role="status" className="text-amber-700">Hay {blanks} respuestas sin contestar entre los campos guardados de los envíos incluidos. Este conteo también puede incluir preguntas informativas.</p><Button variant="ghost" size="sm" onClick={() => setAnswerReview({ submissionId: null, onlyBlanks: true })}>{translateScreen("interface.long2")}</Button><p className="text-sm">{translateScreen("interface.long3")}</p></div>}
-        {warnings.size > 0 && <p role="status" className="mb-3 text-sm text-amber-700">Hay {warnings.size} envíos con posibles incidencias. Revisa sus fechas y momentos; estos avisos no cambian ni excluyen respuestas.</p>}
+      <Card><h2 className="font-semibold">{sgeTranslate("languageAudit.135")}{" "}{responses.length}{" "}{sgeTranslate("languageAudit.136")}{blanks > 0 ? ` · ${blanks} respuestas vacías` : ""}</h2><div className="mt-4"><p className="mb-3 text-sm">{translateScreen("interface.long5")}</p>
+        {blanks > 0 && <div className="mb-3"><p role="status" className="text-amber-700">{sgeTranslate("languageAudit.137")}{" "}{blanks}{" "}{sgeTranslate("languageAudit.138")}</p><Button variant="ghost" size="sm" onClick={() => setAnswerReview({ submissionId: null, onlyBlanks: true })}>{translateScreen("interface.long2")}</Button><p className="text-sm">{translateScreen("interface.long3")}</p></div>}
+        {warnings.size > 0 && <p role="status" className="mb-3 text-sm text-amber-700">{sgeTranslate("languageAudit.137")}{" "}{warnings.size}{" "}{sgeTranslate("languageAudit.139")}</p>}
         <p className="mb-3 text-sm text-gray-500">{translateScreen("interface.long4")}</p>
         <Table rows={responses} keyExtractor={row => row.id} loading={loading} pageSize={10} columns={[
           { key: "submission", header: t("review.submission"), render: row => `${t("review.submission")} ${responses.indexOf(row) + 1}` },
-          { key: "submissionId", header: "Submission ID", render: row => row.jotformSubmissionId },
+          { key: "submissionId", header: sgeTranslate("languageAudit.140"), render: row => row.jotformSubmissionId },
           { key: "age", header: t("review.age"), render: row => row.age ?? t("review.missing") },
-          { key: "submittedAt", header: t("review.date"), render: row => { const original = submittedDay(row.submittedAt); if (original) { const [year, month, day] = original.split("-"); const time = /^[0-9-]{10}[T ]([0-9]{2}:[0-9]{2})/.exec(row.submittedAt ?? "")?.[1]; return <span title={translateScreen("interface.extra25")}>{`${day}/${month}/${year}`}{time && <small className="block text-gray-500">{time}</small>}</span>; } const date = new Date(row.receivedAt); return Number.isNaN(date.getTime()) ? "Sin fecha" : <span title="Fecha de recepción">{date.toLocaleDateString("es-MX")}<small className="block text-gray-500">Recepción</small></span>; } },
+          { key: "submittedAt", header: t("review.date"), render: row => { const original = submittedDay(row.submittedAt); if (original) { const [year, month, day] = original.split("-"); const time = /^[0-9-]{10}[T ]([0-9]{2}:[0-9]{2})/.exec(row.submittedAt ?? "")?.[1]; return <span title={translateScreen("interface.extra25")}>{`${day}/${month}/${year}`}{time && <small className="block text-gray-500">{time}</small>}</span>; } const date = new Date(row.receivedAt); return Number.isNaN(date.getTime()) ? "Sin fecha" : <span title={sgeTranslate("languageAudit.141")}>{date.toLocaleDateString("es-MX")}<small className="block text-gray-500">{sgeTranslate("languageAudit.142")}</small></span>; } },
           { key: "school", header: t("review.school"), render: row => row.confirmedContext?.school ?? row.schoolContext?.school ?? "Sin escuela" },
           { key: "moment", header: t("review.moment"), render: row => <Dropdown aria-label={`Momento del envío ${responses.indexOf(row) + 1}`} disabled={completed || saving || loading} value={row.surveyMoment} options={[{ value: "PRE", label: "Pre" }, { value: "POST", label: "Post" }, { value: "original", label: translateScreen("interface.extra28") }]} onChange={value => void correctMoment(row, value)} /> },
-          { key: "review", header: "Origen del momento", render: row => row.reviewMoment ? "Corregido manualmente" : "Formulario" },
+          { key: "review", header: sgeTranslate("languageAudit.143"), render: row => row.reviewMoment ? "Corregido manualmente" : "Formulario" },
           { key: "warnings", header: translateScreen("surveyGroups.review"), render: row => row.reviewExcluded ? "Excluido" : warnings.get(row.id)?.map(message => <p key={message} className="text-sm text-amber-700">{message}</p>) ?? "Sin avisos" },
           { key: "answers", header: t("review.answers"), render: row => <Button variant="secondary" size="sm" onClick={() => setAnswerReview({ submissionId: row.id, onlyBlanks: false })}>{t("review.view")} ({row.answers.length})</Button> },
           ...(!completed && (role === "system_admin" || role === "org_admin") ? [{ key: "delete", header: "", render: (row: CourseSubmissionDto) => <Button variant="secondary" size="sm" disabled={saving || loading} onClick={() => setDeleting(row)}>{t("review.remove")}</Button> }] : []),
         ]} />
       </div></Card>
     </>}
-    {tab === "learning" ? <>
+    {tab === "learning" ? <><RefreshInstrumentData definitionIds={result?.primaryDefinitionId ? [result.primaryDefinitionId] : []} onChanged={() => setRevision(value => value + 1)} />
       {resultError && <div role="alert"><p className="text-danger">{resultError}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>{translateScreen("translationReview.reloadResults")}</Button></div>}
       {confirmed && !result && !resultError && <Skeleton />}
       {result && <>
@@ -234,13 +237,13 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
     </Modal>
     <Modal open={confirmOpen} width="60rem" title={translateScreen("interface.extra33")} onClose={() => { if (!saving) setConfirmOpen(false); }} footer={<><Button variant="secondary" disabled={saving} onClick={() => setConfirmOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button variant="secondary" disabled={saving} onClick={() => { setConfirmOpen(false); setCorrectionError(lang === "en" ? "Review the information before grouping." : "Revisa los datos que deben coincidir antes de agrupar."); setCorrectionOpen(true); }}>{lang === "en" ? "Correct information" : "Corregir datos"}</Button><Button loading={saving} disabled={!isOpenPublic && (!mainSchool || !schools.includes(mainSchool))} onClick={() => void confirm()}>{translateScreen("interface.extra33")}</Button></>}>
       <Dropdown label={translateScreen("courses.screen16")} value={isOpenPublic ? "public" : "school"} options={[{ value: "school", label: translateScreen("courses.screen14") }, { value: "public", label: translateScreen("courses.screen17") }]} onChange={value => setIsOpenPublic(value === "public")} />
-      {!isOpenPublic && <><Dropdown label={translateScreen("interface.extra31")} value={mainSchool} options={[{ value: "", label: translateScreen("interface.extra32") }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />{!schools.length && <p role="alert">{translateScreen("interface.long16")}</p>}</>}<p>Otras escuelas participantes: {schools.filter(name => isOpenPublic || name !== mainSchool).join(", ") || translateScreen("translationReview.none")}.</p><p>Se guardarán {pre} respuestas Pre y {post} respuestas Post como un curso revisado, con {participants} alumnos esperados. Sus respuestas se mostrarán dentro del curso.</p>
+      {!isOpenPublic && <><Dropdown label={translateScreen("interface.extra31")} value={mainSchool} options={[{ value: "", label: translateScreen("interface.extra32") }, ...schools.map(name => ({ value: name, label: name }))]} onChange={setMainSchool} />{!schools.length && <p role="alert">{translateScreen("interface.long16")}</p>}</>}<p>{sgeTranslate("languageAudit.144")}{" "}{schools.filter(name => isOpenPublic || name !== mainSchool).join(", ") || translateScreen("translationReview.none")}.</p><p>{sgeTranslate("languageAudit.145")}{" "}{pre}{" "}{sgeTranslate("languageAudit.146")}{" "}{post}{" "}{sgeTranslate("languageAudit.147")}{" "}{participants}{" "}{sgeTranslate("languageAudit.148")}</p>
     </Modal>
     <CourseGroupingCorrection open={correctionOpen} error={correctionError} rows={responses} saving={saving} initialSchool={mainSchool} isOpenPublic={isOpenPublic} onClose={() => setCorrectionOpen(false)} onApply={(corrections, school) => void confirm(corrections, school)} />
-    <Modal open={linkOpen} width="60rem" title="Vincular instrumento complementario" onClose={() => setLinkOpen(false)} footer={<><Button variant="secondary" onClick={() => setLinkOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button disabled>Vincular</Button></>}>
-      <p className="mb-3">La vinculación está pendiente de conexión.</p>
+    <Modal open={linkOpen} width="60rem" title={sgeTranslate("languageAudit.149")} onClose={() => setLinkOpen(false)} footer={<><Button variant="secondary" onClick={() => setLinkOpen(false)}>{translateScreen("unregistered.cancel")}</Button><Button disabled>{sgeTranslate("languageAudit.150")}</Button></>}>
+      <p className="mb-3">{sgeTranslate("languageAudit.151")}</p>
       <Dropdown label={translateScreen("surveySetup.instrument")} value="" disabled options={[{ value: "", label: translateScreen("screens.34") }]} onChange={() => {}} />
-      <Table rows={[] as { id: string }[]} keyExtractor={row => row.id} emptyText="Las respuestas se mostrarán al conectar la vinculación." columns={[{ key: "id", header: "Respuestas para seleccionar" }]} />
+      <Table rows={[] as { id: string }[]} keyExtractor={row => row.id} emptyText={sgeTranslate("languageAudit.152")} columns={[{ key: "id", header: sgeTranslate("languageAudit.153") }]} />
     </Modal>
   </div>;
 }

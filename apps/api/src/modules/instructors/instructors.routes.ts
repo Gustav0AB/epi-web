@@ -111,7 +111,7 @@ async function scopedCqsObservations(courseId: string, access: Awaited<ReturnTyp
   if (!course) throw bad("Curso no disponible.", 404);
   const allowed = new Set(course.complements.map(item => item.definitionId));
   const rows = await prisma.submission.findMany({ where: { courseMembership: { application: { courseId } }, surveyDefinition: { AND: [scopeToDefinitionWhere(access) ?? {}, { id: { in: [...allowed] }, instrumentKind: "CQS" }] } }, include: { surveyDefinition: { include: { questions: { include: { weight: { select: { factor: true } } } } } }, courseMembership: { include: { application: true } } }, orderBy: { id: "asc" } });
-  const entries: { submissionId: string; date: string; name: string; group: string; participantType: string; definitionId: string; formId: string; version: number; reportUses: { questionId: string; use: string }[]; answers: { questionId: string; values: unknown[] }[]; questions: { externalId: string; text: string; type: string; options: string[] }[] }[] = [];
+  const entries: { submissionId: string; date: string; name: string; group: string; participantType: string; definitionId: string; formId: string; version: number; reportUses: { questionId: string; use: string; inverse?: boolean | undefined }[]; answers: { questionId: string; values: unknown[] }[]; questions: { externalId: string; text: string; type: string; options: string[] }[] }[] = [];
   let needsReview = 0;
   for (const row of rows) {
     const definition = row.surveyDefinition;
@@ -188,7 +188,7 @@ instructorsRouter.get("/:id/cqs-results", requireAuth, requireFunctionality("sur
       const { course, entries, needsReview } = await scopedCqsObservations(courseId, access);
       if (filters.data.siteId && filters.data.siteId !== course.siteId) continue;
       const confirmed = new Set(identities.filter(item => item.courseId === courseId).map(item => item.nameKey));
-      const questions = new Map<string, { id: string; text: string; type: string; version: number; answered: number; counts: Record<string, number>; comments: string[]; reportUse: string | null; options: string[] }>();
+      const questions = new Map<string, { id: string; text: string; type: string; version: number; answered: number; counts: Record<string, number>; comments: string[]; reportUse: string | null; inverse?: boolean | undefined; options: string[] }>();
       const candidates = entries.filter(entry => confirmed.has(instructorNameKey(entry.name)) && (!filters.data.formId || entry.formId === filters.data.formId) && (!filters.data.group || entry.group === filters.data.group) && (!filters.data.participantType || entry.participantType === filters.data.participantType) && (!filters.data.from || entry.date >= filters.data.from) && (!filters.data.to || entry.date <= filters.data.to));
       if ((filters.data.formId || filters.data.group) && !candidates.length) continue;
       const countsBySubmission = new Map<string, number>();
@@ -198,12 +198,12 @@ instructorsRouter.get("/:id/cqs-results", requireAuth, requireFunctionality("sur
       for (const entry of matching) for (const answer of entry.answers) {
         const definition = entry.questions.find(question => question.externalId === answer.questionId); if (!definition) continue;
         const key = JSON.stringify([entry.definitionId, answer.questionId]);
-        const result = questions.get(key) ?? { id: key, text: definition.text, type: definition.type, version: entry.version, answered: 0, counts: Object.create(null) as Record<string, number>, comments: [], reportUse: entry.reportUses.find(item => item.questionId === answer.questionId)?.use ?? null, options: definition.options };
+        const result = questions.get(key) ?? { id: key, text: definition.text, type: definition.type, version: entry.version, answered: 0, counts: Object.create(null) as Record<string, number>, comments: [], reportUse: entry.reportUses.find(item => item.questionId === answer.questionId)?.use ?? null, inverse: entry.reportUses.find(item => item.questionId === answer.questionId)?.inverse, options: definition.options };
         const value = answer.values.length === 1 && (typeof answer.values[0] === "string" || typeof answer.values[0] === "number") ? String(answer.values[0]).trim() : "";
         if (value && (definition.type === "OPEN_TEXT" || definition.options.includes(value))) { result.answered++; if (definition.type === "OPEN_TEXT") { if (showComments) result.comments.push(value); } else result.counts[value] = (result.counts[value] ?? 0) + 1; }
         questions.set(key, result);
       }
-      results.push({ courseId, courseName: course.name, school: course.school, responses: matching.length, needsReview: needsReview + duplicated.size, questions: [...questions.values()].map(question => ({ ...question, proposal: question.reportUse ? cqsProvisional(question.reportUse, question.options.map(value => ({ value, count: question.counts[value] ?? 0 }))) : null })) });
+      results.push({ courseId, courseName: course.name, school: course.school, responses: matching.length, needsReview: needsReview + duplicated.size, questions: [...questions.values()].map(question => ({ ...question, proposal: question.reportUse ? cqsProvisional(question.reportUse, question.options.map(value => ({ value, count: question.counts[value] ?? 0 })), { inverse: question.inverse }) : null })) });
     }
     res.json(apiSuccess({ instructor, courses: results, commentsAvailable: showComments }));
   } catch (error) { next(error); }
@@ -214,7 +214,7 @@ export async function dashboardInstructorRanking(courseIds: string[], userId: st
   if (!courseIds.length) return [];
   const access = await scope(userId);
   const identities = await prisma.cqsInstructorIdentity.findMany({ where: { courseId: { in: courseIds }, course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { courseId: true, nameKey: true, instructorId: true, instructor: { select: { id: true, name: true, isActive: true } } } });
-  const byInstructor = new Map<string, { name: string; questions: Map<string, { options: string[]; counts: Map<string, number>; courses: Set<string> }> }>();
+  const byInstructor = new Map<string, { name: string; questions: Map<string, { options: string[]; inverse: boolean; counts: Map<string, number>; courses: Set<string> }> }>();
   for (const courseId of [...new Set(identities.map(identity => identity.courseId))]) {
     const { entries } = await scopedCqsObservations(courseId, access);
     const courseIdentities = identities.filter(identity => identity.courseId === courseId && identity.instructor.isActive);
@@ -230,8 +230,9 @@ export async function dashboardInstructorRanking(courseIds: string[], userId: st
         if (!question || answer.values.length !== 1 || !["string", "number"].includes(typeof answer.values[0])) continue;
         const value = String(answer.values[0]).trim(); if (!question.options.includes(value)) continue;
         const normalize = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase("und");
-        const key = JSON.stringify([normalize(question.text), question.options.map(normalize).sort()]);
-        const group = item.questions.get(key) ?? { options: question.options, counts: new Map<string, number>(), courses: new Set<string>() };
+        const inverse = entry.reportUses.find(use => use.questionId === answer.questionId)?.inverse ?? true;
+        const key = JSON.stringify([normalize(question.text), question.options.map(normalize), inverse]);
+        const group = item.questions.get(key) ?? { options: question.options, inverse, counts: new Map<string, number>(), courses: new Set<string>() };
         const canonical = group.options.find((option: string) => normalize(option) === normalize(value)); if (!canonical) continue;
         group.counts.set(canonical, (group.counts.get(canonical) ?? 0) + 1); group.courses.add(courseId); item.questions.set(key, group);
       }
@@ -240,7 +241,7 @@ export async function dashboardInstructorRanking(courseIds: string[], userId: st
   }
   return [...byInstructor].flatMap(([id, instructor]) => {
     const groups = [...instructor.questions.values()]; if (groups.length !== 1) return [];
-    const group = groups[0]!; const result = cqsProvisional("instructor_satisfaction", group.options.map(value => ({ value, count: group.counts.get(value) ?? 0 })));
+    const group = groups[0]!; const result = cqsProvisional("instructor_satisfaction", group.options.map(value => ({ value, count: group.counts.get(value) ?? 0 })), { inverse: group.inverse });
     return result && result.total >= 5 && result.percentage !== null ? [{ id, name: instructor.name, value: result.percentage, responses: result.total, courses: group.courses.size }] : [];
   }).sort((a, b) => b.value - a.value || b.responses - a.responses || a.name.localeCompare(b.name));
 }

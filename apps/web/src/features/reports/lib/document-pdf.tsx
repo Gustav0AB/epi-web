@@ -1,3 +1,4 @@
+import { jotformDisplayText } from "../../surveys/jotform-display";
 import { brandColors } from "../../../config/theme";
 import { Document, Image, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import Logo from "../../../assets/logo.svg";
@@ -71,8 +72,8 @@ function KpiSection({ template, data }: { template: Extract<ReportTemplate["bloc
 // Gráficas de barra/línea se dibujan como barras horizontales vectoriales
 // (una serie por fila); "pie" se aproxima como barras de % del total —
 // geometría circular real queda pendiente si hace falta más adelante.
-function ChartSection({ block, rows }: { block: Extract<ReportTemplate["blocks"][number], { type: "chart" }>; rows: Record<string, unknown>[] }) {
-  if (!rows.length) return <View style={styles.card}><Text style={styles.paragraph}>Sin datos calculados</Text></View>;
+function ChartSection({ block, rows, noDataText }: { block: Extract<ReportTemplate["blocks"][number], { type: "chart" }>; rows: Record<string, unknown>[]; noDataText: string }) {
+  if (!rows.length) return <View style={styles.card}><Text style={styles.paragraph}>{noDataText}</Text></View>;
   if (block.chartType === "pie") {
     const seriesKey = block.series[0]?.key ?? "";
     const total = rows.reduce((acc, r) => acc + (Number(r[seriesKey]) || 0), 0) || 1;
@@ -83,7 +84,7 @@ function ChartSection({ block, rows }: { block: Extract<ReportTemplate["blocks"]
           const widthPct = Math.min(100, (value / total) * 100);
           return (
             <View key={String(r[block.xKey] ?? i)} style={styles.barRow}>
-              <Text style={styles.barLabel}>{String(r[block.xKey] ?? "")}</Text>
+              <Text style={styles.barLabel}>{jotformDisplayText(String(r[block.xKey] ?? ""))}</Text>
               <View style={styles.barTrack}>
                 <View style={styles.barBg}>
                   <View style={[styles.barFill, { width: `${widthPct}%`, backgroundColor: PIE_COLORS[i % PIE_COLORS.length] ?? brandColors.blue }]} />
@@ -103,7 +104,7 @@ function ChartSection({ block, rows }: { block: Extract<ReportTemplate["blocks"]
     <View style={styles.card} wrap={false}>
       {rows.map((r, i) => (
         <View key={String(r[block.xKey] ?? i)} style={styles.barRow}>
-          <Text style={styles.barLabel}>{String(r[block.xKey] ?? "")}</Text>
+          <Text style={styles.barLabel}>{jotformDisplayText(String(r[block.xKey] ?? ""))}</Text>
           {block.series.map((s) => {
             const raw = r[s.key];
             const value = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
@@ -123,8 +124,8 @@ function ChartSection({ block, rows }: { block: Extract<ReportTemplate["blocks"]
   );
 }
 
-function TableSection({ block, rows }: { block: Extract<ReportTemplate["blocks"][number], { type: "table" }>; rows: Record<string, unknown>[] }) {
-  if (!rows.length) return <View style={styles.card}><Text style={styles.paragraph}>Sin datos calculados</Text></View>;
+function TableSection({ block, rows, noDataText }: { block: Extract<ReportTemplate["blocks"][number], { type: "table" }>; rows: Record<string, unknown>[]; noDataText: string }) {
+  if (!rows.length) return <View style={styles.card}><Text style={styles.paragraph}>{noDataText}</Text></View>;
   return (
     <View style={styles.card}>
       <View style={styles.table}>
@@ -218,8 +219,8 @@ export function InstitutionalDocument({ template, data, appliedFilters, generate
             {block.title && block.type !== "text" && block.type !== "image" && <Text style={styles.blockTitle} minPresenceAhead={45}>{block.title}</Text>}
 
             {block.type === "kpi-group" && <KpiSection template={block} data={data} />}
-            {block.type === "chart" && <ChartSection block={block} rows={data.series[block.dataKey] ?? []} />}
-            {block.type === "table" && <TableSection block={block} rows={data.tables[block.dataKey] ?? []} />}
+            {block.type === "chart" && <ChartSection block={block} rows={data.series[block.dataKey] ?? []} noDataText={noDataText} />}
+            {block.type === "table" && <TableSection block={block} rows={data.tables[block.dataKey] ?? []} noDataText={noDataText} />}
             {block.type === "image" && <ImageSection block={block} data={data} noDataText={noDataText} />}
             {block.type === "text" && (
               <>

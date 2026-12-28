@@ -300,7 +300,7 @@ export function SurveysPage() {
         {Object.values(filters).some(Boolean) && (
           <button
             onClick={() => setFilters(EMPTY)}
-            className="mt-3 text-sm font-medium text-primary hover:underline"
+            className="sge-action-link mt-3"
           >
             {t("surveys.filter.clear")}
           </button>

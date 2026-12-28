@@ -1,3 +1,4 @@
+import { jotformDisplayText } from "./jotform-display";
 import { useI18n } from "../../lib/i18n";
 import type { CourseSubmissionDto } from "@epi/shared";
 import { Table } from "@epi/ui";
@@ -18,7 +19,7 @@ export function CourseAnswerReview({ submissions, submissionId, onlyBlanks = fal
   });
   return <Table rows={rows} pageSize={10} keyExtractor={row => row.id} emptyText={onlyBlanks ? t("review.noBlank") : t("review.noAnswers")} columns={[
     { key: "submission", header: t("review.submission"), render: row => <div>{row.submission}{row.excluded && <p className="text-xs">{t("review.excluded")}</p>}</div> },
-    { key: "question", header: t("review.question"), render: row => <p className="max-w-md whitespace-normal">{row.question}</p> },
-    { key: "value", header: t("review.answer"), render: row => <p className={row.value.trim() ? "max-w-md whitespace-pre-wrap break-words" : "text-amber-700"}>{row.value.trim() ? row.value : t("review.unanswered")}</p> },
+    { key: "question", header: t("review.question"), render: row => <p className="max-w-md whitespace-normal">{jotformDisplayText(row.question)}</p> },
+    { key: "value", header: t("review.answer"), render: row => <p className={row.value.trim() ? "max-w-md whitespace-pre-wrap break-words" : "text-amber-700"}>{row.value.trim() ? jotformDisplayText(row.value) : t("review.unanswered")}</p> },
   ]} />;
 }

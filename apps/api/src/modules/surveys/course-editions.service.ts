@@ -535,6 +535,41 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
   }
 }
 
+async function cqsCorrections(tx: Prisma.TransactionClient, definitionId: string, courseId: string) {
+  return tx.cqsResultCorrection.findMany({ where: { definitionId, scopeKey: { in: ["*", courseId] } } });
+}
+
+/** Store interpretation rules separately from instrument versions and original submissions. */
+export async function saveCqsResultCorrection(courseId: string, definitionId: string, questionId: string, input: unknown, userId: string) {
+  const data = z.object({ expectedRevision: z.number().int().nonnegative(), scope: z.enum(["course", "instrument"]), favorableOptions: z.array(z.string().min(1).max(500)).max(500).optional(), inverse: z.boolean().optional(), responseMappings: z.record(z.string().min(1).max(500), z.string().min(1).max(500)).refine(value => Object.keys(value).length <= 500).default({}) }).strict().parse(input);
+  const { actor, scope } = await access(userId);
+  if (data.scope === "instrument" && actor.role !== "SYSTEM_ADMIN") throw fail("Solo un administrador del sistema puede corregir todo el instrumento", 403);
+  if (!["SYSTEM_ADMIN", "ORG_ADMIN"].includes(actor.role)) throw fail("No tienes permiso para corregir respuestas de calidad", 403);
+  return prisma.$transaction(async tx => {
+    const course = await readCourse(courseId, scope, tx);
+    const allowed = await relations(course, tx);
+    if (!allowed.has(definitionId)) throw fail("Vincula primero el instrumento de calidad", 404);
+    const definition = await tx.surveyDefinition.findFirst({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: definitionId, siteId: course.siteId, instrumentKind: "CQS" }] }, include: { questions: true } });
+    if (!definition) throw fail("Instrumento de calidad no disponible", 404);
+    const question = definition.questions.find(item => item.externalId === questionId);
+    const mapping = CqsMappingSchema.safeParse(definition.cqsMapping);
+    const rule = mapping.success ? mapping.data.reportUses?.find(item => item.questionId === questionId) : undefined;
+    if (!question || !rule || !["overall_satisfaction", "activity_satisfaction", "recommendation", "instructor_satisfaction"].includes(rule.use)) throw fail("La pregunta no tiene un uso de calidad configurable", 400);
+    if (data.favorableOptions && (rule.use !== "recommendation" || data.favorableOptions.length !== 1 || !question.options.includes(data.favorableOptions[0]!))) throw fail("Selecciona una respuesta positiva válida para recomendación", 400);
+    if (data.inverse !== undefined && rule.use === "recommendation") throw fail("La recomendación no utiliza escala invertida", 400);
+    if (Object.values(data.responseMappings).some(value => !question.options.includes(value))) throw fail("Las respuestas corregidas deben corresponder a opciones del instrumento", 400);
+    await lockCourse(course, data.expectedRevision, tx, scope);
+    const scopeKey = data.scope === "instrument" ? "*" : courseId;
+    const key = { definitionId, scopeKey, questionId };
+    const previous = await tx.cqsResultCorrection.findUnique({ where: { definitionId_scopeKey_questionId: key } });
+    const previousMappings = previous?.responseMappings && typeof previous.responseMappings === "object" && !Array.isArray(previous.responseMappings) ? previous.responseMappings : {};
+    const responseMappings = { ...previousMappings, ...data.responseMappings } as Prisma.InputJsonValue;
+    await tx.cqsResultCorrection.upsert({ where: { definitionId_scopeKey_questionId: key }, create: { ...key, responseMappings, ...(data.favorableOptions ? { favorableOptions: data.favorableOptions } : {}), ...(data.inverse !== undefined ? { inverse: data.inverse } : {}), updatedBy: actor.id }, update: { responseMappings, ...(data.favorableOptions ? { favorableOptions: data.favorableOptions } : {}), ...(data.inverse !== undefined ? { inverse: data.inverse } : {}), updatedBy: actor.id } });
+    await audit(tx, actor, "CQS_RESULT_CORRECTION", courseId, { definitionId, questionId, scope: data.scope, mappedValues: Object.keys(data.responseMappings).length });
+    return { revision: course.revision + 1 };
+  }, { isolationLevel: "Serializable", timeout: 30000 });
+}
+
 async function readSeasonQuality(courseId: string, primary: Pick<CourseResultsDto, "aggregates" | "primaryDefinitionId" | "courseId" | "name">, scope: Awaited<ReturnType<typeof access>>["scope"]): Promise<CourseComplementResultsDto[]> {
   return prisma.$transaction(async tx => {
     const course = await readCourse(courseId, scope, tx);
@@ -542,7 +577,7 @@ async function readSeasonQuality(courseId: string, primary: Pick<CourseResultsDt
     const definitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
     return Promise.all(definitions.map(async definition => {
       const rows = await tx.submission.findMany({ where: { surveyDefinitionId: definition.id, courseMembership: { application: { courseId } } }, include: responseInclude, orderBy: { id: "asc" } });
-      return complementaryResults(primary, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), false);
+      return complementaryResults(primary, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), false, await cqsCorrections(tx, definition.id, courseId));
     }));
   }, { isolationLevel: "RepeatableRead", timeout: 30000 });
 }
@@ -671,7 +706,7 @@ export async function publishCourseEdition(courseId: string, input: unknown, use
       const qualityDefinitions = await tx.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: [...allowed] }, siteId: course.siteId, instrumentKind: "CQS" }] }, include: { questions: { include: { weight: { select: { factor: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
       const quality = await Promise.all(qualityDefinitions.map(async definition => {
         const rows = await tx.submission.findMany({ where: { surveyDefinitionId: definition.id, courseMembership: { application: { courseId } } }, include: responseInclude, orderBy: { id: "asc" } });
-        return complementaryResults(result, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), true);
+        return complementaryResults(result, definition, rows.map(row => ({ submissionId: row.id, definition, rawJsonData: row.rawJsonData, moment: row.surveyMoment, excluded: row.reviewExcluded, contextPending: responseDto(course, row, allowed).issues.some(issue => issue !== "Respuesta excluida") })), true, await cqsCorrections(tx, definition.id, courseId));
       }));
       const snapshot: CourseReportPublication["snapshot"] = { schemaVersion: 1, component: "learning", quality: snapshotSeasonQuality(quality), result, draft: draft.draft, document: buildCourseReportPreview(result, draft.draft, true, quality) };
       const row = await tx.courseEditionPublication.create({ data: { courseId, version: data.expectedVersion + 1, actorId: actor.id, name: result.name, school: result.school, surveyDefinitionIds: definitions.map(definition => definition.id), snapshot: snapshot as unknown as Prisma.InputJsonValue }, include: publicationInclude });
@@ -737,7 +772,7 @@ export async function courseComplementResults(courseId: string, definitionId: st
   if(!definition)throw fail("Instrumento complementario no disponible",404);
   const rows=await tx.submission.findMany({where:{surveyDefinitionId:definitionId,courseMembership:{application:{courseId}}},include:responseInclude,orderBy:{id:"asc"}});
   const primary=await calculateCourseResults(courseId,{},scope,tx);
-  return complementaryResults(primary,definition,rows.map(row=>({submissionId:row.id,definition,rawJsonData:row.rawJsonData,moment:row.surveyMoment,excluded:row.reviewExcluded,contextPending:responseDto(course,row,allowed).issues.some(issue=>issue!=="Respuesta excluida")})), ["SYSTEM_ADMIN", "ORG_ADMIN"].includes(actor.role));
+  return complementaryResults(primary,definition,rows.map(row=>({submissionId:row.id,definition,rawJsonData:row.rawJsonData,moment:row.surveyMoment,excluded:row.reviewExcluded,contextPending:responseDto(course,row,allowed).issues.some(issue=>issue!=="Respuesta excluida")})), ["SYSTEM_ADMIN", "ORG_ADMIN"].includes(actor.role), await cqsCorrections(tx, definition.id, courseId));
  },{isolationLevel:"RepeatableRead",timeout:30000});
 }
 

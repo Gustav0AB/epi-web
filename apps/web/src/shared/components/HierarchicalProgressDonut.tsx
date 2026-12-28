@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { buildDonutSegments, donutArcPath, donutSegmentDescription, type DonutCategory, type DonutSegment } from "./hierarchical-donut";
+import { useI18n as useSgeStaticI18n } from "../../lib/i18n";
 export type HierarchicalProgressDonutProps = {
   title: string;
   value: number | null;
@@ -13,6 +14,7 @@ const segmentKey = (segment: DonutSegment) => JSON.stringify([segment.type, segm
 const percentage = (value: number | null) => value === null ? "Sin datos" : `${value}%`;
 
 export function HierarchicalProgressDonut({ title, value, categories, size = 360, showLegend = true, onSegmentClick, className = "" }: HierarchicalProgressDonutProps) {
+  const { t: sgeTranslate } = useSgeStaticI18n();
   const id = useId();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -39,8 +41,8 @@ export function HierarchicalProgressDonut({ title, value, categories, size = 360
   return <figure className={`m-0 w-full ${className}`} aria-label={title}>
     <figcaption className="mb-3 text-sm font-semibold">{title}</figcaption>
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)]">
-      {showLegend && <nav aria-label="Categorías del índice" className="min-w-0">
-        <h3 className="mb-2 text-sm font-semibold">Categorías</h3>
+      {showLegend && <nav aria-label={sgeTranslate("languageAudit.234")} className="min-w-0">
+        <h3 className="mb-2 text-sm font-semibold">{sgeTranslate("languageAudit.235")}</h3>
         <ul className="m-0 list-none space-y-2 p-0 text-sm">{categorySegments.map(segment => <li key={segmentKey(segment)}>
           <button type="button" aria-pressed={category?.id === segment.id} aria-controls={`${id}-detail`}
             className={`flex w-full items-start gap-2 rounded-lg border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 ${highlightedCategory === segment.id ? "border-gray-500 bg-gray-100" : "border-gray-200 bg-white"}`}
@@ -53,7 +55,7 @@ export function HierarchicalProgressDonut({ title, value, categories, size = 360
       </nav>}
       <div className={`min-w-0 ${showLegend ? "" : "lg:col-span-2"}`}>
         <svg viewBox="0 0 360 360" width="100%" style={{ maxWidth: size, display: "block", margin: "0 auto" }} role="group" aria-label={`${title}: ${percentage(value)}`} aria-describedby={`${id}-description`}>
-          <desc id={`${id}-description`}>Anillo interior: categorías. Anillo exterior: subcategorías. Selecciona un segmento para consultar su detalle. El peso define el ángulo y el resultado colorea cada segmento de forma independiente.</desc>
+          <desc id={`${id}-description`}>{sgeTranslate("languageAudit.236")}</desc>
           {segments.filter(segment => segment.endAngle > segment.startAngle).map(segment => {
             const inner = segment.type === "category" ? 52 : 112;
             const outer = segment.type === "category" ? 105 : 166;
@@ -72,17 +74,17 @@ export function HierarchicalProgressDonut({ title, value, categories, size = 360
           })}
           <text x={180} y={180} dominantBaseline="middle" textAnchor="middle" fontSize={Math.min(28, 90 / percentage(value).length * 1.5)} fontWeight={600} fill="#111827" pointerEvents="none" aria-hidden="true">{value === null ? "—" : `${value}%`}</text>
         </svg>
-        {!categories.length && <p role="status" className="text-center text-sm text-gray-500">No hay categorías disponibles.</p>}
+        {!categories.length && <p role="status" className="text-center text-sm text-gray-500">{sgeTranslate("languageAudit.237")}</p>}
       </div>
-      <section id={`${id}-detail`} aria-label="Detalle de categoría" aria-live="polite" className="min-w-0 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
+      <section id={`${id}-detail`} aria-label={sgeTranslate("languageAudit.238")} aria-live="polite" className="min-w-0 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
         {category ? <>
           <h3 className="break-words text-base font-semibold" style={{ color: category.color }}>{category.label}</h3>
-          <dl className="my-3 grid grid-cols-2 gap-2"><dt>Resultado</dt><dd className="text-right font-semibold">{percentage(category.value)}</dd><dt>Peso del índice</dt><dd className="text-right">{category.weight}%</dd></dl>
-          <h4 className="mb-2 font-semibold">Subcategorías</h4>
+          <dl className="my-3 grid grid-cols-2 gap-2"><dt>{sgeTranslate("languageAudit.239")}</dt><dd className="text-right font-semibold">{percentage(category.value)}</dd><dt>{sgeTranslate("languageAudit.240")}</dt><dd className="text-right">{category.weight}%</dd></dl>
+          <h4 className="mb-2 font-semibold">{sgeTranslate("languageAudit.241")}</h4>
           {children.length ? <ul className="space-y-2">{children.map(child => <li key={segmentKey(child)} className={`rounded border p-2 ${selected === child ? "border-gray-500 bg-white" : "border-transparent"}`}>
-            <span className="block break-words font-medium">{child.label}</span><dl className="mt-1 grid grid-cols-2 gap-1 text-gray-600"><dt>Resultado</dt><dd className="text-right">{percentage(child.value)}</dd><dt>Peso relativo</dt><dd className="text-right">{child.weight}%</dd></dl>
-          </li>)}</ul> : <p className="text-gray-600">Sin subcategorías.</p>}
-        </> : <p className="text-gray-600">Sin categorías para consultar.</p>}
+            <span className="block break-words font-medium">{child.label}</span><dl className="mt-1 grid grid-cols-2 gap-1 text-gray-600"><dt>{sgeTranslate("languageAudit.239")}</dt><dd className="text-right">{percentage(child.value)}</dd><dt>{sgeTranslate("languageAudit.242")}</dt><dd className="text-right">{child.weight}%</dd></dl>
+          </li>)}</ul> : <p className="text-gray-600">{sgeTranslate("languageAudit.243")}</p>}
+        </> : <p className="text-gray-600">{sgeTranslate("languageAudit.244")}</p>}
       </section>
     </div>
   </figure>;
