@@ -22,10 +22,11 @@ export async function groupMigratedCqsInstructors(tx: Prisma.TransactionClient, 
     const nameKey = name.toLocaleLowerCase("und"), organizationId = definition.site.organizationId;
     const identity = await tx.cqsInstructorIdentity.findUnique({ where: { courseId_nameKey: { courseId: course.id, nameKey } } });
     if (identity) continue;
-    const existing = await tx.instructor.findUnique({ where: { organizationId_nameKey: { organizationId, nameKey } } });
+    const alias = await tx.instructorAlias.findUnique({ where: { organizationId_nameKey: { organizationId, nameKey } }, include: { instructor: true } });
+    const existing = alias?.instructor ?? await tx.instructor.findUnique({ where: { organizationId_nameKey: { organizationId, nameKey } } });
     if (existing && !existing.isActive) continue;
     if (existing) {
-      const decisions = await tx.auditLog.findMany({ where: { targetType: "Instructor", targetId: existing.id, action: { in: ["CQS_INSTRUCTOR_REMOVE", "CQS_INSTRUCTOR_CONFIRM", "CQS_INSTRUCTOR_AUTO_LINK"] }, metadata: { path: ["courseId"], equals: course.id } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { action: true, metadata: true } });
+      const decisions = await tx.auditLog.findMany({ where: { targetType: "Instructor", targetId: { in: [...new Set([existing.id, ...(alias ? [alias.originalInstructorId] : [])])] }, action: { in: ["CQS_INSTRUCTOR_REMOVE", "CQS_INSTRUCTOR_CONFIRM", "CQS_INSTRUCTOR_AUTO_LINK"] }, metadata: { path: ["courseId"], equals: course.id } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { action: true, metadata: true } });
       const latest = decisions.find(item => { const data = item.metadata as { sourceName?: unknown } | null; return typeof data?.sourceName === "string" && data.sourceName.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("und") === nameKey; });
       if (latest?.action === "CQS_INSTRUCTOR_REMOVE") continue;
     }

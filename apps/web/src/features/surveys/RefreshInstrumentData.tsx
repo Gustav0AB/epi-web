@@ -1,3 +1,4 @@
+import { UpdateInstrumentVersion } from "./UpdateInstrumentVersion";
 import { useState } from "react";
 import { Button } from "@epi/ui";
 import { useI18n } from "../../lib/i18n";
@@ -6,7 +7,7 @@ import { surveyApi } from "./api";
 import { migrationResult } from "./migration-result";
 
 /** Jotform synchronization is instrument-wide and is restricted by the API to system admins. */
-export function RefreshInstrumentData({ definitionIds, onChanged }: { definitionIds: string[]; onChanged: () => void }) {
+export function RefreshInstrumentData({ courseId, kind, definitionIds, onChanged }: { courseId: string; kind: "LEARNING" | "CQS"; definitionIds: string[]; onChanged: () => void }) {
   const { t } = useI18n();
   const role = useAuthStore(state => state.currentUser?.role);
   const [busy, setBusy] = useState(false);
@@ -26,5 +27,5 @@ export function RefreshInstrumentData({ definitionIds, onChanged }: { definition
       setError(reason instanceof Error ? reason.message : t("cqs.refreshError"));
     } finally { onChanged(); setBusy(false); }
   }
-  return <div className="space-y-1"><Button variant="secondary" loading={busy} disabled={busy} onClick={() => void refresh()}>{t("cqs.refreshAndRecalculate")}</Button><p className="text-sm text-gray-600">{t("cqs.refreshScope")}</p>{message && <p role="status">{message}</p>}{error && <p role="alert" className="text-danger">{error}</p>}</div>;
+  return <div className="space-y-1"><Button variant="secondary" loading={busy} disabled={busy} onClick={() => void refresh()}>{t("cqs.refreshAndRecalculate")}</Button>{" "}<UpdateInstrumentVersion courseId={courseId} kind={kind} onChanged={onChanged} /><p className="text-sm text-gray-600">{t("cqs.refreshScope")}</p>{message && <p role="status">{message}</p>}{error && <p role="alert" className="text-danger">{error}</p>}</div>;
 }

@@ -19,14 +19,18 @@ La pestaña de calidad es independiente de aprendizaje. Muestra los instrumentos
 1. En **Grupos CQS vinculados**, revisa instrumento, grupo, fecha y cantidad. Para corregir una asociación, usa **Desvincular** y confirma; las respuestas quedan disponibles para reasignación manual.
 2. En un curso editable, **Agregar instrumento** muestra primero coincidencias recomendadas. También puedes seleccionar un instrumento CQS autorizado del mismo sitio y buscar por nombre o fecha. Comprueba avisos de escuela, actividad, fecha y origen.
 3. Un curso normal admite un grupo CQS; si ya tiene uno, desvincúlalo antes de sustituirlo. Un curso agrupado manualmente puede reunir varios. Una fila procedente de un curso borrador se mueve al confirmar; el modal identifica el origen.
-4. Tras confirmar, revisa los contadores de admitidos, excluidos, contexto y origen por revisar. Si hay respuestas pero falta una cifra de actividad o recomendación, consulta la configuración de respuestas favorables y excluidas del instrumento y la versión aplicada al curso.
+4. Tras confirmar, revisa los contadores de admitidos, excluidos, contexto y origen por revisar. Si hay respuestas pero falta una cifra, consulta Diagnóstico de resultados CQS y corrige las respuestas no reconocidas o la respuesta positiva de recomendación. La escala usa las últimas dos opciones por defecto; desactivar su inversión usa las dos primeras.
 5. La cita se selecciona de respuestas disponibles y puede llevar el nombre del mismo envío. Los enlaces de instructor abren sus resultados disponibles según permisos.
 
 La selección manual exige verificar que las respuestas pertenecen al curso. Consulta [casos particulares](casos-particulares.md) para resolver errores y grupos con varias escuelas.
 
+## Actualizar datos o versión desde el curso
+
+En las pestañas de aprendizaje y calidad, el administrador de sistema puede usar **Actualizar datos y recalcular** para consultar Jotform o **Actualizar versión del instrumento** para aplicar al curso la versión más reciente disponible. La primera acción consulta todo el instrumento; la segunda verifica compatibilidad y conserva asociaciones, respuestas originales y publicaciones previas. Si la versión nueva no es compatible, se muestra el motivo. Un curso publicado se reabre como revisado para una publicación posterior. En CQS se conservan para el curso las correcciones anteriores cuando no contradicen las reglas de la versión nueva.
+
 ## Seguimiento e instructores
 
-En Seguimiento elige un sitio, instrumentos y rangos de cursos/evento. Se comparan clasificaciones y configuraciones compatibles; Pre y Post-Post se presentan por defecto y Post se puede incluir. Es una comparación de cohortes, no de las mismas personas. En Instructores consulta los cursos y resultados asociados disponibles para tu rol.
+En Seguimiento elige un sitio, instrumentos y rangos de cursos/evento. Se comparan clasificaciones y configuraciones compatibles; Pre y Post-Post se presentan por defecto y Post se puede incluir. Es una comparación de cohortes, no de las mismas personas. En Instructores consulta los cursos y resultados asociados disponibles para tu rol. Un administrador puede seleccionar **Agrupar instructores**, buscar nombres coincidentes, seleccionar al menos dos y elegir el nombre principal. Revisa y confirma; los cursos, sitios y nombres anteriores se conservan para reconocer nuevas respuestas. Los instructores deben pertenecer a la misma organización y estar dentro del alcance autorizado.
 
 ## Reportes
 

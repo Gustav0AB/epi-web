@@ -209,7 +209,7 @@ export function CourseSelectionReview({ groups, sites, onBack }: Props) {
         ]} />
       </div></Card>
     </>}
-    {tab === "learning" ? <><RefreshInstrumentData definitionIds={result?.primaryDefinitionId ? [result.primaryDefinitionId] : []} onChanged={() => setRevision(value => value + 1)} />
+    {tab === "learning" ? <><RefreshInstrumentData courseId={courseId ?? ""} kind="LEARNING" definitionIds={result?.primaryDefinitionId ? [result.primaryDefinitionId] : []} onChanged={() => setRevision(value => value + 1)} />
       {resultError && <div role="alert"><p className="text-danger">{resultError}</p><Button disabled={saving} onClick={() => setRevision(value => value + 1)}>{translateScreen("translationReview.reloadResults")}</Button></div>}
       {confirmed && !result && !resultError && <Skeleton />}
       {result && <>

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { apiSuccess, CqsMappingSchema, cqsMappingIssues } from "@epi/shared";
 import { cqsProvisional } from "../surveys/cqs-provisional.js";
 import { extractCqsObservations } from "../surveys/cqs-extraction.js";
@@ -27,7 +28,7 @@ instructorsRouter.get("/", requireAuth, requireFunctionality("surveys"), async (
   try {
     const access = await scope(req.user!.sub);
     const sites = access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } };
-    const rows = await prisma.instructor.findMany({ where: { sites: { some: sites } }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true, organizationId: true,
+    const rows = await prisma.instructor.findMany({ where: { isActive: true, sites: { some: sites } }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true, organizationId: true,
       sites: { where: sites, select: { site: { select: { id: true, name: true } } } },
       courses: { where: { course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { course: { select: { id: true, name: true, school: true, siteId: true } } } },
     } });
@@ -41,13 +42,18 @@ instructorsRouter.get("/cqs-options", requireAuth, requireFunctionality("surveys
     const access = await scope(req.user!.sub);
     const definitions = await prisma.surveyDefinition.findMany({
       where: { AND: [scopeToDefinitionWhere(access) ?? {}, { instrumentKind: "CQS" }] },
-      include: { questions: { include: { weight: { select: { factor: true } } } }, site: { select: { id: true, name: true } }, submissions: { where: { isDuplicate: false, reviewExcluded: false }, select: { rawJsonData: true, reviewSchool: true, reviewDate: true, reviewActivity: true, reviewGender: true, reviewAge: true, courseMembership: { select: { application: { select: { date: true, course: { select: { id: true, primaryDefinitionId: true, siteId: true } } } } } } } } },
+      include: { questions: { include: { weight: { select: { factor: true } } } }, site: { select: { id: true, name: true, organizationId: true } }, submissions: { where: { isDuplicate: false, reviewExcluded: false }, select: { rawJsonData: true, reviewSchool: true, reviewDate: true, reviewActivity: true, reviewGender: true, reviewAge: true, courseMembership: { select: { application: { select: { date: true, course: { select: { id: true, primaryDefinitionId: true, siteId: true } } } } } } } } },
       orderBy: { version: "desc" },
     });
     const instruments = new Map<string, { id: string; name: string }>();
     const observations = new Map<string, { name: string; group: string; siteId: string; formId: string; date: string | null; courseId: string | null; instructorId: string | null }>();
     const identities = await prisma.cqsInstructorIdentity.findMany({ where: { course: { ...(access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } }), primaryDefinition: scopeToDefinitionWhere(access) ?? {} } }, select: { courseId: true, nameKey: true, instructorId: true } });
     const identityMap = new Map(identities.map(item => [JSON.stringify([item.courseId, item.nameKey]), item.instructorId]));
+    const visibleInstructors = await prisma.instructor.findMany({ where: { isActive: true, sites: { some: access.siteIds === undefined ? {} : { siteId: { in: access.siteIds } } } }, select: { id: true, name: true, organizationId: true, nameKey: true, sites: { select: { siteId: true } } } });
+    const directMap = new Map(visibleInstructors.map(item => [JSON.stringify([item.organizationId, item.nameKey]), item.id]));
+    const nameById = new Map(visibleInstructors.map(item => [item.id, item]));
+    const aliases = await prisma.instructorAlias.findMany({ where: { instructorId: { in: visibleInstructors.map(item => item.id) } }, select: { organizationId: true, nameKey: true, instructorId: true } });
+    const aliasMap = new Map(aliases.map(item => [JSON.stringify([item.organizationId, item.nameKey]), item.instructorId]));
     for (const definition of definitions) {
       if (!instruments.has(definition.jotformFormId)) instruments.set(definition.jotformFormId, { id: definition.jotformFormId, name: definition.instrumentName || definition.jotformFormId });
       const mapping = CqsMappingSchema.safeParse(definition.cqsMapping);
@@ -64,14 +70,88 @@ instructorsRouter.get("/cqs-options", requireAuth, requireFunctionality("surveys
           if (!slot.nameQuestion) continue;
           const values = answers.get(slot.nameQuestion) ?? [];
           if (values.length !== 1 || typeof values[0] !== "string" || !values[0].trim()) continue;
-          const name = values[0].trim();
-          const item = { name, group, siteId: definition.siteId, formId: definition.jotformFormId, date, courseId, instructorId: courseId ? identityMap.get(JSON.stringify([courseId, instructorNameKey(name)])) ?? null : null };
-          observations.set(JSON.stringify([instructorNameKey(name), group, item.siteId, item.formId, date, courseId]), item);
+          const sourceName = values[0].trim();
+          const aliasId = definition.site.organizationId ? (aliasMap.get(JSON.stringify([definition.site.organizationId, instructorNameKey(sourceName)])) ?? directMap.get(JSON.stringify([definition.site.organizationId, instructorNameKey(sourceName)]))) : undefined;
+          const aliasInstructor = aliasId ? nameById.get(aliasId) : undefined;
+          const instructorId = courseId ? identityMap.get(JSON.stringify([courseId, instructorNameKey(sourceName)])) ?? null : aliasInstructor?.sites.some(site => site.siteId === definition.siteId) ? aliasId! : null;
+          const name = instructorId ? nameById.get(instructorId)?.name ?? sourceName : sourceName;
+          const item = { name, group, siteId: definition.siteId, formId: definition.jotformFormId, date, courseId, instructorId };
+          observations.set(JSON.stringify([instructorNameKey(sourceName), group, item.siteId, item.formId, date, courseId]), item);
         }
       }
     }
     res.json(apiSuccess({ instruments: [...instruments.values()].sort((a, b) => a.name.localeCompare(b.name)), observations: [...observations.values()] }));
   } catch (error) { next(error); }
+});
+
+/** Consolidate identities and keep previous source names as aliases. */
+instructorsRouter.post("/merge", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => {
+ try {
+  const rawName = z.object({ name: z.string().trim().min(1).max(160), siteId: idSchema }).strict();
+  const input = z.object({ targetId: idSchema.optional(), targetName: rawName.optional(), sourceIds: z.array(idSchema).max(50).default([]).refine(ids => new Set(ids).size === ids.length), sourceNames: z.array(rawName).max(50).default([]) }).strict().parse(req.body);
+  if (!!input.targetId === !!input.targetName || input.sourceIds.length + input.sourceNames.length < 1 || input.sourceIds.length + input.sourceNames.length > 50 || input.targetId && input.sourceIds.includes(input.targetId)) throw bad("Selecciona un nombre principal y al menos otro nombre diferente.");
+  const access = await scope(req.user!.sub);
+  const raw = [...(input.targetName ? [input.targetName] : []), ...input.sourceNames];
+  const rawKeys = raw.map(item => JSON.stringify([item.siteId, instructorNameKey(item.name)]));
+  if (new Set(rawKeys).size !== rawKeys.length) throw bad("No selecciones el mismo nombre más de una vez.");
+  if (access.siteIds && raw.some(item => !access.siteIds!.includes(item.siteId))) throw bad("Sitio fuera de tu alcance.", 403);
+  const rawSites = await prisma.site.findMany({ where: { id: { in: raw.map(item => item.siteId) }, isActive: true }, select: { id: true, organizationId: true } });
+  if (raw.some(item => !rawSites.some(site => site.id === item.siteId && site.organizationId))) throw bad("Un sitio ya no está disponible.", 409);
+  if (raw.length) {
+    const defs = await prisma.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(access) ?? {}, { instrumentKind: "CQS", siteId: { in: raw.map(item => item.siteId) } }] }, include: { questions: { include: { weight: { select: { factor: true } } } }, submissions: { where: { courseMembership: null, isDuplicate: false, reviewExcluded: false }, select: { rawJsonData: true } } } });
+    const observed = new Set<string>();
+    for (const definition of defs) {
+      const mapping = CqsMappingSchema.safeParse(definition.cqsMapping); if (!mapping.success) continue;
+      for (const submission of definition.submissions) {
+        const answers = courseResultsAnswers(submission.rawJsonData, definition); if (!answers) continue;
+        for (const slot of mapping.data.instructors) { if (!slot.nameQuestion) continue; const values = answers.get(slot.nameQuestion) ?? []; if (values.length === 1 && typeof values[0] === "string" && values[0].trim()) observed.add(JSON.stringify([definition.siteId, instructorNameKey(values[0])])); }
+      }
+    }
+    if (rawKeys.some(key => !observed.has(key))) throw bad("Un nombre ya no aparece en respuestas CQS disponibles; recarga la lista.", 409);
+  }
+  const ids = [...(input.targetId ? [input.targetId] : []), ...input.sourceIds];
+  const result=await prisma.$transaction(async tx=>{
+   if (ids.length) await tx.$queryRaw`SELECT "id" FROM "instructors" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`;
+   const people=await tx.instructor.findMany({where:{id:{in:ids}},include:{sites:true,courses:{include:{course:{select:{siteId:true,primaryDefinitionId:true,complements:{select:{definitionId:true}}}}}}}});
+   if(people.length!==ids.length || people.some(person=>!person.isActive))throw bad("Un instructor ya no está disponible; recarga la lista.",409);
+   let target = people.find(person => person.id === input.targetId);
+   if (input.targetName) {
+    const org = rawSites.find(site => site.id === input.targetName!.siteId)!.organizationId!;
+    const key = instructorNameKey(input.targetName.name);
+    const existing = await tx.instructor.findUnique({ where: { organizationId_nameKey: { organizationId: org, nameKey: key } }, include: { sites: true, courses: { include: { course: { select: { siteId: true, primaryDefinitionId: true, complements: { select: { definitionId: true } } } } } } } });
+    const alias = await tx.instructorAlias.findUnique({ where: { organizationId_nameKey: { organizationId: org, nameKey: key } } });
+    if (existing || alias) throw bad("Este nombre ya está asociado a un instructor; recarga y selecciónalo de la lista.", 409);
+    target = await tx.instructor.create({ data: { name: input.targetName.name.normalize("NFKC").replace(/\s+/g, " "), nameKey: key, organizationId: org, sites: { create: { siteId: input.targetName.siteId } } }, include: { sites: true, courses: { include: { course: { select: { siteId: true, primaryDefinitionId: true, complements: { select: { definitionId: true } } } } } } } });
+   }
+   if (!target) throw bad("El instructor principal ya no está disponible.", 409);
+   const sources=people.filter(person=>person.id!==target!.id);
+   if (rawSites.some(site => site.organizationId !== target!.organizationId)) throw bad("Los instructores deben pertenecer a la misma organización.", 403);
+   if(people.some(person=>person.organizationId!==target.organizationId) || access.siteIds!==undefined && target.organizationId!==access.organizationId)throw bad("Los instructores deben pertenecer a la misma organización.",403);
+   if(access.siteIds!==undefined && people.some(person=>person.sites.some(site=>!access.siteIds!.includes(site.siteId)) || person.courses.some(link=>!access.siteIds!.includes(link.course.siteId) || access.excludedSurveyDefinitionIds.includes(link.course.primaryDefinitionId) || link.course.complements.some(item=>access.excludedSurveyDefinitionIds.includes(item.definitionId)))))throw bad("No tienes acceso a todos los sitios o cursos de los instructores seleccionados.",403);
+   const sourceAliasConflicts=await tx.instructorAlias.findMany({where:{organizationId:target.organizationId,nameKey:{in:sources.map(person=>person.nameKey)},instructorId:{notIn:ids}}});
+   if(sourceAliasConflicts.length)throw bad("Un nombre ya está asociado a otro instructor; revisa las coincidencias.",409);
+   for(const source of sources){
+    for(const site of source.sites)await tx.instructorSite.upsert({where:{instructorId_siteId:{instructorId:target.id,siteId:site.siteId}},create:{instructorId:target.id,siteId:site.siteId},update:{}});
+    for(const link of source.courses)await tx.courseInstructor.upsert({where:{instructorId_courseId:{instructorId:target.id,courseId:link.courseId}},create:{instructorId:target.id,courseId:link.courseId,createdBy:req.user!.sub},update:{}});
+    await tx.cqsInstructorIdentity.updateMany({where:{instructorId:source.id},data:{instructorId:target.id}});
+    await tx.instructorAlias.updateMany({where:{instructorId:source.id},data:{instructorId:target.id}});
+    await tx.instructorAlias.upsert({where:{organizationId_nameKey:{organizationId:target.organizationId,nameKey:source.nameKey}},create:{organizationId:target.organizationId,nameKey:source.nameKey,instructorId:target.id,originalInstructorId:source.id},update:{instructorId:target.id}});
+    await tx.courseInstructor.deleteMany({where:{instructorId:source.id}});await tx.instructorSite.deleteMany({where:{instructorId:source.id}});
+    await tx.instructor.update({where:{id:source.id},data:{isActive:false}});
+   }
+   for (const item of input.sourceNames) {
+    const key = instructorNameKey(item.name);
+    const existing = await tx.instructor.findUnique({ where: { organizationId_nameKey: { organizationId: target.organizationId, nameKey: key } } });
+    const alias = await tx.instructorAlias.findUnique({ where: { organizationId_nameKey: { organizationId: target.organizationId, nameKey: key } } });
+    if (existing && existing.id !== target.id || alias && alias.instructorId !== target.id) throw bad("Un nombre ya está asociado a otro instructor; recarga y selecciónalo de la lista.", 409);
+    await tx.instructorSite.upsert({ where: { instructorId_siteId: { instructorId: target.id, siteId: item.siteId } }, create: { instructorId: target.id, siteId: item.siteId }, update: {} });
+    if (key !== target.nameKey) await tx.instructorAlias.upsert({ where: { organizationId_nameKey: { organizationId: target.organizationId, nameKey: key } }, create: { organizationId: target.organizationId, nameKey: key, instructorId: target.id, originalInstructorId: target.id }, update: {} });
+   }
+   await tx.auditLog.create({data:{actorId:req.user!.sub,actorUsername:req.user!.username,actorRole:req.user!.role,actorOrganizationId:req.user!.organizationId,action:"INSTRUCTORS_MERGE",targetType:"Instructor",targetId:target.id,metadata:{targetName:target.name,merged:[...sources.map(person=>({id:person.id,name:person.name})),...input.sourceNames.map(item=>({name:item.name,siteId:item.siteId}))]}}});
+   return {id:target.id,name:target.name,merged:sources.length + input.sourceNames.length};
+  },{isolationLevel:"Serializable",timeout:60000});
+  res.json(apiSuccess(result));
+ }catch(error){if(error instanceof Prisma.PrismaClientKnownRequestError && ["P2002","P2034"].includes(error.code))next(bad("Los instructores cambiaron; recarga antes de agrupar.",409));else next(error)}
 });
 
 instructorsRouter.post("/", requireAuth, requireRole("system_admin", "org_admin"), async (req, res, next) => {

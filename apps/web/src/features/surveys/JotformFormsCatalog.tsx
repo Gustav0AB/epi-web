@@ -3,7 +3,6 @@ import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { cqsMappingIssues, cqsReportRuleIssues, type CqsMapping } from "@epi/shared";
 import { CqsMappingEditor, emptyCqsMapping } from "./CqsMappingEditor";
 import { Skeleton } from "@epi/ui";
-import { CourseVersionPreview } from "./CourseVersionPreview";
 import { jotformDisplayText } from "./jotform-display";
 import { SetupSubcategoryOther } from "./SetupSubcategoryOther";
 import { applyBulkEdits, toggleVisibleQuestions } from "./setup-bulk-edit";
@@ -47,7 +46,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [accounts, setAccounts] = useState<JotformAccountDto[]>([]);
   const [labels, setLabels] = useState<JotformLabelDto[]>([]);
   const [labelFilter, setLabelFilter] = useState("");
-  const [courseVersionForm, setCourseVersionForm] = useState<string | null>(null);
   const [formMenu, setFormMenu] = useState<{ anchor: HTMLElement; form: JotformFormDto } | null>(null);
   const [labelsError, setLabelsError] = useState<string | null>(null);
   const [accountId, setAccountId] = useState("");
@@ -61,10 +59,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [loadError, setLoadError] = useState<string | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const [reprocessingForm, setReprocessingForm] = useState<string | null>(null);
-  const [progressForm, setProgressForm] = useState<string | null>(null);
-  const [versionProgress, setVersionProgress] = useState<Awaited<ReturnType<typeof surveyApi.reprocessVersionsProgress>>>(null);
-  const [progressError, setProgressError] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [target, setTarget] = useState<JotformFormDto | null>(null);
   const [preview, setPreview] = useState<FormQuestionsPreviewDto | null>(null);
@@ -338,25 +332,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
     }
   }
 
-  function versionResult(result: { updated: number; inCourse: number; published: number; pending: number; errors: number }) {
-    return `Respuestas actualizadas: ${result.updated}. En cursos sin actualizar (mantienen su versión anterior): ${result.inCourse}. Protegidas por publicación o completadas: ${result.published}. Pendientes de revisión: ${result.pending}. Errores: ${result.errors}.`;
-  }
-  useEffect(() => {
-    if (!progressForm) return;
-    let active = true;
-    const load = () => void surveyApi.reprocessVersionsProgress(progressForm).then(value => { if (active) { setVersionProgress(value); setProgressError(null); } }).catch(() => { if (active) setProgressError("No se pudo consultar el avance."); });
-    load();
-    const timer = setInterval(load, 3000);
-    return () => { active = false; clearInterval(timer); };
-  }, [progressForm]);
-
-  async function reprocessVersions(formId: string) {
-    setReprocessingForm(formId); setProgressForm(formId); setVersionProgress(null); setProgressError(null); setSyncMessage(null); setLoadError(null);
-    try { setSyncMessage(versionResult(await surveyApi.reprocessVersions(formId))); }
-    catch (error) { setLoadError(error instanceof Error ? error.message : "No se pudieron actualizar las respuestas históricas."); }
-    finally { setReprocessingForm(null); }
-  }
-
   async function associate() {
     if (submitting.current || !target || !siteId || !preview || !setup || step !== 5) return;
     submitting.current = true;
@@ -519,14 +494,10 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       <Menu anchorEl={formMenu?.anchor ?? null} open={!!formMenu} onClose={() => setFormMenu(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
         <MenuItem onClick={() => { if (formMenu) openModal(formMenu.form); setFormMenu(null); }}>{translateScreen("common.edit")}</MenuItem>
         <MenuItem onClick={() => { if (formMenu) void showMigration(formMenu.form.id); setFormMenu(null); }}>{t("jotformCatalog.refreshResponses")}</MenuItem>
-        <MenuItem disabled={!!reprocessingForm} onClick={() => { if (formMenu) void reprocessVersions(formMenu.form.id); setFormMenu(null); }}>{translateScreen("interface.long28")}</MenuItem>
-        <MenuItem onClick={() => { if (formMenu) setCourseVersionForm(formMenu.form.id); setFormMenu(null); }}>{translateScreen("interface.long29")}</MenuItem>
-        <MenuItem onClick={() => { if (formMenu) { setProgressForm(formMenu.form.id); setVersionProgress(null); setProgressError(null); } setFormMenu(null); }}>{t("i18nPass.ver_avance_88")}</MenuItem>
       </Menu>
       {!loadError && <Pagination meta={result.meta} onPageChange={setPage} disabled={loading} />}
     </Card>}
 
-    {courseVersionForm && <CourseVersionPreview formId={courseVersionForm} onClose={() => setCourseVersionForm(null)} />}
 
     {target && <section className="sge-instrument-wizard min-w-0 space-y-5" aria-label={t("i18nPass.configuracion_del_instrumento_89")}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -734,10 +705,6 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
         <p className="mt-3 text-sm">{bulkResult.changed.length}{" "}{t("translationFragments.compatible")}{" "}{bulkResult.pending}{" "}{t("translationFragments.willBePending")}{" "}{bulkResult.skipped}{" "}{t("translationFragments.incompatibleUnchanged")}</p><ul className="mt-3 max-h-48 list-disc overflow-y-auto pl-5 text-sm">{configuredQuestions.filter(question => selectedQuestions.includes(question.externalId)).map(question => <li key={question.externalId}>{jotformDisplayText(question.text)}</li>)}</ul>
       </Modal>
       <Modal open={bulkConfirm} title={t("i18nPass.confirmar_cambios_masivos_51")} onClose={() => setBulkConfirm(false)} footer={<><Button variant="secondary" onClick={() => setBulkConfirm(false)}>{t("i18nPass.volver_52")}</Button><Button onClick={applySelectedChanges}>{t("i18nPass.confirmar_cambios_53")}</Button></>}><p>{t("translationFragments.willModify")}{" "}{bulkResult.changed.length}{" "}{t("translationFragments.questionChanges")}</p></Modal>
-      <Modal open={progressForm !== null} title={t("i18nPass.actualizacion_de_versiones_anteriores_120")} onClose={() => setProgressForm(null)}>
-        {progressError && <p role="alert">{progressError}</p>}
-        {versionProgress ? <div role="status" className="space-y-2"><p>{versionProgress.state === "FINISHED" ? "Finalizada" : versionProgress.state === "INTERRUPTED" ? "Interrumpida; puedes reintentar." : "En curso o pendiente de verificar si se interrumpió."}</p><p>{t("translationFragments.processed")}{" "}{versionProgress.processed} de {versionProgress.total}. {versionResult(versionProgress)}</p><p>{translateScreen("interface.long50")} {new Date(versionProgress.lastUpdate).toLocaleString("es")}</p><p>{translateScreen("interface.long51")}</p></div> : !progressError && <p role="status">{translateScreen("interface.long52")}</p>}
-      </Modal>
       <Modal open={confirmExit} title={translateScreen("interface.extra35")} onClose={() => setConfirmExit(false)} footer={<><Button variant="secondary" onClick={() => setConfirmExit(false)}>{translateScreen("interface.extra36")}</Button><Button onClick={() => { setConfirmExit(false); setTarget(null); }}>{translateScreen("interface.extra37")}</Button></>}>
         <p>{translateScreen("interface.extra38")}</p>
       </Modal>

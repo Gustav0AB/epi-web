@@ -5,7 +5,7 @@
 1. Se configura una cuenta y etiquetas incluidas; la sincronización trae el catálogo permitido.
 2. El administrador abre el asistente, selecciona sitio, programa, tipo de actividad y tipo de instrumento. La actividad se identifica desde una pregunta cuando está configurada. El formulario puede recibir configuración desde CSV/Excel o prellenarse desde un instrumento compatible. La carga sirve para comparar y configurar preguntas; el archivo no es la fuente permanente del instrumento ni contiene automáticamente los envíos de participantes. Las exportaciones actuales conservan las reglas CQS; un archivo anterior puede no incluirlas.
 3. En aprendizaje se revisan tipos, roles, categoría/subcategoría, estado y puntuación. Se pueden filtrar, buscar y editar varias preguntas; las incompletas requieren corrección. Los pesos se configuran en categorías/subcategorías y los máximos se distribuyen entre preguntas y opciones de escala según reglas del asistente.
-4. En CQS se identifican grupo, tipo/nombre de participante e instructores opcionales. Se asignan preguntas a curso, instructor o desarrollo profesional y, opcionalmente, a un uso en reporte. Para satisfacción general, actividades y recomendación, cada opción se clasifica como favorable, no favorable o excluida; al menos una debe ser favorable. Las matrices se expanden en filas; `{instructor1}`, `{instructor2}` y `{instructor3}` pueden sugerir asignaciones. Hay edición masiva de asignación y uso compatible; los usos únicos no se asignan a varias preguntas.
+4. En CQS se identifican grupo, tipo/nombre de participante e instructores opcionales. Se asignan preguntas a curso, instructor o desarrollo profesional y, opcionalmente, a un uso en reporte. Para satisfacción y actividades, las últimas dos opciones son favorables por defecto; al desactivar escala invertida se toman las primeras dos. En recomendación se selecciona explícitamente la respuesta positiva y las exclusiones correspondientes. Las matrices se expanden en filas; `{instructor1}`, `{instructor2}` y `{instructor3}` pueden sugerir asignaciones. Hay edición masiva de asignación y uso compatible; los usos únicos no se asignan a varias preguntas.
 5. Se guarda un borrador o se activa una versión. La versión activa anterior y las publicaciones no se reescriben al editar el borrador.
 
 ## Entrada y procesamiento
@@ -20,7 +20,7 @@ Las respuestas de aprendizaje se agrupan cuando el contexto permite identificar 
 
 ## Versiones y revisión
 
-Migrar respuestas, actualizar respuestas fuera de cursos y actualizar cursos concretos son operaciones diferentes. La actualización de versión de cursos implementada trabaja con el instrumento principal de aprendizaje; no actualiza automáticamente las respuestas CQS vinculadas. Los cambios se validan contra compatibilidad y revisiones concurrentes. Los cursos/publicaciones protegidos no deben mutarse de manera silenciosa. Consulta `course-editions.service.ts`, `version-reprocess.service.ts` y sus pruebas para las restricciones exactas.
+Migrar respuestas, actualizar respuestas fuera de cursos y actualizar cursos concretos son operaciones diferentes. Desde la pestaña correspondiente del curso, el administrador puede actualizar individualmente la versión del instrumento de aprendizaje o del CQS vinculado. El sistema verifica compatibilidad antes de mover respuestas y conserva las publicaciones. Los cambios se validan contra compatibilidad y revisiones concurrentes. Los cursos/publicaciones protegidos no deben mutarse de manera silenciosa. Consulta `course-editions.service.ts`, `version-reprocess.service.ts` y sus pruebas para las restricciones exactas.
 
 ## CQS: selección, desvinculación y resultados
 
@@ -30,7 +30,7 @@ El curso normal admite un grupo CQS en el flujo manual. Los cursos agrupados man
 
 La desvinculación elimina las membresías seleccionadas y retira el complemento si ya no tiene respuestas; marca las respuestas para que no se reasignen automáticamente. Pueden seleccionarse de nuevo manualmente. Los cursos completados están protegidos. El tablero de calidad presenta los grupos vinculados y contadores de contexto/origen, que deben comprobarse aunque la asociación exista.
 
-La satisfacción general, las actividades y las recomendaciones usan las opciones favorables/excluidas guardadas en la versión CQS. Las definiciones antiguas de satisfacción general sin regla explícita conservan el reconocimiento previo; actividades y recomendación requieren una regla válida. La satisfacción de instructores conserva las reglas reconocidas del sistema. La edición masiva permite aplicar la misma regla a preguntas de actividades con opciones idénticas. Consulta [cálculos](calculos-resultados.md) y [casos particulares](casos-particulares.md).
+La satisfacción general, las actividades y los instructores usan las dos opciones favorables determinadas por el orden y la dirección de la escala. Recomendación usa la respuesta positiva configurada. El diagnóstico del curso muestra preguntas que requieren atención; las correcciones pueden aplicarse al curso o a todos los cursos de esa versión, según permisos, y no cambian las respuestas originales ni publicaciones anteriores. Consulta [cálculos](calculos-resultados.md) y [casos particulares](casos-particulares.md).
 
 ## Actualización y fallas de importación
 

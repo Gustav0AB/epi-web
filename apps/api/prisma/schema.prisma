@@ -150,6 +150,7 @@ model Category {
 }
 
 model Instructor {
+  aliases InstructorAlias[]
   id String @id @default(uuid())
   organizationId String
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -162,6 +163,19 @@ model Instructor {
   cqsIdentities CqsInstructorIdentity[]
   @@unique([organizationId, nameKey])
   @@map("instructors")
+}
+// Previous names remain searchable and resolve to the chosen instructor.
+model InstructorAlias {
+  id String @id @default(uuid())
+  organizationId String
+  nameKey String
+  instructorId String
+  originalInstructorId String
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([organizationId, nameKey])
+  @@index([instructorId])
+  @@map("instructor_aliases")
 }
 model InstructorSite {
   instructorId String

@@ -20,6 +20,7 @@ node node_modules/prisma/build/index.js migrate diff --from-url "$DATABASE_URL" 
 npm run test:setup-integration -w apps/api
 npm run test:categories-integration -w apps/api
 npm run test:courses-integration -w apps/api
+node --import tsx scripts/test-cqs-version-instructor-case.mjs
 npm run test:results-integration -w apps/api
 npm run test:publications-integration -w apps/api
 

@@ -1,6 +1,6 @@
 import { dashboardInstructorRanking } from "../instructors/instructors.routes.js";
 import { groupMigratedCqsInstructors } from "./cqs-auto-instructors.js";
-import { CqsMappingSchema } from "@epi/shared";
+import { CqsMappingSchema, cqsMappingIssues } from "@epi/shared";
 import { JotformPayloadSchema } from "./surveys.schema.js";
 import { expandMatrixAnswers } from "./matrix-answers.js";
 import { inspectCourseVersion } from "./course-version-compatibility.js";
@@ -976,4 +976,70 @@ export async function updateCourseVersion(courseId: string, input: unknown, user
     return { updated: true, revision: data.expectedRevision + 1, responses: rows.length };
   }, { isolationLevel: "Serializable", timeout: 60000 }); }
   catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2034", "P2002"].includes(error.code)) throw fail("Hubo un cambio simultáneo; vuelve a comparar el curso", 409); throw error; }
+}
+
+/** Versions offered from a single course; only the most recent version is offered. */
+export async function courseLatestVersions(courseId: string, kindInput: unknown, userId: string) {
+ const kind = z.enum(["LEARNING", "CQS"]).parse(kindInput);
+ const {actor,scope}=await access(userId);
+ if (actor.role !== "SYSTEM_ADMIN") throw fail("Solo el administrador del sistema puede actualizar versiones",403);
+ const course = await readCourse(courseId, scope);
+ const ids = kind === "LEARNING" ? [course.primaryDefinitionId] : [...await relations(course)];
+ const sources = await prisma.surveyDefinition.findMany({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { id: { in: ids }, siteId: course.siteId, instrumentKind: kind }] }, orderBy: { instrumentName: "asc" } });
+ const items = await Promise.all(sources.map(async source => {
+  const latest = await prisma.surveyDefinition.findFirst({ where: { AND: [scopeToDefinitionWhere(scope) ?? {}, { jotformFormId: source.jotformFormId, siteId: source.siteId, instrumentKind: kind, configurationVersion: 4 }] }, select: { id: true, version: true }, orderBy: { version: "desc" } });
+  return { sourceId: source.id, title: source.instrumentName || "Instrumento", formId: source.jotformFormId, currentVersion: source.version, latestId: latest?.id ?? source.id, latestVersion: latest?.version ?? source.version };
+ }));
+ return { revision: course.revision, status: course.status, instruments: items };
+}
+
+/** Update one CQS instrument linked to a course while retaining raw submissions and membership. */
+export async function updateCourseCqsVersion(courseId: string, input: unknown, userId: string) {
+ const data=z.object({ sourceDefinitionId:z.string().uuid(), targetDefinitionId:z.string().uuid(), expectedRevision:z.number().int().nonnegative() }).strict().parse(input);
+ const {actor,scope}=await access(userId);
+ if(actor.role !== "SYSTEM_ADMIN") throw fail("Solo el administrador del sistema puede actualizar versiones",403);
+ try { return await prisma.$transaction(async tx => {
+  const course=await readCourse(courseId,scope,tx);const allowed=await relations(course,tx);
+  if(!allowed.has(data.sourceDefinitionId)) throw fail("El CQS ya no está vinculado al curso",409);
+  const include={questions:{include:{weight:{select:{factor:true}}},orderBy:{id:"asc" as const}}};
+  const source=await tx.surveyDefinition.findFirst({where:{AND:[scopeToDefinitionWhere(scope) ?? {},{id:data.sourceDefinitionId,siteId:course.siteId,instrumentKind:"CQS"}]},include});
+  if(!source)throw fail("El instrumento CQS no está disponible",404);
+  const target=await tx.surveyDefinition.findFirst({where:{AND:[scopeToDefinitionWhere(scope) ?? {},{id:data.targetDefinitionId,jotformFormId:source.jotformFormId,siteId:course.siteId,instrumentKind:"CQS",configurationVersion:4,version:{gt:source.version}}]},include});
+  const latest=await tx.surveyDefinition.findFirst({where:{jotformFormId:source.jotformFormId,siteId:course.siteId,instrumentKind:"CQS",configurationVersion:4},orderBy:{version:"desc"},select:{id:true}});
+  if(!target || latest?.id!==target.id) throw fail("La versión de destino cambió; vuelve a consultar",409);
+  const oldMapping=CqsMappingSchema.safeParse(source.cqsMapping),newMapping=CqsMappingSchema.safeParse(target.cqsMapping);
+  if(!oldMapping.success || !newMapping.success || cqsMappingIssues(newMapping.data,target.questions.map(q=>q.externalId)).length) throw fail("Revisa los identificadores y asignaciones de la nueva versión CQS",409);
+  if(oldMapping.data.groupQuestion!==newMapping.data.groupQuestion || (oldMapping.data.activityQuestion ?? "") !== (newMapping.data.activityQuestion ?? "")) throw fail("Cambió el identificador de grupo o actividad; revisa la asociación antes de actualizar",409);
+  if(source.programName!==target.programName) throw fail("Cambió el programa del instrumento; revisa la asociación",409);
+  const targetQuestions=new Map(target.questions.map(question=>[question.externalId,question]));
+  for(const question of source.questions){const next=targetQuestions.get(question.externalId);if(!next)throw fail(`La pregunta «${question.text}» no existe en la nueva versión`,409);const oldMatrix=(question.sourceContext as {matrix?:unknown}|null)?.matrix ?? null;const newMatrix=(next.sourceContext as {matrix?:unknown}|null)?.matrix ?? null;if(question.type!==next.type || JSON.stringify(question.options)!==JSON.stringify(next.options) || JSON.stringify(oldMatrix)!==JSON.stringify(newMatrix))throw fail(`Cambió el tipo, las opciones o la matriz de «${question.text}»; revisa la versión`,409);}
+  const rows=await tx.submission.findMany({where:{surveyDefinitionId:source.id,courseMembership:{application:{courseId}}},include:responseInclude,orderBy:{id:"asc"}});
+  if(!rows.length)throw fail("El CQS no tiene respuestas vinculadas en este curso",409);
+  if(course.status === "COMPLETED" && !(await tx.courseEditionPublication.count({where:{courseId}})))throw fail("El curso está completado pero no tiene una publicación conservada",409);
+  if(await tx.coursePublication.count({where:{surveyDefinitionIds:{has:source.id}}}))throw fail("Existe una publicación histórica anterior que requiere revisión",409);
+  if(rows.some(row=>responseDto(course,row,allowed).issues.some(issue=>issue!=="Respuesta excluida")))throw fail("Hay respuestas con contexto pendiente de revisión",409);
+  for(const row of rows){const parsed=JotformPayloadSchema.safeParse(row.rawJsonData);if(!parsed.success || parsed.data.unresolvedAnswers?.length)throw fail("Hay respuestas originales que requieren revisión",409);if(expandMatrixAnswers(parsed.data.answers,target.questions,parsed.data.sourceAnswers).warnings.length)throw fail("Hay respuestas de matriz que requieren revisión",409);}
+  const corrections=await tx.cqsResultCorrection.findMany({where:{definitionId:source.id,scopeKey:{in:["*",courseId]}},orderBy:[{updatedAt:"asc"},{scopeKey:"asc"}]});
+  const existing=await tx.cqsResultCorrection.findMany({where:{definitionId:target.id,scopeKey:{in:["*",courseId]},questionId:{in:corrections.map(item=>item.questionId)}}});
+  if(existing.length)throw fail("La versión nueva ya tiene correcciones para estas preguntas; revisa las reglas antes de actualizar",409);
+  const grouped=new Map<string,{ inverse:boolean|null; favorableOptions:Prisma.JsonValue; mappings:Record<string,string> }>();
+  for(const correction of corrections){const question=targetQuestions.get(correction.questionId);if(!question)throw fail("Una corrección existente no tiene pregunta en la versión nueva",409);const entry=grouped.get(correction.questionId) ?? {inverse:null,favorableOptions:null,mappings:{}};if(correction.inverse!==null)entry.inverse=correction.inverse;if(Array.isArray(correction.favorableOptions))entry.favorableOptions=correction.favorableOptions; if(correction.responseMappings && typeof correction.responseMappings==="object" && !Array.isArray(correction.responseMappings))for(const [from,to] of Object.entries(correction.responseMappings)){if(typeof to!=="string" || !question.options.includes(to))throw fail("Una corrección existente no coincide con las opciones de la versión nueva",409);entry.mappings[from]=to;}if(Array.isArray(entry.favorableOptions) && entry.favorableOptions.some(value=>typeof value!=="string" || !question.options.includes(value)))throw fail("Una respuesta favorable existente no coincide con la versión nueva",409);grouped.set(correction.questionId,entry);}
+  for(const [questionId,entry] of grouped){const targetRule=newMapping.data.reportUses?.find(item=>item.questionId===questionId);if(!targetRule)throw fail("Una corrección existente no tiene un uso configurado en la versión nueva",409);if(entry.inverse!==null && targetRule.inverse!==undefined && entry.inverse!==targetRule.inverse)throw fail("La dirección de una escala cambió y tiene una corrección existente; revisa ambas reglas",409);if(Array.isArray(entry.favorableOptions) && targetRule.favorableOptions!==undefined && JSON.stringify([...entry.favorableOptions].sort())!==JSON.stringify([...targetRule.favorableOptions].sort()))throw fail("La recomendación cambió y tiene una corrección existente; revisa ambas reglas",409);}
+  await tx.$queryRaw`SELECT "id" FROM "survey_definitions" WHERE "id" = ${course.primaryDefinitionId} FOR UPDATE`;
+  if(!(await tx.courseEdition.updateMany({where:{id:courseId,revision:data.expectedRevision,...courseWhere(scope)},data:{revision:{increment:1},...(course.status==="COMPLETED"?{status:"REVIEWED"}:{})}})).count)throw fail("El curso cambió; vuelve a consultar",409);
+  await tx.courseComplement.upsert({where:{courseId_definitionId:{courseId,definitionId:target.id}},create:{courseId,definitionId:target.id,createdBy:actor.id},update:{}});
+  for(const [questionId,entry] of grouped)await tx.cqsResultCorrection.create({data:{definitionId:target.id,scopeKey:courseId,questionId,responseMappings:entry.mappings as Prisma.InputJsonValue,...(entry.inverse!==null?{inverse:entry.inverse}:{}),...(entry.favorableOptions!==null?{favorableOptions:entry.favorableOptions as Prisma.InputJsonValue}:{}),updatedBy:actor.id}});
+  const previousApplications=new Set<string>();
+  for(const row of rows){const parsed=JotformPayloadSchema.parse(row.rawJsonData);const expanded=expandMatrixAnswers(parsed.answers,target.questions,parsed.sourceAnswers);const app=row.courseMembership!.application;const contextKey=createHash("sha256").update(JSON.stringify([target.id,app.date,app.moment])).digest("hex");const nextApp=await tx.courseApplication.upsert({where:{courseId_contextKey:{courseId,contextKey}},create:{courseId,contextKey,definitionId:target.id,date:app.date,moment:app.moment},update:{}});if(nextApp.definitionId!==target.id || nextApp.date!==app.date || nextApp.moment!==app.moment)throw fail("La aplicación de destino no coincide",409);
+   if(!(await tx.submission.updateMany({where:{id:row.id,contextRevision:row.contextRevision,surveyDefinitionId:source.id},data:{surveyDefinitionId:target.id,contextRevision:{increment:1},responseFingerprint:responseFingerprint(target.id,expanded.answers),status:"PENDIENTE_CONFIGURACION",processedAt:null,processingError:"Envío guardado. Los resultados se calculan desde la edición en Cursos."}})).count)throw fail("Una respuesta cambió; vuelve a consultar",409);
+   await tx.answer.deleteMany({where:{submissionId:row.id}});await tx.aggregatedResult.deleteMany({where:{submissionId:row.id}});
+   const answers=expanded.answers.flatMap(answer=>{const question=targetQuestions.get(answer.questionId);return question?[{submissionId:row.id,questionId:question.id,value:answer.value===null?"":typeof answer.value==="object"?JSON.stringify(answer.value):String(answer.value),rawValue:answer.value===null?Prisma.JsonNull:answer.value}]:[]});if(answers.length)await tx.answer.createMany({data:answers});
+   previousApplications.add(app.id);await tx.courseMembership.update({where:{submissionId:row.id},data:{applicationId:nextApp.id,contextRevision:row.contextRevision+1,createdBy:actor.id}});
+  }
+  await tx.courseApplication.deleteMany({where:{id:{in:[...previousApplications]},memberships:{none:{}}}});
+  if(!(await tx.submission.count({where:{surveyDefinitionId:source.id,courseMembership:{application:{courseId}}}})))await tx.courseComplement.deleteMany({where:{courseId,definitionId:source.id}});
+  for(const row of rows)await groupMigratedCqsInstructors(tx,row.jotformSubmissionId);
+  await audit(tx,actor,"COURSE_CQS_VERSION_UPDATE",courseId,{sourceDefinitionId:source.id,sourceVersion:source.version,targetDefinitionId:target.id,targetVersion:target.version,responses:rows.length,correctionsCopied:grouped.size,reopenedPublished:course.status==="COMPLETED"});
+  return {updated:true,revision:data.expectedRevision+1,responses:rows.length};
+ },{isolationLevel:"Serializable",timeout:60000});}catch(error){if(error instanceof Prisma.PrismaClientKnownRequestError && ["P2034","P2002"].includes(error.code))throw fail("Hubo un cambio simultáneo; vuelve a consultar el curso",409);throw error;}
 }
