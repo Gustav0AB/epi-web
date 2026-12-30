@@ -16,6 +16,7 @@ import type { Column } from "@epi/ui";
 import type { ReportBlock, ReportData, ReportTemplate } from "../templates/types";
 import { ChartBlockView, ChartExportButtons } from "./ChartBlockView";
 import { formatValue } from "../lib/format";
+import { reportCategoryLabel, reportSubcategoryLabel, useReportTranslations } from "../lib/category-translations";
 import { useI18n } from "../../../lib/i18n";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -124,7 +125,10 @@ export function orderedImpactCategories(rows: Record<string, unknown>[]) {
 
 function CourseImpactReportView({ template, data, mode, noDataText, editContent, editImage }: ReportRendererProps & { noDataText: string }) {
   const { t: sgeTranslate } = useSgeStaticI18n();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const translations = useReportTranslations(data.texts.siteId);
+  const categoryLabel = (value: unknown) => reportCategoryLabel(translations, String(value ?? ""), lang);
+  const subcategoryLabel = (value: unknown, category?: unknown) => reportSubcategoryLabel(translations, String(value ?? ""), lang, typeof category === "string" ? category : undefined);
   const siteName = (data.texts.siteName ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
   const artwork: Record<string, { header: string; recommendation: string }> = {
     mexico: { header: mexicoHeader, recommendation: mexicoRecommendation },
@@ -136,7 +140,8 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
   };
   const siteArtwork = artwork[siteName];
   const title = template.title.replace(/\s*[-–—]\s*Course Impacts?(?:\s*[-–—]\s*(?:Borrador|Draft))?\s*$/i, "");
-  const subtitle = template.subtitle ?? "";
+  const subtitleRaw = template.subtitle ?? "";
+  const subtitle = /^(open to the public|abierto al público)$/i.test(subtitleRaw) ? t("translationReview.openPublic") : subtitleRaw;
   const activity = template.blocks.find((block) => block.id === "course-activity-satisfaction");
   const categoryChart = template.blocks.find((block) => block.id === "environmental-literacy");
   const spotlightChart = template.blocks.find((block) => block.id === "spotlight-chart");
@@ -144,8 +149,8 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
   const coursePhoto = data.texts.coursePhotoUrl;
   const categoryRows = data.series.categoryComparison ?? [];
   const orderedCategories = orderedImpactCategories(categoryRows);
-  const spotlightRows = data.series.spotlightRows ?? [];
-  const courseImpactRows = data.series.courseImpactRows ?? spotlightRows;
+  const spotlightRows = (data.series.spotlightRows ?? []).map(row => ({ ...row, name: subcategoryLabel(row.name, row.category) }));
+  const courseImpactRows = (data.series.courseImpactRows ?? data.series.spotlightRows ?? []).map(row => ({ ...row, name: subcategoryLabel(row.name, row.category) }));
   const satisfaction = data.kpis.overallSatisfaction;
   const recommendation = data.kpis.recommendation;
   const improvementRaw = data.kpis.overallImprovement;
@@ -184,7 +189,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
         </div>
 
         <div className="order-3 min-w-0 sm:order-none">
-          {activity?.type === "chart" && <ChartBlockView block={{ ...activity, title: t("report.impact.activitySatisfaction") }} headingClassName="text-xl" data={data.series[activity.dataKey] ?? []} barColors={ACTIVITY_COLORS} showExport={mode !== "document"} />}<p className="mt-3 text-center text-sm text-gray-700">{t("report.impact.activityExplanation")}</p>
+          {activity?.type === "chart" && <ChartBlockView block={{ ...activity, title: t("report.impact.activitySatisfaction"), series: activity.series.map(series => ({ ...series, label: t("report.impact.favorableLegend") })) }} headingClassName="text-xl" data={data.series[activity.dataKey] ?? []} barColors={ACTIVITY_COLORS} showExport={mode !== "document"} />}<p className="mt-3 text-center text-sm text-gray-700">{t("report.impact.activityExplanation")}</p>
         </div>
 
         <div className="relative order-2 min-w-0 sm:order-none sm:pr-5"><span aria-hidden="true" className="absolute right-0 top-0 z-0 hidden h-full w-px sm:block" style={{ backgroundColor: brandColors.orange }} />
@@ -216,7 +221,7 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             ))}
           </div><div className="flex flex-col items-center justify-center text-center"><div className="text-4xl font-semibold text-primary sm:text-5xl">{indicator(improvement)}</div><div className="mt-1 text-xs font-bold uppercase text-primary">{data.texts.overallChangeLabel === "Cambio general (categorías comparables)" ? t("report.impact.comparableImprovement") : t("report.impact.overallImprovement")}</div></div></div>
           <div className="mt-5 border-b border-gray-300 pb-4">
-            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions} margin={{ left: 8, right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend itemSorter={null} />{orderedCategories.map(({ row, index }) => <Bar key={`${String(row.name)}-${index}`} dataKey={`category${index}`} name={String(row.name)} stackId="categories" fill={impactCategoryColor(String(row.name), index)} isAnimationActive={mode !== "document"} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={{ ...categoryChart, title: t("report.impact.categoryChart") }} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode !== "document"} />)}
+            {categoryChart?.type === "chart" && (data.series.categoryContributions?.some(row => Object.entries(row).some(([key, value]) => key !== "name" && typeof value === "number")) ? <ResponsiveContainer width="100%" height={180}><BarChart layout="vertical" data={data.series.categoryContributions.map(row => ({ ...row, name: row.name === "Pre-Course" ? t("report.impact.preCourse") : row.name === "Post-Course" ? t("report.impact.postCourse") : row.name }))} margin={{ left: 8, right: 20 }}><CartesianGrid horizontal={false} stroke="#eceae4" /><XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={95} /><Tooltip /><Legend itemSorter={null} />{orderedCategories.map(({ row, index }) => <Bar key={`${String(row.name)}-${index}`} dataKey={`category${index}`} name={categoryLabel(row.name)} stackId="categories" fill={impactCategoryColor(String(row.name), index)} isAnimationActive={mode !== "document"} />)}</BarChart></ResponsiveContainer> : <ChartBlockView block={{ ...categoryChart, title: t("report.impact.categoryChart") }} data={data.series[categoryChart.dataKey] ?? categoryRows} showExport={mode !== "document"} />)}
           </div>
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
             <div>
@@ -227,12 +232,12 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
               {image("coursePhotoUrl", t("report.impact.coursePhoto"), coursePhoto, "aspect-[4/3] w-full")}
               <EditableReportText label={t("report.impact.caption")} value={data.texts.coursePhotoCaption ?? ""} onChange={editContent ? value => editContent("coursePhotoCaption", value) : undefined} className="mt-2 text-sm" singleLine preview={value => value ? <p className="mt-2 text-sm">{value}</p> : null} />
               {topKnowledge && <><h3 className="mt-2 text-center text-xl font-bold">{t("report.impact.mostImproved")}</h3>
-              <div className="mt-2 flex justify-between border border-primary px-3 py-2 text-sm"><span>{String(topKnowledge.name ?? "—")}</span><span>+{formatValue(Number(topKnowledge.change), "percent")}</span></div></>}
+              <div className="mt-2 flex justify-between border border-primary px-3 py-2 text-sm"><span>{subcategoryLabel(topKnowledge.name ?? "—", topKnowledge.category)}</span><span>+{formatValue(Number(topKnowledge.change), "percent")}</span></div></>}
             </div>
           </div>
           <div className="mt-6 grid gap-6 border-t border-dashed border-secondary pt-5 lg:grid-cols-2">
-            <div>{spotlightChart?.type === "chart" && <ChartBlockView block={{ ...spotlightChart, title: t("report.impact.scientificChart") }} data={data.series[spotlightChart.dataKey] ?? []} showExport={mode !== "document"} />}</div>
-            {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-xl font-bold">{t("report.impact.spotlight")}</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">{t("report.impact.science")}{data.texts.scientificTopOne && <> {t("report.impact.scienceImproved")} <strong className="text-primary">{data.texts.scientificTopOne}</strong>{data.texts.scientificTopTwo && <> {t("report.impact.and")} <strong className="text-primary">{data.texts.scientificTopTwo}</strong></>}.</>}</p></div> : <div><EditableReportText label={sgeTranslate("languageAudit.314")} value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || "Impact Spotlight"}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
+            <div>{spotlightChart?.type === "chart" && <ChartBlockView block={{ ...spotlightChart, title: t("report.impact.scientificChart"), series: spotlightChart.series.map(series => ({ ...series, label: series.key === "pre" ? t("report.impact.preCourse") : series.key === "post" ? t("report.impact.postCourse") : series.label })) }} data={spotlightRows} showExport={mode !== "document"} />}</div>
+            {data.texts.scientificTopOne !== undefined ? <div><h2 className="text-center text-xl font-bold">{t("report.impact.spotlight")}</h2><p className="mt-3 text-sm leading-relaxed text-gray-700">{t("report.impact.science")}{data.texts.scientificTopOne && <> {t("report.impact.scienceImproved")} <strong className="text-primary">{subcategoryLabel(data.texts.scientificTopOne)}</strong>{data.texts.scientificTopTwo && <> {t("report.impact.and")} <strong className="text-primary">{subcategoryLabel(data.texts.scientificTopTwo)}</strong></>}.</>}</p></div> : <div><EditableReportText label={sgeTranslate("languageAudit.314")} value={data.texts.spotlightText ?? ""} onChange={editContent ? value => editContent("spotlightText", value) : undefined} className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700" preview={value => <><h2 className="text-center text-lg font-bold">{value.split("\n")[0] || t("report.impact.spotlight")}</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{value.split("\n").slice(1).join("\n") || noDataText}</p></>} /></div>}
           </div>
           <div className="mt-6 flex justify-end"><div className="flex flex-col items-center gap-1" aria-label="Ecology Project International"><img src={epiLogo} alt="" className="h-12 w-auto" /><img src={epiLogoText} alt="Ecology Project International" className="h-auto w-24" /></div></div>
         </div>
@@ -267,8 +272,8 @@ function ExportableRadar({ data, showExport }: { data: Record<string, unknown>[]
             <PolarGrid />
             <PolarAngleAxis dataKey="name" tick={{ fontSize: 9 }} />
             <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8 }} />
-            <Radar name="Pre %" dataKey="pre" stroke={brandColors.orange} fill={brandColors.orange} fillOpacity={0.12} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
-            <Radar name="Post %" dataKey="post" stroke={brandColors.blue} fill={brandColors.blue} fillOpacity={0.12} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
+            <Radar name={`${t("report.impact.preCourse")} %`} dataKey="pre" stroke={brandColors.orange} fill={brandColors.orange} fillOpacity={0.12} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
+            <Radar name={`${t("report.impact.postCourse")} %`} dataKey="post" stroke={brandColors.blue} fill={brandColors.blue} fillOpacity={0.12} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
             <Legend />
             <Tooltip />
           </RadarChart>

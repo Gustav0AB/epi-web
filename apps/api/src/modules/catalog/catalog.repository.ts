@@ -6,7 +6,7 @@ async function auditCatalog(tx: Prisma.TransactionClient, actor: JwtPayload, act
   await tx.auditLog.create({ data: { actorId: actor.sub, actorUsername: actor.username, actorRole: actor.role, actorOrganizationId: actor.organizationId, action, targetType, targetId, metadata: { previous, current } as Prisma.InputJsonValue } });
 }
 const siteFields = (site: { name: string; organizationId: string | null; programs: string[]; activityTypes: string[]; activities: string[]; isActive: boolean }) => ({ name: site.name, organizationId: site.organizationId, programs: site.programs, activityTypes: site.activityTypes, activities: site.activities, isActive: site.isActive });
-const categoryFields = (category: { name: string; subcategory: string | null; organizationId: string; isActive: boolean }) => ({ name: category.name, subcategory: category.subcategory, organizationId: category.organizationId, isActive: category.isActive });
+const categoryFields = (category: { name: string; subcategory: string | null; nameEs?: string | null; nameEn?: string | null; subcategoryEs?: string | null; subcategoryEn?: string | null; organizationId: string; isActive: boolean }) => ({ name: category.name, subcategory: category.subcategory, nameEs: category.nameEs ?? null, nameEn: category.nameEn ?? null, subcategoryEs: category.subcategoryEs ?? null, subcategoryEn: category.subcategoryEn ?? null, organizationId: category.organizationId, isActive: category.isActive });
 import { UpdateSiteSchema, type UpdateOrganizationDto, type UpdateSiteDto, type CreateCategoryDto, type UpdateCategoryDto } from "@epi/shared";
 
 export const catalogRepository = {
@@ -117,7 +117,11 @@ export const catalogRepository = {
 
   async createCategory(dto: CreateCategoryDto & { organizationId: string }, actor: JwtPayload) {
     return prisma.$transaction(async tx => {
-      const category = await tx.category.create({ data: { name: dto.name, subcategory: dto.subcategory ?? null, organizationId: dto.organizationId } });
+      const existing = await tx.category.findFirst({ where: { organizationId: dto.organizationId, name: dto.name }, select: { nameEs: true, nameEn: true } });
+      const nameEs = dto.nameEs === undefined ? existing?.nameEs ?? null : dto.nameEs || null;
+      const nameEn = dto.nameEn === undefined ? existing?.nameEn ?? null : dto.nameEn || null;
+      if (dto.nameEs !== undefined || dto.nameEn !== undefined) await tx.category.updateMany({ where: { organizationId: dto.organizationId, name: dto.name }, data: { ...(dto.nameEs !== undefined ? { nameEs } : {}), ...(dto.nameEn !== undefined ? { nameEn } : {}) } });
+      const category = await tx.category.create({ data: { name: dto.name, subcategory: dto.subcategory ?? null, nameEs, nameEn, subcategoryEs: dto.subcategoryEs || null, subcategoryEn: dto.subcategoryEn || null, organizationId: dto.organizationId } });
       await auditCatalog(tx, actor, "CATEGORY_CREATE", "Category", category.id, null, categoryFields(category));
       return category;
     });
@@ -138,9 +142,14 @@ export const catalogRepository = {
       const category = await tx.category.update({ where: { id }, data: {
         ...(dto.name !== undefined && { name: dto.name }),
         ...(dto.subcategory !== undefined && { subcategory: dto.subcategory }),
+        ...(dto.nameEs !== undefined && { nameEs: dto.nameEs || null }),
+        ...(dto.nameEn !== undefined && { nameEn: dto.nameEn || null }),
+        ...(dto.subcategoryEs !== undefined && { subcategoryEs: dto.subcategoryEs || null }),
+        ...(dto.subcategoryEn !== undefined && { subcategoryEn: dto.subcategoryEn || null }),
         ...(dto.organizationId !== undefined && { organizationId: dto.organizationId }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
       } });
+      if (dto.nameEs !== undefined || dto.nameEn !== undefined) await tx.category.updateMany({ where: { organizationId: category.organizationId, name: category.name, id: { not: id } }, data: { ...(dto.nameEs !== undefined ? { nameEs: dto.nameEs || null } : {}), ...(dto.nameEn !== undefined ? { nameEn: dto.nameEn || null } : {}) } });
       await auditCatalog(tx, actor, "CATEGORY_UPDATE", "Category", id, categoryFields(previous), categoryFields(category));
       return category;
     });

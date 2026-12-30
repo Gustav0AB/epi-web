@@ -189,7 +189,10 @@ catalogRouter.get(
     const allowed = await allowedSiteIds({ ...user, role: user.role.toLowerCase() });
     const siteId = typeof req.query.siteId === "string" ? req.query.siteId : undefined;
     if (siteId && allowed !== undefined && !allowed.includes(siteId)) { res.status(403).json(apiError("FORBIDDEN", "Sitio no autorizado")); return; }
-    const categories = await prisma.category.findMany({ where, orderBy: [{ name: "asc" }, { subcategory: "asc" }] });
+    const site = siteId ? await prisma.site.findUnique({ where: { id: siteId }, select: { organizationId: true } }) : null;
+    if (siteId && (!site?.organizationId || (req.user!.role !== "system_admin" && site.organizationId !== req.user!.organizationId))) { res.status(403).json(apiError("FORBIDDEN", "Sitio no autorizado")); return; }
+    const scopedWhere = site?.organizationId ? { organizationId: site.organizationId } : where;
+    const categories = await prisma.category.findMany({ where: scopedWhere, orderBy: [{ name: "asc" }, { subcategory: "asc" }] });
     res.json(apiSuccess(categories));
   })
 );

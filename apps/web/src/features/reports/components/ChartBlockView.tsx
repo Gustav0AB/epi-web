@@ -85,6 +85,7 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
     return () => observer.disconnect();
   }, [data.length]);
 
+  const seriesLabel = (key: string, label: string) => /^(pre[- ]?course|precurso|antes del curso)$/i.test(label) ? t("report.impact.preCourse") : /^(post[- ]?course|postcurso|después del curso)$/i.test(label) ? t("report.impact.postCourse") : /above average\s*\/\s*excellent/i.test(label) ? t("report.impact.favorableLegend") : label;
   if (!data.length) return <div>{block.title && <h3 className={`${headingClassName} font-bold`}>{block.title}</h3>}<p className="my-3 text-sm text-gray-500">{t("reportRenderer.noData")}</p></div>;
 
   return (
@@ -107,7 +108,7 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
               <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
               <Legend />
               {block.series.map((s) => (
-                <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900}>{barColors?.length ? data.map((_, index) => <Cell key={index} fill={barColors[index % barColors.length] ?? s.color} />) : null}</Bar>
+                <Bar key={s.key} dataKey={s.key} name={seriesLabel(s.key, s.label)} fill={s.color} radius={[4, 4, 0, 0]} isAnimationActive={inView} animationBegin={150} animationDuration={900}>{barColors?.length ? data.map((_, index) => <Cell key={index} fill={barColors[index % barColors.length] ?? s.color} />) : null}</Bar>
               ))}
             </BarChart>
           ) : block.chartType === "line" ? (
@@ -118,7 +119,7 @@ export function ChartBlockView({ block, data, showExport = true, barColors, head
               <Tooltip formatter={value => typeof value === "number" ? formatDisplayNumber(value) : value} />
               <Legend />
               {block.series.map((s) => (
-                <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
+                <Line key={s.key} type="monotone" dataKey={s.key} name={seriesLabel(s.key, s.label)} stroke={s.color} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={inView} animationBegin={150} animationDuration={900} />
               ))}
             </LineChart>
           ) : (

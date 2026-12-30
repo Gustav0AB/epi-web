@@ -124,8 +124,8 @@ describe("E6 course draft and existing templates", () => {
 it("populates the radar and spotlight from the selected instrument and categories", () => {
  const aggregate = (category: string, subcategory: string, pre: number | null, post: number | null, definitionId = "v1") => ({ definitionId, instrument: "Aprendizaje", version: 1, level: "subcategory" as const, category, subcategory, pre, post, change: null, issue: null, preEffectiveWeights: [], postEffectiveWeights: [] });
  const data = buildCourseReportPreview({ ...result, aggregates: [aggregate("Knowledge", "Ecology", 40, 60), aggregate("Scientific Skills", "Ask questions", 70, 80), aggregate("Competencies", "Analyze", null, 75), aggregate("Knowledge", "Other version", 20, 30, "v2"), aggregate("Scientific Skills", "No data", null, null)] }, draft).data;
- expect(data.series.courseImpactRows).toEqual([{name:"Ecology",pre:40,post:60},{name:"Ask questions",pre:70,post:80},{name:"Analyze",pre:null,post:75}]);
- expect(data.series.spotlightRows).toEqual([{name:"Ask questions",pre:70,post:80},{name:"Analyze",pre:null,post:75}]);
+ expect(data.series.courseImpactRows).toEqual([{name:"Ecology",category:"Knowledge",pre:40,post:60},{name:"Ask questions",category:"Scientific Skills",pre:70,post:80},{name:"Analyze",category:"Competencies",pre:null,post:75}]);
+ expect(data.series.spotlightRows).toEqual([{name:"Ask questions",category:"Scientific Skills",pre:70,post:80},{name:"Analyze",category:"Competencies",pre:null,post:75}]);
 });
 
 it("omits categories without both moments from the course report even if the draft includes them", () => {

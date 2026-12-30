@@ -4,6 +4,8 @@ import DownloadIcon from "@mui/icons-material/Download";
 import { Button } from "@epi/ui";
 import type { ReportData, ReportTemplate } from "./templates/types";
 import { ReportRenderer } from "./components/ReportRenderer";
+import { downloadVisualCoursePdf } from "./lib/visual-course-pdf";
+import { loadReportTranslations } from "./lib/category-translations";
 import { ReportPrintHeader } from "./components/ReportPrintHeader";
 import { useI18n, type I18nKey } from "../../lib/i18n";
 
@@ -27,19 +29,20 @@ export function ReportPdfDownload({ template, data, appliedFilters, notice, file
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [capture, setCapture] = useState(false);
+  const [moduleLoadError, setModuleLoadError] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
 
   async function handleDownloadPdf() {
-    setGenerating(true); setError(null);
+    setGenerating(true); setError(null); setModuleLoadError(false);
     try {
       if (template.category === "course-impacts") {
+        await loadReportTranslations(data.texts.siteId).catch(() => []);
         flushSync(() => setCapture(true));
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         if (!captureRef.current) throw new Error(t("documentReport.captureError"));
-        const { downloadVisualCoursePdf } = await import("./lib/visual-course-pdf");
         await downloadVisualCoursePdf(captureRef.current, template.title, filename);
       } else {
-        const { downloadDocumentPdf } = await import("./lib/document-pdf");
+        const { downloadDocumentPdf } = await import("./lib/document-pdf").catch(() => { setModuleLoadError(true); throw new Error(t("documentReport.moduleLoadError")); });
         const localized = localizeCoursePdf(template, data, t);
         await downloadDocumentPdf({
           template: localized.template,
@@ -62,7 +65,7 @@ export function ReportPdfDownload({ template, data, appliedFilters, notice, file
         <DownloadIcon style={{ fontSize: 16 }} className="mr-1.5" />
         {generating ? t("documentReport.generatingPdf") : t("documentReport.downloadPdf")}
       </Button>
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <div role="alert" className="flex flex-wrap items-center gap-2"><p className="text-danger">{error}</p>{moduleLoadError && <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>{t("documentReport.reloadPage")}</Button>}</div>}
       {capture && <div aria-hidden="true" className="pointer-events-none fixed left-[-10000px] top-0 w-[794px] bg-white"><div ref={captureRef}><ReportRenderer template={template} data={data} mode="document" /></div></div>}
     </>
   );

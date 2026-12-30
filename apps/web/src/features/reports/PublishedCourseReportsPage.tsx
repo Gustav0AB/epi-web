@@ -102,7 +102,7 @@ export function PublishedCourseReportsPage() {
         {mode === "document" ? (
           <DocumentReportPage
             template={selected.snapshot.document.template}
-            data={selected.snapshot.document.data}
+            data={{ ...selected.snapshot.document.data, texts: { ...selected.snapshot.document.data.texts, siteId: selected.snapshot.result.siteId } }}
             filename={courseReportFilename(selected.courseDates ?? [], selected.school)}
             appliedFilters={[
               { label: translateScreen("courses.screen34"), value: selected.name },
@@ -113,7 +113,7 @@ export function PublishedCourseReportsPage() {
             notice={`Publicado · Aprendizaje · versión ${selected.version}`}
           />
         ) : (
-          <ReportRenderer template={selected.snapshot.document.template} data={selected.snapshot.document.data} mode="immersive" />
+          <ReportRenderer template={selected.snapshot.document.template} data={{ ...selected.snapshot.document.data, texts: { ...selected.snapshot.document.data.texts, siteId: selected.snapshot.result.siteId } }} mode="immersive" />
         )}
       </>}
     </div>

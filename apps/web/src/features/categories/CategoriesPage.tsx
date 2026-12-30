@@ -1,3 +1,4 @@
+import { clearReportTranslations } from "../reports/lib/category-translations";
 import { WorkspaceTabs } from "../../shared/components/TabNavigation";
 import { onlineRequest } from "../../lib/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -54,6 +55,8 @@ export function CategoriesPage() {
   const [deleting, setDeleting] = useState<CategoryDto | null>(null);
   const [name, setName] = useState("");
   const [newName, setNewName] = useState("");
+  const [nameEs, setNameEs] = useState(""); const [nameEn, setNameEn] = useState("");
+  const [subcategoryEs, setSubcategoryEs] = useState(""); const [subcategoryEn, setSubcategoryEn] = useState("");
   const [subcategoryText, setSubcategoryText] = useState("");
   const [organizationId, setOrganizationId] = useState("");
   const [importOrgId, setImportOrgId] = useState("");
@@ -101,7 +104,7 @@ export function CategoriesPage() {
   function openCreate() {
     setEditing(null);
     setName(NEW_CATEGORY_VALUE);
-    setNewName("");
+    setNewName(""); setNameEs(""); setNameEn(""); setSubcategoryEs(""); setSubcategoryEn("");
     setSubcategoryText("");
     setOrganizationId(isSystemAdmin ? (orgs[0]?.id ?? "") : (currentUser?.organizationId ?? ""));
     setError(null);
@@ -111,7 +114,7 @@ export function CategoriesPage() {
   function openEdit(category: CategoryDto) {
     setEditing(category);
     setName(category.name);
-    setNewName("");
+    setNewName(""); setNameEs(category.nameEs ?? ""); setNameEn(category.nameEn ?? ""); setSubcategoryEs(category.subcategoryEs ?? ""); setSubcategoryEn(category.subcategoryEn ?? "");
     setSubcategoryText(category.subcategory ?? "");
     setOrganizationId(category.organizationId);
     setError(null);
@@ -132,20 +135,20 @@ export function CategoriesPage() {
       if (editing) {
         // Edita una sola fila: una subcategoría (la primera línea, si hay varias).
         const subcategory = subcategoryText.split(/[\n,]/)[0]?.trim() || null;
-        const body: Record<string, unknown> = { name: finalName, subcategory };
+        const body: Record<string, unknown> = { name: finalName, subcategory, nameEs, nameEn, subcategoryEs, subcategoryEn };
         if (isSystemAdmin) body.organizationId = organizationId || undefined;
         await apiClient.patch(`/api/categories/${editing.id}`, body);
       } else {
         // Alta: varias subcategorías (una por línea o separadas por coma) se
         // agregan todas de una — sin subcategoría, se agrega solo el nombre.
         const subcategories = [...new Set(subcategoryText.split(/[\n,]/).map((s) => s.trim()).filter(Boolean))];
-        const body: Record<string, unknown> = { name: finalName };
+        const body: Record<string, unknown> = { name: finalName, nameEs, nameEn, ...(subcategories.length <= 1 ? { subcategoryEs, subcategoryEn } : {}) };
         if (isSystemAdmin) body.organizationId = organizationId || undefined;
         for (const subcategory of subcategories.length ? subcategories : [null]) {
           await apiClient.post("/api/categories", { ...body, subcategory });
         }
       }
-      setModalOpen(false);
+      clearReportTranslations(); setModalOpen(false);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common.genericError"));
@@ -365,7 +368,7 @@ export function CategoriesPage() {
             label={t("scoring.table.category")}
             options={categoryNameOptions}
             value={name}
-            onChange={setName}
+            onChange={value => { setName(value); const prior = categories.find(item => item.organizationId === organizationId && item.name === value && (item.nameEs || item.nameEn)); setNameEs(prior?.nameEs ?? ""); setNameEn(prior?.nameEn ?? ""); }}
           />
           {name === NEW_CATEGORY_VALUE && (
             <TextField
@@ -375,6 +378,7 @@ export function CategoriesPage() {
               placeholder={t("categories.newCategoryPlaceholder")}
             />
           )}
+          <div className="grid gap-3 sm:grid-cols-2"><TextField label={t("categories.nameEs")} value={nameEs} maxLength={100} onChange={event => setNameEs(event.target.value)} /><TextField label={t("categories.nameEn")} value={nameEn} maxLength={100} onChange={event => setNameEn(event.target.value)} /></div>
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-gray-700">{t("scoring.table.subcategory")}</label>
             <textarea
@@ -386,6 +390,8 @@ export function CategoriesPage() {
             />
             {!editing && <p className="text-xs text-gray-500">{t("categories.subcategoriesHint")}</p>}
           </div>
+          {(editing || subcategoryText.split(/[\n,]/).map(value => value.trim()).filter(Boolean).length <= 1) && <div className="grid gap-3 sm:grid-cols-2"><TextField label={t("categories.subcategoryEs")} value={subcategoryEs} maxLength={100} onChange={event => setSubcategoryEs(event.target.value)} /><TextField label={t("categories.subcategoryEn")} value={subcategoryEn} maxLength={100} onChange={event => setSubcategoryEn(event.target.value)} /></div>}
+          <p className="text-xs text-gray-500">{t("categories.translationsHint")}</p>
         </div>
       </Modal>
 

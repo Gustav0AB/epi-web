@@ -60,6 +60,10 @@ export const CATEGORY_CSV_COLUMNS = ["category", "subcategory"] as const;
 export const CreateCategorySchema = z.object({
   name: z.string().trim().min(1).max(100),
   subcategory: z.string().trim().min(1).max(100).nullable().optional(),
+  nameEs: z.string().trim().max(100).nullable().optional(),
+  nameEn: z.string().trim().max(100).nullable().optional(),
+  subcategoryEs: z.string().trim().max(100).nullable().optional(),
+  subcategoryEn: z.string().trim().max(100).nullable().optional(),
   organizationId: z.string().uuid().optional(), // opcional: org_admin usa la suya, system_admin debe indicarla
 });
 export type CreateCategoryDto = z.infer<typeof CreateCategorySchema>;
@@ -67,6 +71,10 @@ export type CreateCategoryDto = z.infer<typeof CreateCategorySchema>;
 export const UpdateCategorySchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   subcategory: z.string().trim().min(1).max(100).nullable().optional(),
+  nameEs: z.string().trim().max(100).nullable().optional(),
+  nameEn: z.string().trim().max(100).nullable().optional(),
+  subcategoryEs: z.string().trim().max(100).nullable().optional(),
+  subcategoryEn: z.string().trim().max(100).nullable().optional(),
   organizationId: z.string().uuid().optional(),
   isActive: z.boolean().optional(),
 });
@@ -76,6 +84,10 @@ export type CategoryDto = {
   id: string;
   name: string;
   subcategory: string | null;
+  nameEs?: string | null;
+  nameEn?: string | null;
+  subcategoryEs?: string | null;
+  subcategoryEn?: string | null;
   isActive: boolean;
   organizationId: string;
   siteIds?: string[];
