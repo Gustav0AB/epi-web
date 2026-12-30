@@ -261,6 +261,9 @@ it("calculates overall improvement from the same categories in both moments", ()
  expect(courseComparableImprovement(selected)).toMatchObject({ pre: 40, post: 60, change: 50, included: ["Learning"] });
  expect(buildCourseReportPreview(both, {templateKey:"course-impacts-general",textContent:{},categories:["Learning"]}).data.kpis.overallImprovement).toBe(50);
  expect(courseComparableImprovement(selectCourseResultCategories(both, ["Other"])).change).toBeCloseTo(25);
+ const decline = { ...source, aggregates: [row("Learning", 60, 30)] };
+ expect(courseComparableImprovement(decline).change).toBe(-50);
+ expect(buildCourseReportPreview(decline, {templateKey:"course-impacts-general",textContent:{}}).data.kpis.overallImprovement).toBe(0);
  const noComparable = { ...source, aggregates: [row("Learning",40,null), row("Other",null,70)] };
  expect(courseComparableImprovement(noComparable).change).toBeNull();
  const zero = { ...source, aggregates: [row("Learning",0,60)] };

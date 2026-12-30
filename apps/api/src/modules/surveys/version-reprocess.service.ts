@@ -17,7 +17,7 @@ export async function versionReprocessProgress(formId: string) {
 }
 
 // A publication does not retain membership history; protect its entire source version.
-export async function reprocessEarlierVersions(formId: string, actorId: string) {
+export async function reprocessEarlierVersions(formId: string, actorId: string, options?: { allowEditionSnapshots?: boolean }) {
   const actor = await prisma.user.findUniqueOrThrow({ where: { id: actorId } });
   if (actor.role !== "SYSTEM_ADMIN") throw Object.assign(new Error("Solo el administrador del sistema puede actualizar respuestas históricas"), { statusCode: 403 });
   const target = await prisma.surveyDefinition.findFirst({ where: { jotformFormId: formId }, orderBy: { version: "desc" }, include: { questions: true } });
@@ -53,7 +53,7 @@ export async function reprocessEarlierVersions(formId: string, actorId: string) 
           await tx.$queryRaw`SELECT "id" FROM "survey_definitions" WHERE "id" = ${current.surveyDefinitionId} FOR UPDATE`;
           const latest = await tx.surveyDefinition.findFirst({ where: { jotformFormId: formId }, orderBy: { version: "desc" }, select: { id: true } });
           if (latest?.id !== target.id) throw new Error("La versión activa cambió durante la actualización");
-          const published = await tx.coursePublication.count({ where: { surveyDefinitionIds: { has: current.surveyDefinitionId } } }) || await tx.courseEditionPublication.count({ where: { surveyDefinitionIds: { has: current.surveyDefinitionId } } });
+          const published = await tx.coursePublication.count({ where: { surveyDefinitionIds: { has: current.surveyDefinitionId } } }) || (!options?.allowEditionSnapshots && await tx.courseEditionPublication.count({ where: { surveyDefinitionIds: { has: current.surveyDefinitionId } } }));
           if (published) return "published" as const;
           const locked = await tx.submission.updateMany({ where: { id: item.id, surveyDefinitionId: current.surveyDefinitionId, courseMembership: null, status: { not: "COMPLETADO" } }, data: { contextRevision: { increment: 1 } } });
           if (!locked.count) {

@@ -514,7 +514,7 @@ export async function publishedReportAggregate(input: unknown, userId: string) {
     program: z.string().max(200).optional(), from: z.string().date(), to: z.string().date(),
   }).strict().refine(value => value.from <= value.to, "Rango de fechas inválido").parse(input);
   const { scope } = await access(userId);
-  const reopened = await prisma.auditLog.findMany({ where: { action: "COURSE_VERSION_UPDATE", targetType: "CourseEdition", metadata: { path: ["reopenedPublished"], equals: true } }, select: { targetId: true } });
+  const reopened = await prisma.auditLog.findMany({ where: { action: { in: ["COURSE_VERSION_UPDATE", "COURSE_CQS_VERSION_UPDATE", "COURSE_FOLLOWUP_VERSION_UPDATE", "COURSE_CONFIRM", "COURSE_BULK_REFRESH"] }, targetType: "CourseEdition", metadata: { path: ["reopenedPublished"], equals: true } }, select: { targetId: true } });
   const rows = await prisma.courseEditionPublication.findMany({
     where: { ...publicationWhere(scope), ...(filters.definitionId ? { surveyDefinitionIds: { has: filters.definitionId } } : {}), course: { AND: [
       ...(scope.siteIds ? [{ siteId: { in: scope.siteIds } }] : []),
@@ -872,7 +872,7 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
     const course = entireDraft ? await tx.courseEdition.update({ where: { id: draftId }, data: { ...dataForCourse, revision: { increment: 1 } } }) : await tx.courseEdition.create({ data: { ...dataForCourse, siteId: definition.siteId, primaryDefinitionId: definitionId, createdBy: actor.id } });
     for (const item of effective) {
       const { row, correction, context, moment } = item;
-      const changed = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.contextRevision }, data: { contextRevision: { increment: 1 }, ...(correction?.activity !== undefined ? { reviewActivity: correction.activity } : {}), ...(correction?.date !== undefined ? { reviewDate: correction.date } : {}), ...(correction?.school !== undefined ? { reviewSchool: correction.school } : {}), ...(correction?.moment !== undefined ? { surveyMoment: correction.moment, reviewMoment: correction.moment } : {}), ...(correction ? { reviewedBy: actor.id, reviewedAt: new Date() } : {}) } });
+      const changed = await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.contextRevision }, data: { contextRevision: { increment: 1 }, ...(correction?.activity !== undefined ? { reviewActivity: correction.activity } : {}), ...(correction?.date !== undefined ? { reviewDate: correction.date } : {}), ...(correction?.school !== undefined ? { reviewSchool: correction.school } : {}), ...(correction?.moment !== undefined ? { surveyMoment: correction.moment, reviewMoment: correction.moment, isPre: correction.moment === "PRE" } : {}), ...(correction ? { reviewedBy: actor.id, reviewedAt: new Date() } : {}) } });
       if (!changed.count) throw fail("Una respuesta cambió; recarga antes de confirmar", 409);
       const date = context.date!;
       const contextKey = createHash("sha256").update(JSON.stringify([definitionId, date, moment])).digest("hex");
@@ -883,6 +883,88 @@ export async function confirmCourseSelection(input: unknown, userId: string) {
     await audit(tx, actor, "COURSE_CONFIRM", course.id, { responseIds: ids, participants: data.participants, manuallyGrouped: data.manuallyGrouped ?? draftIds.size > 1, dates: [...dates], school: data.isOpenPublic ? null : school, isOpenPublic: data.isOpenPublic, corrections: effective.filter(item => item.correction).map(item => ({ id: item.row.id, previous: { activity: item.original.activity, date: item.original.date, school: item.original.school, moment: item.row.surveyMoment }, changes: item.correction! })) });
     return { saved: true, courseId: course.id };
   }, { timeout: 30000 });
+}
+
+/** Merge complete selected courses and additional learning responses into a chosen course. */
+export async function mergeCourseSelection(input: unknown, userId: string) {
+ const data = z.object({ targetCourseId: z.string().uuid(), participants: z.number().int().min(1).max(2147483647), school: z.string().trim().max(200).optional(), courses: z.array(z.object({ id: z.string().uuid(), revision: z.number().int().nonnegative() }).strict()).min(1).max(100).refine(rows => new Set(rows.map(row => row.id)).size === rows.length), responses: z.array(z.object({ id: z.string().uuid(), contextRevision: z.number().int().nonnegative() }).strict()).min(1).max(2000).refine(rows => new Set(rows.map(row => row.id)).size === rows.length), corrections: z.array(z.object({ id: z.string().uuid(), activity: z.string().trim().min(1).max(200).optional(), date: z.string().date().optional(), school: z.string().trim().min(1).max(200).optional(), moment: z.enum(["PRE", "POST"]).optional() }).strict()).max(2000).optional() }).strict().parse(input);
+ const { actor, scope } = await access(userId); const ids = data.courses.map(row => row.id);
+ if (!ids.includes(data.targetCourseId)) throw fail("Selecciona el curso principal entre los cursos elegidos");
+ if (data.corrections && (new Set(data.corrections.map(row => row.id)).size !== data.corrections.length || data.corrections.some(row => !data.responses.some(answer => answer.id === row.id)))) throw fail("Las correcciones no corresponden a las respuestas seleccionadas");
+ return prisma.$transaction(async tx => {
+  await tx.$queryRaw`SELECT "id" FROM "course_editions" WHERE "id" IN (${Prisma.join([...ids].sort())}) ORDER BY "id" FOR UPDATE`;
+  const courses = await tx.courseEdition.findMany({ where: { id: { in: ids }, ...courseWhere(scope) }, include: { primaryDefinition: true, complements: { include: { definition: true } } } });
+  if (courses.length !== ids.length) throw fail("Un curso ya no está disponible en tus sitios autorizados", 404);
+  const target = courses.find(course => course.id === data.targetCourseId)!;
+  if (courses.some(course => course.siteId !== target.siteId || course.primaryDefinitionId !== target.primaryDefinitionId || course.primaryDefinition.instrumentKind !== "LEARNING")) throw fail("Los cursos deben pertenecer al mismo sitio y versión del instrumento de aprendizaje");
+  if (courses.some(course => course.revision !== data.courses.find(value => value.id === course.id)?.revision)) throw fail("Un curso cambió; vuelve a consultar antes de agrupar", 409);
+  if (courses.some(course => !["DRAFT", "REVIEWED", "COMPLETED"].includes(course.status))) throw fail("Uno de los cursos no está disponible para agrupar", 409);
+  const completedIds = courses.filter(course => course.status === "COMPLETED").map(course => course.id);
+  const publishedIds = (await tx.courseEditionPublication.findMany({ where: { courseId: { in: ids } }, select: { courseId: true }, distinct: ["courseId"] })).map(row => row.courseId);
+  for (const courseId of completedIds) if (!publishedIds.includes(courseId)) throw fail("Un curso completado no tiene una publicación conservada", 409);
+  const definitions = [...new Set(courses.flatMap(course => [course.primaryDefinitionId, ...course.complements.map(item => item.definitionId)]))];
+  if (definitions.some(id => scope.excludedSurveyDefinitionIds.includes(id)) || courses.some(course => course.complements.some(item => item.definition.siteId !== target.siteId))) throw fail("No tienes acceso a todos los instrumentos de los cursos seleccionados", 403);
+  if (await tx.coursePublication.count({ where: { surveyDefinitionIds: { hasSome: definitions } } })) throw fail("Hay una publicación histórica que requiere revisión individual", 409);
+  const rows = await tx.submission.findMany({ where: { id: { in: data.responses.map(row => row.id) }, surveyDefinition: scopeToDefinitionWhere(scope) ?? {} }, include: { ...responseInclude, courseMembership: { include: { application: { include: { course: true } } } } } });
+  if (rows.length !== data.responses.length || rows.some(row => row.surveyDefinitionId !== target.primaryDefinitionId)) throw fail("Las respuestas deben usar la misma versión del instrumento de aprendizaje");
+  const linkedLearning = await tx.courseMembership.findMany({ where: { application: { courseId: { in: ids } }, submission: { surveyDefinition: { instrumentKind: "LEARNING" } } }, select: { submissionId: true } });
+  const selected = new Set(data.responses.map(row => row.id)); if (linkedLearning.some(row => !selected.has(row.submissionId))) throw fail("Faltan respuestas de un curso seleccionado; recarga la lista", 409);
+  const corrections = new Map((data.corrections ?? []).map(row => [row.id, row]));
+  const effective = rows.map(row => { const original = responseGroupingContext(row), correction = corrections.get(row.id); return { row, correction, context: { ...original, ...(correction?.activity !== undefined ? { activity: correction.activity } : {}), ...(correction?.school !== undefined ? { school: correction.school } : {}), ...(correction?.date !== undefined ? { date: correction.date } : {}) }, moment: correction?.moment ?? row.surveyMoment }; });
+  if (data.school && !effective.some(item => normalized(item.context.school) === normalized(data.school!))) throw fail("La escuela principal debe pertenecer a las respuestas seleccionadas");
+  const dates = new Set(effective.map(item => item.context.date)), activities = new Set(effective.map(item => normalized(item.context.activity)));
+  if (dates.has(null) || activities.size !== 1 || activities.has("")) throw fail("Selecciona respuestas con fechas válidas y la misma actividad");
+  if (effective.some(item => !["PRE", "POST"].includes(item.moment)) || !effective.some(item => !item.row.reviewExcluded && item.moment === "PRE") || !effective.some(item => !item.row.reviewExcluded && item.moment === "POST")) throw fail("El curso requiere respuestas válidas Pre y Post");
+  for (const item of effective) { const row = item.row, membership = row.courseMembership; const unresolved = (row.rawJsonData as Prisma.JsonObject | null)?.unresolvedAnswers; if (row.contextRevision !== data.responses.find(value => value.id === row.id)?.contextRevision) throw fail("Una respuesta cambió; recarga antes de confirmar", 409); if (membership && !ids.includes(membership.application.courseId)) throw fail("Una respuesta pertenece a un curso que no seleccionaste", 409); if (row.isDuplicate || row.status === "ERROR" || !membership && row.status === "COMPLETADO" || Array.isArray(unresolved) && unresolved.length) throw fail("Revisa errores, duplicados y respuestas de origen antes de agrupar"); }
+  const otherIds = ids.filter(id => id !== target.id);
+  const extra = await tx.submission.findMany({ where: { courseMembership: { application: { courseId: { in: otherIds } } }, NOT: { id: { in: [...selected] } } }, include: { ...responseInclude, courseMembership: { include: { application: { include: { course: true } } } } } });
+  if (extra.some(row => !row.surveyDefinitionId || !definitions.includes(row.surveyDefinitionId) || scope.excludedSurveyDefinitionIds.includes(row.surveyDefinitionId))) throw fail("Un curso contiene respuestas de un instrumento no disponible", 403);
+  const targetCorrections = await tx.cqsResultCorrection.findMany({ where: { scopeKey: target.id } });
+  const copied = new Map(targetCorrections.map(item => [JSON.stringify([item.definitionId, item.questionId]), item]));
+  const sourceCorrections = await tx.cqsResultCorrection.findMany({ where: { scopeKey: { in: otherIds } } });
+  for (const correction of sourceCorrections) { const key = JSON.stringify([correction.definitionId, correction.questionId]), prior = copied.get(key); if (prior && JSON.stringify([prior.inverse, prior.favorableOptions, prior.responseMappings]) !== JSON.stringify([correction.inverse, correction.favorableOptions, correction.responseMappings])) throw fail("Los cursos tienen correcciones CQS diferentes; revisa esa pregunta antes de agrupar", 409); if (!prior) copied.set(key, correction); }
+  const identities = await tx.cqsInstructorIdentity.findMany({ where: { courseId: { in: ids } } });
+  const identityByName = new Map<string, string>(); for (const identity of identities) { const existing = identityByName.get(identity.nameKey); if (existing && existing !== identity.instructorId) throw fail("Los cursos asignan el mismo nombre a instructores diferentes; corrígelo antes de agrupar", 409); identityByName.set(identity.nameKey, identity.instructorId); }
+  for (const course of courses) {
+   for (const complement of course.complements) await tx.courseComplement.upsert({ where: { courseId_definitionId: { courseId: target.id, definitionId: complement.definitionId } }, create: { courseId: target.id, definitionId: complement.definitionId, createdBy: actor.id }, update: {} });
+   if (course.id !== target.id) { const links = await tx.courseInstructor.findMany({ where: { courseId: course.id } }); for (const link of links) await tx.courseInstructor.upsert({ where: { instructorId_courseId: { instructorId: link.instructorId, courseId: target.id } }, create: { instructorId: link.instructorId, courseId: target.id, createdBy: actor.id }, update: {} }); }
+  }
+  for (const identity of identities.filter(item => item.courseId !== target.id)) await tx.cqsInstructorIdentity.upsert({ where: { courseId_nameKey: { courseId: target.id, nameKey: identity.nameKey } }, create: { courseId: target.id, nameKey: identity.nameKey, sourceName: identity.sourceName, instructorId: identity.instructorId, createdBy: actor.id }, update: {} });
+  // Preserve explicit instructor removals when CQS responses move to the main course.
+  const instructorDecisions = await Promise.all([target.id, ...otherIds].map(courseId => tx.auditLog.findMany({ where: { targetType: "Instructor", action: { in: ["CQS_INSTRUCTOR_REMOVE", "CQS_INSTRUCTOR_CONFIRM", "CQS_INSTRUCTOR_AUTO_LINK"] }, metadata: { path: ["courseId"], equals: courseId } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })));
+  const decided = new Set<string>();
+  for (const [index, decisions] of instructorDecisions.entries()) for (const decision of decisions) {
+   const metadata = decision.metadata as Prisma.JsonObject | null; const sourceName = typeof metadata?.sourceName === "string" ? metadata.sourceName : "";
+   if (!decision.targetId || !sourceName) continue;
+   const key = JSON.stringify([decision.targetId, sourceName]);
+   if (index === 0) { decided.add(key); continue; }
+   if (decided.has(key)) continue;
+   decided.add(key);
+   if (decision.action === "CQS_INSTRUCTOR_REMOVE") await tx.auditLog.create({ data: { actorId: actor.id, actorUsername: actor.username, actorRole: actor.role, actorOrganizationId: actor.organizationId, action: "CQS_INSTRUCTOR_REMOVE", targetType: "Instructor", targetId: decision.targetId, metadata: { courseId: target.id, sourceName, mergedFromCourseId: otherIds[index - 1]! } } });
+  }
+  for (const correction of copied.values()) if (correction.scopeKey !== target.id) await tx.cqsResultCorrection.create({ data: { definitionId: correction.definitionId, scopeKey: target.id, questionId: correction.questionId, inverse: correction.inverse, ...(correction.favorableOptions === null ? {} : { favorableOptions: correction.favorableOptions as Prisma.InputJsonValue }), responseMappings: correction.responseMappings === null ? Prisma.JsonNull : correction.responseMappings as Prisma.InputJsonValue, updatedBy: actor.id } });
+  const previousApplications = new Set<string>();
+  for (const item of effective) {
+   const { row, correction, context, moment } = item;
+   const nextRevision = row.contextRevision + 1;
+   if (!(await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.contextRevision }, data: { contextRevision: { increment: 1 }, ...(correction?.activity !== undefined ? { reviewActivity: correction.activity } : {}), ...(correction?.date !== undefined ? { reviewDate: correction.date } : {}), ...(correction?.school !== undefined ? { reviewSchool: correction.school } : {}), ...(correction?.moment !== undefined ? { surveyMoment: correction.moment, reviewMoment: correction.moment } : {}), ...(correction ? { reviewedBy: actor.id, reviewedAt: new Date() } : {}) } })).count) throw fail("Una respuesta cambió; vuelve a consultar", 409);
+   const date = context.date!; const contextKey = createHash("sha256").update(JSON.stringify([target.primaryDefinitionId, date, moment])).digest("hex");
+   const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: target.id, contextKey } }, create: { courseId: target.id, contextKey, definitionId: target.primaryDefinitionId, date, moment }, update: {} });
+   if (row.courseMembership) previousApplications.add(row.courseMembership.application.id);
+   await tx.courseMembership.upsert({ where: { submissionId: row.id }, create: { submissionId: row.id, applicationId: application.id, contextRevision: nextRevision, createdBy: actor.id }, update: { applicationId: application.id, contextRevision: nextRevision, createdBy: actor.id } });
+  }
+  for (const row of extra) {
+   const old = row.courseMembership!.application, contextKey = createHash("sha256").update(JSON.stringify([old.definitionId, old.date, old.moment])).digest("hex");
+   const application = await tx.courseApplication.upsert({ where: { courseId_contextKey: { courseId: target.id, contextKey } }, create: { courseId: target.id, contextKey, definitionId: old.definitionId, date: old.date, moment: old.moment }, update: {} });
+   if (!(await tx.submission.updateMany({ where: { id: row.id, contextRevision: row.contextRevision }, data: { contextRevision: { increment: 1 } } })).count) throw fail("Una respuesta complementaria cambió; vuelve a consultar", 409);
+   previousApplications.add(old.id); await tx.courseMembership.update({ where: { submissionId: row.id }, data: { applicationId: application.id, contextRevision: row.contextRevision + 1, createdBy: actor.id } });
+  }
+  await tx.courseApplication.deleteMany({ where: { id: { in: [...previousApplications] }, courseId: { notIn: publishedIds }, memberships: { none: {} } } });
+  await tx.courseEdition.update({ where: { id: target.id }, data: { status: "REVIEWED", revision: { increment: 1 }, ...(data.school && !target.isOpenPublic ? { school: data.school } : {}), activity: effective[0]!.context.activity!, expectedParticipants: data.participants, expectedParticipantsPre: data.participants, expectedParticipantsPost: data.participants } });
+  for (const id of otherIds) await tx.courseEdition.update({ where: { id }, data: { revision: { increment: 1 } } });
+  await audit(tx, actor, "COURSE_CONFIRM", target.id, { responseIds: data.responses.map(row => row.id), participants: data.participants, manuallyGrouped: true, mergedCourses: otherIds, dates: [...dates].sort(), reopenedPublished: target.status === "COMPLETED" });
+  return { saved: true, courseId: target.id, responses: rows.length + extra.length };
+ }, { isolationLevel: "Serializable", timeout: 60000 });
 }
 
 // Read-only preview: each course is evaluated independently before any update.

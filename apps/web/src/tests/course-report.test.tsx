@@ -75,6 +75,13 @@ describe("E6 course draft and existing templates", () => {
   const output = buildCourseReportPreview(result,draft); output.data.kpis = { overallSatisfaction: 0, overallImprovement: 25 };
   const html = renderToStaticMarkup(<ReportRenderer {...output} mode="document" />); expect(html).toContain("0%"); expect(html).toContain("25%");
  });
+ it("clamps historical negative improvement and hides negative or missing knowledge improvements", () => {
+  const output = buildCourseReportPreview(result, draft); output.data.kpis.overallImprovement = -20; output.data.tables.mostImproved = [{ name: "Negative knowledge", change: -5 }];
+  const html = renderToStaticMarkup(<ReportRenderer {...output} mode="document" />);
+  expect(html).toContain("0%"); expect(html).not.toContain("-20%"); expect(html).not.toContain("Negative knowledge");
+  output.data.tables.mostImproved = [{ name: "Positive knowledge", change: 10 }];
+  expect(renderToStaticMarkup(<ReportRenderer {...output} mode="document" />)).toContain("Positive knowledge");
+ });
  it("does not turn an empty historical template into zero satisfaction", () => {
   const html = renderToStaticMarkup(<ReportRenderer template={courseImpactsGeneralTemplate} data={{ kpis: {}, series: {}, tables: {}, texts: {} }} mode="document" />);
   expect(html).toContain("Mejora general"); expect(html).not.toMatch(/>0%</g); expect(html).not.toContain("NaN");

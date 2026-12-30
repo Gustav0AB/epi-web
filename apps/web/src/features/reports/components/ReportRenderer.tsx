@@ -148,7 +148,9 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
   const courseImpactRows = data.series.courseImpactRows ?? spotlightRows;
   const satisfaction = data.kpis.overallSatisfaction;
   const recommendation = data.kpis.recommendation;
-  const improvement = data.kpis.overallImprovement;
+  const improvementRaw = data.kpis.overallImprovement;
+  const improvement = typeof improvementRaw === "number" && Number.isFinite(improvementRaw) ? Math.max(0, improvementRaw) : improvementRaw;
+  const topKnowledge = data.tables.mostImproved?.find(row => typeof row.change === "number" && Number.isFinite(row.change) && row.change >= 0);
   const satisfactionNumber = typeof satisfaction === "number" && Number.isFinite(satisfaction) ? satisfaction : null;
   const indicator = (value: number | string | undefined) => typeof value === "number" && Number.isFinite(value) ? mode === "document" ? formatValue(value, "percent") : <AnimatedNumber value={value} format="percent" /> : typeof value === "string" && value.trim() ? value === "Pendiente" ? t("report.impact.noValue") : value === "No disponible (Pre es cero o faltan datos)" ? t("report.impact.unavailable") : value : noDataText;
   const image = (key: string, label: string, src: string | undefined, className: string) => editImage ? <div><label className={`relative block cursor-pointer ${className}`}>
@@ -224,8 +226,8 @@ function CourseImpactReportView({ template, data, mode, noDataText, editContent,
             <div>
               {image("coursePhotoUrl", t("report.impact.coursePhoto"), coursePhoto, "aspect-[4/3] w-full")}
               <EditableReportText label={t("report.impact.caption")} value={data.texts.coursePhotoCaption ?? ""} onChange={editContent ? value => editContent("coursePhotoCaption", value) : undefined} className="mt-2 text-sm" singleLine preview={value => value ? <p className="mt-2 text-sm">{value}</p> : null} />
-              <h3 className="mt-2 text-center text-xl font-bold">{t("report.impact.mostImproved")}</h3>
-              <div className="mt-2 flex justify-between border border-primary px-3 py-2 text-sm"><span>{String(data.tables.mostImproved?.[0]?.name ?? "—")}</span><span>{typeof data.tables.mostImproved?.[0]?.change === "number" ? `${Number(data.tables.mostImproved[0].change) >= 0 ? "+" : ""}${formatValue(Number(data.tables.mostImproved[0].change), "percent")}` : noDataText}</span></div>
+              {topKnowledge && <><h3 className="mt-2 text-center text-xl font-bold">{t("report.impact.mostImproved")}</h3>
+              <div className="mt-2 flex justify-between border border-primary px-3 py-2 text-sm"><span>{String(topKnowledge.name ?? "—")}</span><span>+{formatValue(Number(topKnowledge.change), "percent")}</span></div></>}
             </div>
           </div>
           <div className="mt-6 grid gap-6 border-t border-dashed border-secondary pt-5 lg:grid-cols-2">

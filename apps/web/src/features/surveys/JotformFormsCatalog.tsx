@@ -1,3 +1,4 @@
+import { InstrumentBulkUpdate } from "./InstrumentBulkUpdate";
 import { applyWeightedScoring } from "./apply-weighted-scoring";
 import { useI18n as useScreenTranslations } from "../../lib/i18n";
 import { cqsMappingIssues, cqsReportRuleIssues, type CqsMapping } from "@epi/shared";
@@ -46,6 +47,7 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
   const [accounts, setAccounts] = useState<JotformAccountDto[]>([]);
   const [labels, setLabels] = useState<JotformLabelDto[]>([]);
   const [labelFilter, setLabelFilter] = useState("");
+  const [bulkRequest, setBulkRequest] = useState<{ formId: string; action: "refresh" | "version" } | null>(null);
   const [formMenu, setFormMenu] = useState<{ anchor: HTMLElement; form: JotformFormDto } | null>(null);
   const [labelsError, setLabelsError] = useState<string | null>(null);
   const [accountId, setAccountId] = useState("");
@@ -493,8 +495,10 @@ export function JotformFormsCatalog({ onRegistered, configureFormId, onViewChang
       <Table columns={columns} rows={loadError ? [] : result.forms} keyExtractor={(form) => form.id} loading={loading} emptyText={t(accountId ? "jotformCatalog.noMatches" : "jotformCatalog.empty")} />
       <Menu anchorEl={formMenu?.anchor ?? null} open={!!formMenu} onClose={() => setFormMenu(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
         <MenuItem onClick={() => { if (formMenu) openModal(formMenu.form); setFormMenu(null); }}>{translateScreen("common.edit")}</MenuItem>
-        <MenuItem onClick={() => { if (formMenu) void showMigration(formMenu.form.id); setFormMenu(null); }}>{t("jotformCatalog.refreshResponses")}</MenuItem>
+        <MenuItem onClick={() => { if (formMenu) setBulkRequest({ formId: formMenu.form.id, action: "refresh" }); setFormMenu(null); }}>{t("jotformCatalog.refreshResponses")}</MenuItem>
+        <MenuItem onClick={() => { if (formMenu) setBulkRequest({ formId: formMenu.form.id, action: "version" }); setFormMenu(null); }}>{t("bulkInstrument.versionTitle")}</MenuItem>
       </Menu>
+      <InstrumentBulkUpdate request={bulkRequest} onClose={() => setBulkRequest(null)} onChanged={() => setRevision(value => value + 1)} />
       {!loadError && <Pagination meta={result.meta} onPageChange={setPage} disabled={loading} />}
     </Card>}
 

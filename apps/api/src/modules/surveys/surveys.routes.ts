@@ -1,3 +1,4 @@
+import { bulkInstrumentPreview, bulkInstrumentVersion, bulkInstrumentRefresh } from "./bulk-instrument.service.js";
 import { pendingCourseCqs, attachPendingCourseCqs, unlinkCourseCqs, reopenPublishedCourse, syncCourseCqsInstructors } from "./course-editions.service.js";
 import { z } from "zod";
 import { followupCohort } from "./followup-cohort.js";
@@ -7,7 +8,7 @@ import { deleteCourseSubmission, jotformAccountLabels, updateJotformAccountLabel
 import { reprocessEarlierVersions, versionReprocessProgress } from "./version-reprocess.service.js";
 import { CourseListQuerySchema } from "@epi/shared";
 import { listCourseVersionCandidates, previewCourseVersionUpdates, updateCourseVersion, courseLatestVersions, updateCourseCqsVersion } from "./course-editions.service.js";
-import { saveCqsResultCorrection, internalCourseReport, homeSummary, dashboardSummary, publishedReportAggregate, publishedReportFilterOptions, confirmCourseSelection, setCourseMainSchool, setCourseTotalParticipants, splitCourseApplication, courseComplementResults, listPublishedCourseReports, publishedCourseReport, courseReportHistory, publishCourseEdition, setCourseExpectedParticipants, getCourseReportDraft, saveCourseReportDraft, courseResults, courseOptions, listCourseEditions, createCourseEdition, courseEditionDetail, courseResponseCandidates, setCourseInstrument, setCourseMembership } from "./course-editions.service.js";
+import { saveCqsResultCorrection, internalCourseReport, homeSummary, dashboardSummary, publishedReportAggregate, publishedReportFilterOptions, confirmCourseSelection, mergeCourseSelection, setCourseMainSchool, setCourseTotalParticipants, splitCourseApplication, courseComplementResults, listPublishedCourseReports, publishedCourseReport, courseReportHistory, publishCourseEdition, setCourseExpectedParticipants, getCourseReportDraft, saveCourseReportDraft, courseResults, courseOptions, listCourseEditions, createCourseEdition, courseEditionDetail, courseResponseCandidates, setCourseInstrument, setCourseMembership } from "./course-editions.service.js";
 import { setAssistantAutoSync, assistantMigrationStatus, assistantResponseCount, migrateAssistantResponses } from "./assistant-migration.service.js";
 import { AssistantSyncSettingsSchema, JotformLabelsQuerySchema } from "@epi/shared";
 import { listJotformLabels } from "./surveys.service.js";
@@ -54,6 +55,7 @@ surveysRouter.post("/courses/:id/publications", requireAuth, requireRole("system
 surveysRouter.post("/internal-course-report", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await internalCourseReport(req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await listCourseEditions(req.query, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.post("/courses", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.status(201).json(apiSuccess(await createCourseEdition(req.body, req.user!.sub))); } catch (error) { next(error); } });
+surveysRouter.post("/course-selection/merge", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await mergeCourseSelection(req.body, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses/options", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { res.json(apiSuccess(await courseOptions(req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.get("/courses/:id", requireAuth, requireFunctionality("surveys"), async (req, res, next) => { try { const query = CourseListQuerySchema.parse(req.query); res.json(apiSuccess(await courseEditionDetail(req.params.id!, query.page, req.user!.sub))); } catch (error) { next(error); } });
 surveysRouter.put("/courses/:id/total-participants", requireAuth, requireFunctionality("surveys"), async (req,res,next) => { try { res.json(apiSuccess(await setCourseTotalParticipants(req.params.id!,req.body,req.user!.sub))); } catch(error) { next(error); } });
@@ -90,6 +92,8 @@ surveysRouter.patch("/definitions/:id/migration-settings", requireAuth, requireR
 surveysRouter.post("/definitions/:id/migrate", requireAuth, requireRole("system_admin"), async (req, res, next) => {
   try { res.json(apiSuccess(await migrateAssistantResponses(req.params.id!))); } catch (error) { next(error); }
 });
+surveysRouter.get("/jotform/forms/:formId/bulk-update", requireAuth, requireRole("system_admin"), async (req, res, next) => { try { res.json(apiSuccess(await bulkInstrumentPreview(z.string().trim().min(1).max(200).parse(req.params.formId), req.user!.sub))); } catch (error) { next(error); } });
+surveysRouter.post("/jotform/forms/:formId/bulk-update", requireAuth, requireRole("system_admin"), async (req, res, next) => { try { const formId = z.string().trim().min(1).max(200).parse(req.params.formId); const body = z.object({ action: z.enum(["refresh", "version"]), includePublished: z.boolean(), fingerprint: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body); const result = body.action === "version" ? await bulkInstrumentVersion(formId, req.user!.sub, body.includePublished, body.fingerprint) : await bulkInstrumentRefresh(formId, req.user!.sub, body.includePublished, body.fingerprint); res.json(apiSuccess(result)); } catch (error) { next(error); } });
 surveysRouter.get("/jotform/forms/:formId/reprocess-versions", requireAuth, requireRole("system_admin"), async (req, res, next) => {
   try { res.json(apiSuccess(await versionReprocessProgress(req.params.formId!))); } catch (error) { next(error); }
 });

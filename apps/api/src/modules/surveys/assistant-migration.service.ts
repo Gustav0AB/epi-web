@@ -1,3 +1,4 @@
+import { bulkRefreshExisting } from "./bulk-refresh-existing.js";
 import { sameJotformAnswers } from "./answer-change-comparison.js";
 import type { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
@@ -54,7 +55,7 @@ export async function setAssistantAutoSync(definitionId: string, autoSync: boole
   return { autoSync };
 }
 
-export async function migrateAssistantResponses(definitionId: string, automatic = false) {
+export async function migrateAssistantResponses(definitionId: string, automatic = false, bulk?: { userId: string; allowedPublishedCourseIds: string[] }) {
   const definition = await currentDefinition(definitionId);
   await prisma.assistantImport.upsert({ where: { definitionId }, create: { definitionId }, update: {} });
   const owner = randomUUID();
@@ -126,6 +127,8 @@ export async function migrateAssistantResponses(definitionId: string, automatic 
     }
     const total = await prisma.assistantImportItem.count({ where: { definitionId, runId } });
     const result = { total, updated: 0, errors: 0, pending: 0, skipped: 0 };
+    const details: { submissionId: string; reason: string }[] = [];
+    let publishedSkipped = 0;
     let after = "";
     while (true) {
       const batch = await prisma.assistantImportItem.findMany({ where: { definitionId, runId, submissionId: { gt: after } }, orderBy: { submissionId: "asc" }, take: 100 });
@@ -140,13 +143,18 @@ export async function migrateAssistantResponses(definitionId: string, automatic 
         try {
           const existing = await prisma.submission.findUnique({ where: { jotformSubmissionId: row.id }, select: { status: true, surveyDefinitionId: true, rawJsonData: true } });
           // Completed responses may already support published results; preserve them.
-          if (existing?.status === "COMPLETADO" || (existing?.surveyDefinitionId && existing.surveyDefinitionId !== definitionId)) outcome = "skipped";
+          if (bulk && existing) {
+            const reconciled = await bulkRefreshExisting(row, definition.jotformFormId, bulk.userId, bulk.allowedPublishedCourseIds);
+            if (reconciled.outcome === "published") { publishedSkipped++; outcome = "skipped"; }
+            else if (reconciled.outcome === "unchanged") { unchanged = true; outcome = "skipped"; }
+            else outcome = "updated";
+          } else if (existing?.status === "COMPLETADO" || (existing?.surveyDefinitionId && existing.surveyDefinitionId !== definitionId)) outcome = "skipped";
           else if (existing?.surveyDefinitionId === definitionId && (existing.status === "PROCESADO" || existing.status === "PENDIENTE_CONFIGURACION") && (sameJotformAnswers(existing.rawJsonData, row) || (existing.rawJsonData === undefined && previous?.fingerprint === fingerprint && ["updated", "unchanged"].includes(previous.outcome)))) { unchanged = true; outcome = "skipped"; }
           else {
             const processed = await surveysService.ingest(row);
             outcome = processed.status === "PROCESADO" ? "updated" : processed.status === "PENDIENTE_CONFIGURACION" ? "pending" : "errors";
           }
-        } catch { outcome = "errors"; }
+        } catch (error) { outcome = "errors"; if (bulk) details.push({ submissionId: row.id, reason: error instanceof Error && "statusCode" in error && typeof error.statusCode === "number" && error.statusCode < 500 ? error.message : "No se pudo actualizar; revisa esta respuesta individualmente" }); }
         result[outcome]++;
         // Persist the checkpoint only while we still own the lease. Ingest itself is idempotent after a crash.
         await prisma.$transaction(async tx => {
@@ -163,7 +171,7 @@ export async function migrateAssistantResponses(definitionId: string, automatic 
     }
     const finished = await prisma.assistantImport.updateMany({ where: { definitionId, owner }, data: { status: "FINISHED", owner: null, leaseUntil: null, autoAttempts: 0, nextAttemptAt: new Date(Date.now() + syncIntervalMs) } });
     if (!finished.count) throw busy();
-    return result;
+    return bulk ? { ...result, publishedSkipped, details } : result;
   } catch (error) {
     await prisma.assistantImport.updateMany({ where: { definitionId, owner }, data: { status: "INTERRUPTED", owner: null, leaseUntil: null, nextAttemptAt: autoAttempts >= 5 ? null : new Date(Date.now() + 2 ** autoAttempts * 60_000) } });
     throw error;
